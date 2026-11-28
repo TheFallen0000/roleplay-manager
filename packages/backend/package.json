@@ -27,6 +27,7 @@
     "cors": "^2.8.5",
     "drizzle-orm": "^0.45.4",
     "express": "^5.3.0",
+    "gpt-tokenizer": "4.1.2",
     "helmet": "^8.3.0",
     "openai": "~7.60.0",
     "pino": "^10.4.0",
