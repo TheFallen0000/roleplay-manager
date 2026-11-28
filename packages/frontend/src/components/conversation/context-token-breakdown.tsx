@@ -18,10 +18,22 @@ export function ContextTokenBreakdown({
   const threshold = metadata.compactionThreshold ?? 80
   const willCompact = percent !== null && percent >= threshold
   const format = (value: number) => formatTokenCount(value, locale)
+  const toolTokens = metadata.toolTokens ?? 0
+  const tokenizer = metadata.tokenizer
+  const tokenizerSource = tokenizer?.source ?? "heuristic"
+  const tokenizerSourceLabel =
+    tokenizerSource === "exact"
+      ? t("chat.previewTokensSourceExact")
+      : tokenizerSource === "calibrated"
+        ? t("chat.previewTokensSourceCalibrated", {
+            factor: tokenizer?.calibrationFactor ?? 1,
+          })
+        : t("chat.previewTokensEstimated")
 
   const rows = [
     { label: t("chat.previewTokensSystem"), value: metadata.systemTokens },
     { label: t("chat.previewTokensMessages"), value: metadata.messageTokens },
+    { label: t("chat.previewTokensTools"), value: toolTokens },
     { label: t("chat.previewTokensOutput"), value: metadata.outputReserve },
     { label: t("chat.previewTokensTotal"), value: metadata.totalTokens },
   ]
@@ -77,8 +89,8 @@ export function ContextTokenBreakdown({
               used: format(metadata.totalTokens),
             })}
       </p>
-      <p className="text-[11px] text-muted-foreground/70">
-        {t("chat.previewTokensEstimated")}
+      <p className="text-[11px] text-muted-foreground/70 tabular-nums">
+        {tokenizerSourceLabel}
       </p>
     </div>
   )

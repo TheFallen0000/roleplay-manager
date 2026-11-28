@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import type { PromptContextMetadataDTO } from "@workspace/shared/types/context"
-import { estimateTextTokens } from "@workspace/shared/lib/token-estimate"
+import { estimateScriptAwareTokens } from "@workspace/shared/lib/token-estimate"
 
 import { getContextStats } from "@/lib/api/context"
 
@@ -41,10 +41,22 @@ export function useContextUsage(conversationId: string, refreshKey: string) {
     }
   }, [conversationId, refreshKey])
 
-  const draftTokens = useMemo(
-    () => (draft.trim().length > 0 ? estimateTextTokens(draft.trim()) + 4 : 0),
-    [draft],
-  )
+  const draftTokens = useMemo(() => {
+    const text = draft.trim()
+    if (text.length === 0) return 0
+
+    const base = estimateScriptAwareTokens(text) + 4
+    const tokenizer = metadata?.tokenizer
+    const factor = tokenizer?.calibrationFactor
+    if (
+      tokenizer?.source === "calibrated" &&
+      typeof factor === "number" &&
+      factor > 0
+    ) {
+      return base * factor
+    }
+    return base
+  }, [draft, metadata])
 
   return { metadata, draftTokens, setDraft, refresh }
 }
