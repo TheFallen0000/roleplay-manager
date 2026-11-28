@@ -1,6 +1,6 @@
 # S139 — Tokenizer real por proveedor
 
-**Estado:** Draft
+**Estado:** Aprobado
 **Inicio:** 2026-11-28
 **Fin:** —
 
