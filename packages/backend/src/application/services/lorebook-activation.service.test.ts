@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest"
 
+import {
+  activateLorebookEntries,
+  type LorebookActivationEntry,
+} from "@workspace/shared/lib/lorebook-activation"
 import { estimateTextTokens } from "@workspace/shared/lib/token-estimate"
 
 import { LorebookActivationService } from "./lorebook-activation.service"
@@ -152,5 +156,54 @@ describe("LorebookActivationService — positions and budget", () => {
     expect(result.before.map((item) => item.id)).toEqual([])
     expect(result.after.map((item) => item.id)).toEqual(["after"])
     expect(result.overBudgetCount).toBe(1)
+  })
+})
+
+describe("S139 LorebookActivation countText injection", () => {
+  const content = "x".repeat(200)
+  const entries = [
+    {
+      ...entry({
+        id: "entry-low",
+        content,
+        priority: 1,
+        insertionOrder: 200,
+      }),
+      useRegex: false,
+    },
+    {
+      ...entry({
+        id: "entry-high",
+        content,
+        priority: 9,
+        insertionOrder: 100,
+      }),
+      useRegex: false,
+    },
+  ] as unknown as LorebookActivationEntry[]
+  const input = {
+    entries,
+    scanText: "dragon",
+    tokenBudget: 300,
+    recursiveScanning: false,
+  }
+
+  it("S139-LB-1: cuts by the injected countText and keeps the S136 injection order", () => {
+    const legacy = activateLorebookEntries(input)
+    const injected = activateLorebookEntries({
+      ...input,
+      countText: (text: string) => text.length,
+    } as never)
+
+    // 2 * estimateTextTokens(200) = 148 <= 300 -> both fit with the heuristic.
+    expect(legacy.included.map((item) => item.id)).toEqual([
+      "entry-high",
+      "entry-low",
+    ])
+    expect(legacy.overBudgetCount).toBe(0)
+
+    // 2 * 200 = 400 > 300 -> only the highest priority entry fits.
+    expect(injected.included.map((item) => item.id)).toEqual(["entry-high"])
+    expect(injected.overBudgetCount).toBe(1)
   })
 })

@@ -330,3 +330,55 @@ describe("OllamaAdapter - resolveCapabilities", () => {
     expect(await buildAdapter().resolveCapabilities("llama3")).toEqual([])
   })
 })
+
+describe("OllamaAdapter - observed usage (S139)", () => {
+  let originalFetch: typeof fetch
+
+  beforeEach(() => {
+    originalFetch = globalThis.fetch
+  })
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch
+  })
+
+  it("S139-PROV-1: emits the final prompt_eval_count/eval_count without cached tokens", async () => {
+    globalThis.fetch = makeFetchMock([
+      { message: { content: "Hola" } },
+      {
+        done: true,
+        prompt_eval_count: 120,
+        eval_count: 80,
+        prompt_eval_cached_count: 30,
+      },
+    ]) as unknown as typeof fetch
+
+    const out: Array<{ content?: string; usage?: unknown }> = []
+    for await (const chunk of buildAdapter().generateStreaming(baseContext, {
+      model: "llama3",
+    })) {
+      out.push(chunk)
+    }
+
+    const last = out.at(-1)
+    expect(last?.usage).toEqual({ promptTokens: 120, completionTokens: 80 })
+    expect(
+      (last?.usage as { promptTokens?: number } | undefined)?.promptTokens,
+    ).not.toBe(150)
+  })
+
+  it("S139-PROV-1: does not emit usage or crash when the counters are absent", async () => {
+    globalThis.fetch = makeFetchMock([
+      { message: { content: "Hola" }, done: true },
+    ]) as unknown as typeof fetch
+
+    const out: Array<{ content?: string; usage?: unknown }> = []
+    for await (const chunk of buildAdapter().generateStreaming(baseContext, {
+      model: "llama3",
+    })) {
+      out.push(chunk)
+    }
+
+    expect(out.some((chunk) => chunk.usage !== undefined)).toBe(false)
+  })
+})

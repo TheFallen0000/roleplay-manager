@@ -651,10 +651,51 @@ compactación, el presupuesto de memoria/lorebook y el porcentaje del preview.
 ## Red tests
 
 - **Comando:**
-- **Fallo esperado:**
+  - `pnpm --filter @workspace/backend test -- --reporter=dot`
+  - `pnpm --filter @workspace/frontend exec vitest run --reporter=dot`
+  - `pnpm --filter @workspace/backend eval`
+- **Fallo esperado:** imports/tipos ausentes en los módulos nuevos y aserciones
+  conductuales que fallan porque producción todavía usa la heurística y descarta
+  el `usage`. Los tests de no-regresión (`S139-SH-3`, `S139-COMP-2`,
+  `propagateToolCalls`) quedan verdes desde el primer día.
 - **Salida relevante:**
-
-> Pendiente: lo rellena `slice-test-author` al escribir los tests rojos.
+  - Backend completo: **16 archivos fallidos / 14 tests fallidos / 1287 tests
+    pasados**. Cuatro suites nuevas no se recolectan porque los módulos no
+    existen (`model-encoding`, `gpt-tokenizer-counter`,
+    `token-usage-calibration-cache`, `estimate-context-with-counter`); el resto
+    son fallos conductuales intencionados:
+    - `S139-COMP-1`: `expected false to be true` al inyectar un contador exacto
+      que cruza el umbral (la heurística no lo cruza).
+    - `S139-SUM-1`: `expected 2 to have a length of 4`; el chunking ignora el
+      contador inyectado.
+    - `S139-MEM-1`: `expected 10 to be less than 10`; `countText` se ignora.
+    - `S139-LB-1`: conserva `entry-low` cuando el contador inyectado solo deja
+      `entry-high`.
+    - `S139-META-1`: `tokenizer`/`toolTokens`/`lastUsage` son `undefined`.
+    - `S139-META-2`: el chunk final solo-usage se descarta; `reply.usage` es
+      `undefined`.
+    - `S139-CAL-2` (send/continue/regenerate): `calibration.records` vacío.
+    - `S139-PROV-1`: Ollama descarta `prompt_eval_count`/`eval_count`.
+    - `S139-PROV-2`: OpenAI-compatible no envía `stream_options` y no reintenta
+      sin él; el chunk solo-usage se pierde.
+    - `S139-WRAP-1`: `createCleanStream` descarta el chunk solo-usage.
+  - Frontend completo: **4 archivos fallidos / 9 tests fallidos / 525 tests
+    pasados**:
+    - `S139-SH-1/2/4`: `estimateScriptAwareTokens is not exported yet`; el caso
+      CJK cl100k (14 golden) queda rojo a propósito con el peso 1/char y obliga a
+      subirlo (1,5/2) antes de cerrar.
+    - `S139-UI-1`: no existen la fila «Herramientas y formato» ni la etiqueta de
+      procedencia.
+    - `S139-UI-2`: el borrador devuelve 6 en vez de 9,6 (no aplica el factor
+      1,6) y el tooltip no refleja el tokenizer calibrado.
+  - Eval: `tokenizer.eval.test.ts` no se recolecta porque
+    `estimate-context-with-counter` aún no existe; los **113 tests de eval
+    existentes pasan**.
+  - Los tests de no-regresión verdes: `S139-SH-3` (estimador legacy),
+    `S139-COMP-2` (paridad legacy), `propagateToolCalls` (ya propaga el chunk) y
+    el resto de tests existentes de los archivos extendidos.
+  - Nota: el subagente `slice-test-author` no pudo ejecutar shell por permisos;
+    los comandos y la salida anteriores los ejecutó el orquestador.
 
 ## Decisiones
 

@@ -71,4 +71,19 @@ describe("propagateToolCalls", () => {
     expect(state.deltas).toEqual([])
     expect(out[0]).toEqual({ content: "x", toolCalls: [] })
   })
+
+  it("S139-WRAP-1: passes a usage-only chunk through untouched", async () => {
+    const usage = { promptTokens: 120, completionTokens: 80 }
+    const state: ToolCallState = { deltas: [] }
+    const out: any[] = []
+    for await (const c of propagateToolCalls(
+      makeStream([{ content: "x" }, { usage } as never]),
+      state,
+    )) {
+      out.push(c)
+    }
+
+    expect(out.at(-1)).toEqual({ usage })
+    expect(state.deltas).toEqual([])
+  })
 })

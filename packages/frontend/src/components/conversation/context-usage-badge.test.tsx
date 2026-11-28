@@ -83,4 +83,22 @@ describe("ContextUsageBadge", () => {
 
     expect(screen.getByText("60%").className).toContain("amber")
   })
+
+  it("S139-UI-2: keeps the estimated tooltip with a calibrated tokenizer", () => {
+    renderBadge({
+      metadata: metadata({
+        tokenizer: {
+          family: null,
+          source: "calibrated",
+          model: "llama3",
+          calibrationFactor: 1.6,
+        },
+      } as never),
+      draftTokens: 60,
+    })
+
+    expect(
+      screen.getByText(/exact value depends on the model tokenizer/i),
+    ).toBeTruthy()
+  })
 })

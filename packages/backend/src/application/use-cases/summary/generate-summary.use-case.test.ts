@@ -24,6 +24,10 @@ import {
 import { Memory } from "../../../domain/entities/memory.entity"
 import { PlayerCharacter } from "../../../domain/entities/player-character.entity"
 import { selectMemoriesForPrompt } from "../../services/memory-retrieval.service"
+import {
+  createFakeBoundTokenCounter,
+  createFakeTokenCounter,
+} from "../../../test-utils/tokenizer"
 import type {
   MemoryHybridRetrievalInput,
   MemoryHybridRetrievalService,
@@ -281,6 +285,7 @@ const buildUseCase = (
   memoryRepo?: MemoryRepository,
   playerCharacterRepo?: PlayerCharacterRepository,
   retrieval?: GenerateSummaryRetrievalDeps,
+  tokenCounter?: unknown,
 ): GenerateSummaryUseCase => {
   const messageRepo = buildMessageRepo(msgCount, contentLength)
   return new GenerateSummaryUseCase(
@@ -302,6 +307,7 @@ const buildUseCase = (
     buildLogger(),
     playerCharacterRepo ?? buildPlayerCharacterRepo(null),
     retrieval,
+    tokenCounter as never,
   )
 }
 
@@ -728,5 +734,43 @@ describe("GenerateSummaryUseCase", () => {
     expect(estimateTextTokens(capturedContexts[0]!.systemPrompt)).toBeLessThan(
       4_000,
     )
+  })
+
+  it("S139-SUM-1: chunks with the injected counter and passes tools: undefined", async () => {
+    const conversation = buildConversationEntity({
+      contextWindow: 4_000,
+      maxTokens: 2_048,
+      contextPolicy: "balanced",
+    })
+    const countText = vi.fn((text: string) => text.length)
+    const countPrompt = vi.fn(() => 5_000)
+    const counter = createFakeTokenCounter(
+      createFakeBoundTokenCounter({ countText, countPrompt }),
+    )
+
+    capturedContexts = []
+    await buildUseCase(
+      true,
+      6,
+      true,
+      0,
+      false,
+      true,
+      2_000,
+      conversation,
+      undefined,
+      undefined,
+      undefined,
+      counter,
+    ).execute("conv-1", { locale: "es" })
+
+    // The 1-char tokenizer makes each 2000-char message cost more than the
+    // 2064-token budget, so the four summarized messages need four calls.
+    // The legacy heuristic packed two per call.
+    expect(capturedContexts).toHaveLength(4)
+    expect(countText).toHaveBeenCalled()
+    for (const call of countPrompt.mock.calls) {
+      expect((call as unknown[])[2]).toBeUndefined()
+    }
   })
 })
