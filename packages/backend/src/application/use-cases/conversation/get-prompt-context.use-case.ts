@@ -82,6 +82,7 @@ export class GetPromptContextUseCase {
       lorebook: loaded.lorebook,
       locale,
       outputReserve: effective.outputReserve,
+      tools: [buildProposeMemoryChangesTool()],
       compaction: { needed: needsCompaction, applied: false },
     })
 
