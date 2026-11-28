@@ -2,6 +2,7 @@ import { v7 as randomUUIDv7 } from "uuid"
 
 import type { MessageDTO } from "@workspace/shared/types/message"
 import type { TitleSource } from "@workspace/shared/types/conversation"
+import type { ObservedUsage } from "@workspace/shared/types/tokenizer"
 
 import { Message } from "../../../domain/entities/message.entity"
 import type { CharacterRepository } from "../../../domain/ports/character.repository"
@@ -31,6 +32,8 @@ import type { PlayerCharacterRepository } from "../../../domain/ports/player-cha
 import type { Logger } from "../../../domain/ports/logger.port"
 import type { ProviderRegistry } from "../../../domain/ports/provider.port"
 import type { ProviderInstanceRepository } from "../../../domain/ports/provider-instance.repository"
+import type { TokenCalibrationPort } from "../../../domain/ports/token-calibration.port"
+import { buildTokenCalibrationKey } from "../../../domain/value-objects/token-calibration-key"
 import type { GetDefaultProviderUseCase } from "../provider/get-default-provider.use-case"
 import type { ApplyAllMemoryChangesUseCase } from "../memory/apply-all-memory-changes.use-case"
 import type { DecayConversationMemoryUseCase } from "../memory/decay-conversation-memory.use-case"
@@ -64,6 +67,7 @@ export interface StreamDoneEvent {
   message: MessageDTO
   title?: string
   titleSource?: TitleSource
+  usage?: ObservedUsage
 }
 
 export type SendMessageEvent =
@@ -98,6 +102,7 @@ export class SendMessageUseCase {
     private readonly generateConversationTitle: GenerateConversationTitleUseCase,
     private readonly decayMemories: DecayConversationMemoryUseCase,
     chatEngine?: ChatEngine,
+    private readonly tokenCalibration?: TokenCalibrationPort,
   ) {
     this.chatEngine =
       chatEngine ??
@@ -196,6 +201,20 @@ export class SendMessageUseCase {
       return
     }
 
+    if (reply.usage && this.tokenCalibration) {
+      this.tokenCalibration.record(
+        buildTokenCalibrationKey(
+          conversation.id,
+          conversation.provider ?? "",
+          conversation.providerInstanceId,
+          conversation.model,
+        ),
+        reply.usage.promptTokens,
+        prepared.manifest.estimatedInputTokens,
+      )
+      this.tokenCalibration.recordUsage?.(conversation.id, reply.usage)
+    }
+
     const assistantMessage = Message.create({
       id: randomUUIDv7(),
       conversationId: input.conversationId,
@@ -220,6 +239,7 @@ export class SendMessageUseCase {
       message: toMessageDTO(assistantMessage),
       title: ensuredTitle?.title,
       titleSource: ensuredTitle?.titleSource,
+      ...(reply.usage ? { usage: reply.usage } : {}),
     }
 
     if (conversation.memoryDecayMode === "silent") {

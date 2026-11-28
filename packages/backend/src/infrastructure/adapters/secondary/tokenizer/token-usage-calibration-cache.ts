@@ -13,13 +13,7 @@ export interface TokenUsageCalibrationCacheOptions {
   maxEntries?: number
 }
 
-export const buildTokenCalibrationKey = (
-  conversationId: string,
-  provider: string,
-  instanceId: string | null | undefined,
-  model: string | null | undefined,
-): string =>
-  [conversationId, provider, instanceId ?? "", model ?? ""].join(":")
+export { buildTokenCalibrationKey } from "../../../../domain/value-objects/token-calibration-key"
 
 /**
  * In-memory calibration state. The ratio is the smoothed observed/estimated

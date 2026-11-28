@@ -37,6 +37,8 @@ export class OpenAICompatibleAdapter implements ProviderPort {
   private readonly baseUrl: string
   private readonly apiKey: string
   private readonly client: OpenAI
+  /** Cleared after the server rejects `stream_options.include_usage` once. */
+  private includeUsageSupported = true
 
   constructor(private readonly options: OpenAICompatibleAdapterOptions) {
     this.baseUrl = this.normalizeBaseUrl(options.baseUrl, options.logger)
@@ -303,10 +305,10 @@ export class OpenAICompatibleAdapter implements ProviderPort {
 
     const hasTools = !!(options?.tools && options.tools.length > 0)
 
-    const stream = await this.client.chat.completions.create({
+    const request = {
       model: model as string,
       messages,
-      stream: true,
+      stream: true as const,
       temperature: options?.temperature,
       max_tokens: options?.maxTokens,
       top_p: options?.topP,
@@ -316,9 +318,27 @@ export class OpenAICompatibleAdapter implements ProviderPort {
       ...(hasTools
         ? { tools: options!.tools, tool_choice: options!.toolChoice ?? "auto" }
         : {}),
-    })
+    }
 
     try {
+      let stream: unknown
+      if (this.includeUsageSupported) {
+        try {
+          stream = await this.client.chat.completions.create({
+            ...request,
+            stream_options: { include_usage: true },
+          })
+        } catch (error) {
+          if (!this.isStreamOptionsRejection(error)) throw error
+          // Some OpenAI-compatible servers do not understand the parameter:
+          // retry once without it and remember the capability for next time.
+          this.includeUsageSupported = false
+          stream = await this.client.chat.completions.create(request)
+        }
+      } else {
+        stream = await this.client.chat.completions.create(request)
+      }
+
       for await (const chunk of stream as AsyncIterable<{
         choices?: Array<{
           delta?: {
@@ -330,13 +350,26 @@ export class OpenAICompatibleAdapter implements ProviderPort {
             }>
           }
         }>
+        usage?: {
+          prompt_tokens?: number
+          completion_tokens?: number
+        }
       }>) {
+        const usage =
+          typeof chunk.usage?.prompt_tokens === "number" &&
+          Number.isFinite(chunk.usage.prompt_tokens) &&
+          typeof chunk.usage?.completion_tokens === "number" &&
+          Number.isFinite(chunk.usage.completion_tokens)
+            ? {
+                promptTokens: chunk.usage.prompt_tokens,
+                completionTokens: chunk.usage.completion_tokens,
+              }
+            : undefined
+
         const choice = chunk.choices?.[0]
         const delta = choice?.delta
-        if (!delta) continue
-
-        const content = delta.content ?? undefined
-        const toolCallDeltas = delta.tool_calls?.map((tc) => ({
+        const content = delta?.content ?? undefined
+        const toolCallDeltas = delta?.tool_calls?.map((tc) => ({
           index: tc.index,
           id: tc.id,
           functionName: tc.function?.name,
@@ -347,7 +380,11 @@ export class OpenAICompatibleAdapter implements ProviderPort {
           yield {
             content,
             toolCalls: toolCallDeltas && toolCallDeltas.length > 0 ? toolCallDeltas : undefined,
+            ...(usage ? { usage } : {}),
           }
+        } else if (usage) {
+          // The final usage chunk has no choices/delta; it must not be dropped.
+          yield { usage }
         }
       }
     } catch (error) {
@@ -374,6 +411,20 @@ export class OpenAICompatibleAdapter implements ProviderPort {
         `OpenAI-compatible streaming failed: ${message}`,
       )
     }
+  }
+
+  private isStreamOptionsRejection(error: unknown): boolean {
+    const status = this.errorStatus(error)
+    if (
+      status === 400 ||
+      status === 404 ||
+      status === 422 ||
+      status === 501
+    ) {
+      return true
+    }
+    const message = (error as Error | undefined)?.message?.toLowerCase() ?? ""
+    return message.includes("stream_options") || message.includes("include_usage")
   }
 }
 

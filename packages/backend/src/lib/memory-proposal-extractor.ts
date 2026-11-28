@@ -3,6 +3,8 @@ import {
   type MemoryType,
 } from "@workspace/shared/types/memory"
 
+import type { StreamChunk } from "../domain/value-objects/prompt-context"
+
 /**
  * The prompt asks for a fenced `memory_proposals` block, but models drift:
  * caps, hyphens or spaces in the label, and a missing closing fence when the
@@ -193,10 +195,23 @@ export interface CleanStreamState {
   fullContent: string
 }
 
+/**
+ * Visible output of the wrapper. A usage-only chunk is yielded as
+ * `{ usage }` with no content at runtime; the type keeps `content` required so
+ * existing consumers can treat visible chunks as text.
+ */
+export interface CleanStreamOutput {
+  content: string
+  usage?: {
+    promptTokens: number
+    completionTokens: number
+  }
+}
+
 export async function* createCleanStream(
-  stream: AsyncIterable<{ content?: string }>,
+  stream: AsyncIterable<StreamChunk>,
   state: CleanStreamState,
-): AsyncGenerator<{ content: string }> {
+): AsyncGenerator<CleanStreamOutput> {
   let cursor = 0
   let started = false
 
@@ -219,6 +234,12 @@ export async function* createCleanStream(
       if (!trimmed) continue
       started = true
       yield { content: trimmed }
+    }
+
+    // Provider usage can arrive in a chunk with no visible content (the final
+    // chunk of the stream); it must reach the caller so it can be recorded.
+    if (chunk.usage) {
+      yield { usage: chunk.usage } as unknown as CleanStreamOutput
     }
   }
 }

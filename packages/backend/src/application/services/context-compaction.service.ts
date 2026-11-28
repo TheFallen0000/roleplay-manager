@@ -18,6 +18,7 @@ import type { Conversation } from "../../domain/entities/conversation.entity"
 import type { Memory } from "../../domain/entities/memory.entity"
 import type { Message } from "../../domain/entities/message.entity"
 import type { Summary } from "../../domain/entities/summary.entity"
+import type { ToolDefinition } from "../../domain/value-objects/prompt-context"
 import type { PromptContextBuilder } from "../../domain/ports/prompt-context-builder"
 import type { Logger } from "../../domain/ports/logger.port"
 import type {
@@ -38,6 +39,8 @@ export interface ContextCompactionInput {
   playerCharacter?: { name: string; description: string }
   latestSummary: Summary | null
   locale?: Locale
+  /** Tools sent with the chat prompt; counted by the tokenizer when present. */
+  tools?: ToolDefinition[]
 }
 
 export interface ContextCompactionOptions {
@@ -573,7 +576,7 @@ export class ContextCompactionService {
           counter,
           systemPrompt: context.systemPrompt,
           messages: context.messages,
-          tools: [buildProposeMemoryChangesTool()],
+          tools: input.tools ?? [buildProposeMemoryChangesTool()],
           outputReserve: effective.outputReserve,
           contextWindow: effective.window,
         })

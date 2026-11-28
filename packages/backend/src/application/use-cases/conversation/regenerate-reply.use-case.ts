@@ -1,4 +1,5 @@
 import type { MessageDTO } from "@workspace/shared/types/message"
+import type { ObservedUsage } from "@workspace/shared/types/tokenizer"
 
 import type { Message } from "../../../domain/entities/message.entity"
 import type { CharacterRepository } from "../../../domain/ports/character.repository"
@@ -28,6 +29,8 @@ import type { PlayerCharacterRepository } from "../../../domain/ports/player-cha
 import type { Logger } from "../../../domain/ports/logger.port"
 import type { ProviderRegistry } from "../../../domain/ports/provider.port"
 import type { ProviderInstanceRepository } from "../../../domain/ports/provider-instance.repository"
+import type { TokenCalibrationPort } from "../../../domain/ports/token-calibration.port"
+import { buildTokenCalibrationKey } from "../../../domain/value-objects/token-calibration-key"
 import type { GetDefaultProviderUseCase } from "../provider/get-default-provider.use-case"
 import type { ApplyAllMemoryChangesUseCase } from "../memory/apply-all-memory-changes.use-case"
 import {
@@ -55,6 +58,7 @@ export interface RegenerateReplyInput {
 export interface StreamDoneEvent {
   type: "done"
   message: MessageDTO
+  usage?: ObservedUsage
 }
 
 export type RegenerateReplyEvent =
@@ -87,6 +91,7 @@ export class RegenerateReplyUseCase {
     private readonly contextCompaction: ContextCompactionService,
     private readonly generateConversationTitle: GenerateConversationTitleUseCase,
     chatEngine?: ChatEngine,
+    private readonly tokenCalibration?: TokenCalibrationPort,
   ) {
     this.chatEngine =
       chatEngine ??
@@ -167,6 +172,20 @@ export class RegenerateReplyUseCase {
       return
     }
 
+    if (reply.usage && this.tokenCalibration) {
+      this.tokenCalibration.record(
+        buildTokenCalibrationKey(
+          conversation.id,
+          conversation.provider ?? "",
+          conversation.providerInstanceId,
+          conversation.model,
+        ),
+        reply.usage.promptTokens,
+        prepared.manifest.estimatedInputTokens,
+      )
+      this.tokenCalibration.recordUsage?.(conversation.id, reply.usage)
+    }
+
     const regenerated = message.regenerate(reply.content)
     await this.messageRepository.update(regenerated)
 
@@ -175,7 +194,11 @@ export class RegenerateReplyUseCase {
       reply.proposals,
     )
 
-    yield { type: "done", message: toMessageDTO(regenerated) }
+    yield {
+      type: "done",
+      message: toMessageDTO(regenerated),
+      ...(reply.usage ? { usage: reply.usage } : {}),
+    }
 
     if (prepared.compactionSummary) {
       const refreshedTitle = await this.chatEngine.refreshTitle(

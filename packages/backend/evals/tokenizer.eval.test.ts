@@ -212,7 +212,7 @@ describe("S139 tokenizer eval", () => {
         .map((message) => ({ role: "user", createdAt: message.createdAt })),
       pendingMessage: "",
       mainActors: ["Lyra"],
-      countText: (text) => gpt4o.countText(text),
+      countText: (text: string) => gpt4o.countText(text),
     } as never)
     const tool = buildProposeMemoryChangesTool()
     const plan = resolveContextBudget({
