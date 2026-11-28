@@ -852,5 +852,4 @@ compactación, el presupuesto de memoria/lorebook y el porcentaje del preview.
 10. `283ccd3` `fix(context): include tools in preview manifest`
 11. `9c8de89` `fix(tokenizer): calibrate against the raw prompt estimate`
 12. `e4abf5a` `docs(slice): add S139 review report`
-13. `docs(slice): complete S139 slice documentation` (hash pendiente; se añade
-    al preparar el PR)
+13. `3cec4c0` `docs(slice): complete S139 slice documentation`

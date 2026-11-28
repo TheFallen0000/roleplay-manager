@@ -75,6 +75,15 @@ Contract: `docs/10-slices/S139-progress.md`. Test plan:
 - `test-setup.ts` registers a global `afterEach(cleanup)`, required because the
   Vitest config uses `globals: false`.
 
+### Docs
+
+- `docs/13-api-contract.md` documents `tokenizer`, `toolTokens`,
+  `rawEstimatedInputTokens`, `lastUsage`, the per-provider counting rules and
+  the optional `done.usage` event.
+- `S139-progress.md`, `S139-test-plan.md`, `S139-review.md`, `S139-release.md`
+  and `CHANGELOG.md` are updated; the changelog entry stays under
+  `[Unreleased]`.
+
 ## Behavior changes
 
 - Token numbers change across the context chain. Exact counts may trigger
@@ -123,7 +132,8 @@ Contract: `docs/10-slices/S139-progress.md`. Test plan:
       `pnpm audit --prod` are clean.
 - [x] Tests and eval fixtures added for the tokenizer, fallback, calibration,
       provider usage and UI.
-- [x] Docs updated (`S139-progress.md`, `S139-review.md`, `S139-pr-body.md`,
+- [x] Docs updated (`S139-progress.md`, `S139-test-plan.md`, `S139-review.md`,
+      `S139-release.md`, `S139-pr-body.md`, `docs/13-api-contract.md`,
       `CHANGELOG.md`).
 - [x] Commits use the conventional style.
 - [x] No version bump, migration or export/import change.
