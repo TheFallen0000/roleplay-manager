@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest"
 
 import { buildProposeMemoryChangesTool } from "../../../../lib/propose-memory-changes.tool"
 import { GptTokenizerCounter } from "./gpt-tokenizer-counter"
+import {
+  TokenUsageCalibrationCache,
+  buildTokenCalibrationKey,
+} from "./token-usage-calibration-cache"
 
 const calibration = {
   getRatio: () => null,
@@ -120,5 +124,37 @@ describe("S139 GptTokenizerCounter golden counts", () => {
     ).toBe(
       gpt4o.countPrompt(referenceChat.system, referenceChat.messages),
     )
+  })
+
+  it("S139-CAL-3: raw estimates keep the real loop at R, not sqrt(R)", () => {
+    const cache = new TokenUsageCalibrationCache()
+    const counter = new GptTokenizerCounter(cache)
+    const ctx = {
+      conversationId: "conv-cal",
+      provider: "ollama",
+      model: "llama3",
+      instanceId: null,
+    }
+    const key = buildTokenCalibrationKey(
+      ctx.conversationId,
+      ctx.provider,
+      ctx.instanceId,
+      ctx.model,
+    )
+    const messages = [{ role: "user", content: "hola mundo" }]
+
+    for (let index = 0; index < 10; index += 1) {
+      const raw = counter
+        .resolve(ctx)
+        .countPromptRaw?.(referenceChat.system, messages)
+      expect(raw).toBeGreaterThan(0)
+      cache.record(key, Math.round(raw! * 1.6), raw!)
+    }
+
+    const ratio = cache.getRatio(key)
+    expect(ratio).not.toBeNull()
+    // Feeding the calibrated estimate would settle near sqrt(1.6) = 1.26.
+    expect(ratio!).toBeGreaterThan(1.6 * 0.95)
+    expect(ratio!).toBeLessThan(1.6 * 1.05)
   })
 })

@@ -195,6 +195,22 @@ export class ContextCompiler {
       tokenEstimate?.inputTokens ??
       estimateTextTokens(context.systemPrompt) +
         estimateMessagesTokens(context.messages)
+    const calibrationFactor = counter?.info.calibrationFactor
+    const rawEstimatedInputTokens = counter
+      ? (counter.countPromptRaw?.(
+          context.systemPrompt,
+          context.messages,
+          input.tools,
+        ) ??
+        Math.round(
+          estimatedInputTokens /
+            (calibrationFactor !== null &&
+            calibrationFactor !== undefined &&
+            calibrationFactor > 0
+              ? calibrationFactor
+              : 1),
+        ))
+      : null
     const lastUsage =
       counter && this.calibration?.getLastUsage
         ? (this.calibration.getLastUsage(input.conversation.id) ?? null)
@@ -211,6 +227,9 @@ export class ContextCompiler {
         ? {
             tokenizer: counter.info,
             toolTokens: tokenEstimate?.toolTokens ?? 0,
+            ...(rawEstimatedInputTokens !== null
+              ? { rawEstimatedInputTokens }
+              : {}),
           }
         : {}),
       ...(lastUsage ? { lastUsage } : {}),

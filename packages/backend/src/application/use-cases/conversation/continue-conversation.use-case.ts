@@ -188,6 +188,7 @@ export class ContinueConversationUseCase {
     }
 
     if (reply.usage && this.tokenCalibration) {
+      // Raw estimate: feeding the calibrated one would converge the ratio to √R.
       this.tokenCalibration.record(
         buildTokenCalibrationKey(
           conversation.id,
@@ -196,7 +197,8 @@ export class ContinueConversationUseCase {
           conversation.model,
         ),
         reply.usage.promptTokens,
-        prepared.manifest.estimatedInputTokens,
+        prepared.manifest.rawEstimatedInputTokens ??
+          prepared.manifest.estimatedInputTokens,
       )
       this.tokenCalibration.recordUsage?.(conversation.id, reply.usage)
     }

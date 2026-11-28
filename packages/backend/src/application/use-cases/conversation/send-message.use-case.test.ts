@@ -1421,6 +1421,8 @@ describe("SendMessageUseCase — S139 calibration", () => {
       calibration,
       promptTokens: 120,
       completionTokens: 80,
+      estimatedPromptTokens: 160,
+      rawEstimatedPromptTokens: 100,
     })
     const useCase = buildSendMessageUseCase(
       buildConversationRepoFor(activeConversation),
@@ -1438,7 +1440,7 @@ describe("SendMessageUseCase — S139 calibration", () => {
 
     expect(calibration.records).toHaveLength(1)
     expect(calibration.records[0].observedPromptTokens).toBe(120)
-    expect(calibration.records[0].estimatedPromptTokens).toBeGreaterThan(0)
+    expect(calibration.records[0].estimatedPromptTokens).toBe(100)
     expect(calibration.records[0].key).toContain("conv-1")
     expect(calibration.records[0].key).toContain("ollama")
 

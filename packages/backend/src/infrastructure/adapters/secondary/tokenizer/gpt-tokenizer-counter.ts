@@ -84,12 +84,17 @@ export class GptTokenizerCounter implements TokenCounterPort {
     }
 
     const encoding = family ? ENCODINGS[family] : null
-    const applyCalibration = (tokens: number): number =>
+    const calibrate = (tokens: number): number =>
       ratio === null ? tokens : Math.ceil(tokens * ratio)
+    const calibrateMaybe = (tokens: number, withCalibration: boolean): number =>
+      withCalibration ? calibrate(tokens) : tokens
 
-    const countText = (text: string): number => {
+    const countTextWith = (
+      text: string,
+      withCalibration: boolean,
+    ): number => {
       if (!family || !encoding) {
-        return applyCalibration(estimateScriptAwareTokens(text))
+        return calibrateMaybe(estimateScriptAwareTokens(text), withCalibration)
       }
 
       const cached = this.countCache.get(family, text)
@@ -100,25 +105,39 @@ export class GptTokenizerCounter implements TokenCounterPort {
       return tokens
     }
 
-    const countMessage = (message: TokenCountableMessage): number =>
-      countText(message.content) + MESSAGE_OVERHEAD_TOKENS
+    const countText = (text: string): number => countTextWith(text, true)
 
-    const countMessages = (
+    const countMessageWith = (
+      message: TokenCountableMessage,
+      withCalibration: boolean,
+    ): number => countTextWith(message.content, withCalibration) + MESSAGE_OVERHEAD_TOKENS
+
+    const countMessage = (message: TokenCountableMessage): number =>
+      countMessageWith(message, true)
+
+    const countMessagesWith = (
       messages: readonly TokenCountableMessage[],
+      withCalibration: boolean,
     ): number => {
       if (encoding?.encodeChat) {
         return encoding.encodeChat(messages).length
       }
       return messages.reduce(
-        (total, message) => total + countMessage(message),
+        (total, message) =>
+          total + countMessageWith(message, withCalibration),
         0,
       )
     }
 
-    const countPrompt = (
+    const countMessages = (
+      messages: readonly TokenCountableMessage[],
+    ): number => countMessagesWith(messages, true)
+
+    const countPromptWith = (
       systemPrompt: string,
       messages: readonly TokenCountableMessage[],
-      tools?: readonly ToolDefinition[],
+      tools: readonly ToolDefinition[] | undefined,
+      withCalibration: boolean,
     ): number => {
       const functions = tools?.map((tool) => tool.function) ?? []
       const chat = [
@@ -137,7 +156,8 @@ export class GptTokenizerCounter implements TokenCounterPort {
         const base = encoding.encodeChat
           ? encoding.encodeChat(chat).length
           : chat.reduce(
-              (total, message) => total + countMessage(message),
+              (total, message) =>
+                total + countMessageWith(message, withCalibration),
               0,
             )
 
@@ -152,16 +172,40 @@ export class GptTokenizerCounter implements TokenCounterPort {
 
       const toolsTokens =
         functions.length > 0
-          ? applyCalibration(
+          ? calibrateMaybe(
               estimateScriptAwareTokens(JSON.stringify(functions)),
+              withCalibration,
             ) +
             TOOL_SCHEMA_OVERHEAD_TOKENS * functions.length
           : 0
 
-      return countText(systemPrompt) + countMessages(messages) + toolsTokens
+      return (
+        countTextWith(systemPrompt, withCalibration) +
+        countMessagesWith(messages, withCalibration) +
+        toolsTokens
+      )
     }
 
-    return { info, countText, countMessage, countMessages, countPrompt }
+    const countPrompt = (
+      systemPrompt: string,
+      messages: readonly TokenCountableMessage[],
+      tools?: readonly ToolDefinition[],
+    ): number => countPromptWith(systemPrompt, messages, tools, true)
+
+    const countPromptRaw = (
+      systemPrompt: string,
+      messages: readonly TokenCountableMessage[],
+      tools?: readonly ToolDefinition[],
+    ): number => countPromptWith(systemPrompt, messages, tools, false)
+
+    return {
+      info,
+      countText,
+      countMessage,
+      countMessages,
+      countPrompt,
+      countPromptRaw,
+    }
   }
 }
 

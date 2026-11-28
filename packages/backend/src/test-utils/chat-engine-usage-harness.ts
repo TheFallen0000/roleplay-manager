@@ -16,8 +16,10 @@ export interface UsageChatEngineOptions {
   promptTokens: number
   completionTokens: number
   content?: string
-  /** Estimated prompt tokens the engine should use when recording. */
+  /** Calibrated prompt tokens the engine uses for budgeting. */
   estimatedPromptTokens?: number
+  /** Uncalibrated prompt tokens the use case must record. */
+  rawEstimatedPromptTokens?: number
 }
 
 /**
@@ -174,6 +176,10 @@ export const buildUsageChatEngine = (
         context: { systemPrompt: "System prompt", messages: [] },
         manifest: {
           estimatedInputTokens: options.estimatedPromptTokens ?? 100,
+          rawEstimatedInputTokens:
+            options.rawEstimatedPromptTokens ??
+            options.estimatedPromptTokens ??
+            100,
         },
       }),
     },

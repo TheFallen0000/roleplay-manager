@@ -26,6 +26,16 @@ export interface BoundTokenCounter {
     messages: readonly TokenCountableMessage[],
     tools?: readonly ToolDefinition[],
   ): number
+  /**
+   * Same prompt count without applying the calibration factor. Used as the
+   * denominator when recording an observation so the ratio converges to the
+   * true observed/raw relation instead of drifting toward √R.
+   */
+  countPromptRaw?(
+    systemPrompt: string,
+    messages: readonly TokenCountableMessage[],
+    tools?: readonly ToolDefinition[],
+  ): number
 }
 
 export interface TokenCounterPort {
