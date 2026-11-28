@@ -488,6 +488,29 @@ Confirmadas por el usuario; priman sobre cualquier redacción genérica de arrib
    claveada por conversación + proveedor + instancia + modelo. La calibración se
    reconstruye tras reiniciar. Sin conteos ni calibración en DTOs
    persistidos/exportados; solo metadatos efímeros en respuestas API/manifiesto.
+5. **Pesos del fallback multilingüe:** se aprueban `CJK/Hangul = 1`, `emoji = 3`,
+   `otros complejos = 1` como punto de partida. La eval exige que el fallback
+   nunca quede por debajo del tokenizer real y puede subir los pesos (p. ej.
+   CJK a 1,5) antes de cerrar el slice; el latino/puntuación tipográfica sigue
+   bit-igual.
+6. **Constantes de calibración:** se aprueban clamp `[0.5, 2.0]`, EWMA α = 0.3,
+   semilla 1.0 y convergencia ≤ ±5 % tras 10 observaciones. Si la eval muestra
+   inestabilidad, se ajustan antes de cerrar sin cambiar el contrato.
+7. **Compositor aproximado calibrado:** el borrador usa
+   `estimateScriptAwareTokens` × `calibrationFactor`; no se añade endpoint de
+   conteo por borrador ni se importa `gpt-tokenizer` en el frontend. El servidor
+   es autoritativo en preview y envío. El conteo exacto del draft queda
+   diferido.
+8. **`toolTokens` agregado:** incluye schema de tools + overhead de plantilla de
+   chat; la UI lo etiqueta «Herramientas y formato» y las filas del desglose
+   suman el total. No se separa el overhead en otro campo.
+9. **Subpath de gpt-oss:** el contrato asume `gpt-tokenizer/model/gpt-oss` y deja
+   `encoding/o200k_harmony` como alternativa; el implementador verifica cuál
+   existe en la versión pinneada. Es un detalle de import, no de arquitectura.
+10. **Dry-run de packaging:** con `gpt-tokenizer` cambia `pnpm-lock.yaml`; el
+    dry-run de los cinco targets (`win-x64`, `linux-x64`, `linux-arm64`,
+    `mac-arm64`, `mac-x64`) es obligatorio antes del merge, después de aprobar el
+    push. No publica release ni crea tag.
 
 ## Plan de eval
 
@@ -620,7 +643,8 @@ compactación, el presupuesto de memoria/lorebook y el porcentaje del preview.
       determinismo, paridad, perf).
 - [ ] `pnpm check`, tests backend/frontend, `pnpm build`, `pnpm audit --prod` y
       `pnpm --filter @workspace/backend eval` pasan; release dry-run de los cinco
-      targets documentado como pendiente (se ejecuta tras aprobar el push).
+      targets en verde antes del merge (se ejecuta tras aprobar el push, sin
+      publicar release ni crear tag).
 - [ ] `CHANGELOG` bajo `[Unreleased]`, en inglés, documentando el cambio de
       comportamiento; sin bump de versión.
 
