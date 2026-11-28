@@ -41,6 +41,8 @@ export interface LorebookActivationServiceInput<
   entries: TEntry[]
   messages: LorebookActivationMessage[]
   pendingMessage?: LorebookActivationMessage
+  /** Optional tokenizer for the budget; defaults to the S121 heuristic. */
+  countText?: (text: string) => number
 }
 
 export interface LorebookActivationServiceResult<
@@ -119,6 +121,7 @@ export class LorebookActivationService {
       ),
       tokenBudget: input.book.tokenBudget,
       recursiveScanning: input.book.recursiveScanning,
+      ...(input.countText ? { countText: input.countText } : {}),
     })
 
     const activated = result.included

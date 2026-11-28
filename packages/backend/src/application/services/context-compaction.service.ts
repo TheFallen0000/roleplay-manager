@@ -20,8 +20,14 @@ import type { Message } from "../../domain/entities/message.entity"
 import type { Summary } from "../../domain/entities/summary.entity"
 import type { PromptContextBuilder } from "../../domain/ports/prompt-context-builder"
 import type { Logger } from "../../domain/ports/logger.port"
+import type {
+  BoundTokenCounter,
+  TokenCounterPort,
+} from "../../domain/ports/token-counter.port"
+import { buildProposeMemoryChangesTool } from "../../lib/propose-memory-changes.tool"
 import type { GenerateSummaryUseCase } from "../use-cases/summary/generate-summary.use-case"
 import { Summary as SummaryEntity } from "../../domain/entities/summary.entity"
+import { estimateContextWithCounter } from "./estimate-context-with-counter"
 
 export interface ContextCompactionInput {
   conversation: Conversation
@@ -92,7 +98,19 @@ export class ContextCompactionService {
     private readonly promptContextBuilder: PromptContextBuilder,
     private readonly generateSummary: GenerateSummaryUseCase,
     private readonly logger: Logger,
+    private readonly tokenCounter?: TokenCounterPort,
   ) {}
+
+  private resolveCounter(
+    conversation: Conversation,
+  ): BoundTokenCounter | undefined {
+    return this.tokenCounter?.resolve({
+      conversationId: conversation.id,
+      provider: conversation.provider ?? "",
+      model: conversation.model,
+      instanceId: conversation.providerInstanceId,
+    })
+  }
 
   async needsCompaction(input: ContextCompactionInput): Promise<boolean> {
     const effective = resolveEffectiveWindow({
@@ -103,11 +121,13 @@ export class ContextCompactionService {
     const window = effective.window
     if (!window || window <= 0) return false
 
+    const counter = this.resolveCounter(input.conversation)
     const current = await this.buildContext(
       input,
       input.latestSummary,
       input.messages,
       effective,
+      counter,
     )
     const threshold = window * (this.compactionThreshold(input.conversation) / 100)
     return current.estimate.totalTokens >= threshold
@@ -126,6 +146,7 @@ export class ContextCompactionService {
     })
     const window = effective.window
     const net = effective.net
+    const counter = this.resolveCounter(input.conversation)
     if (!window || window <= 0) {
       return this.unchanged(input, desiredOutput)
     }
@@ -135,6 +156,7 @@ export class ContextCompactionService {
         input.latestSummary,
         [],
         effective,
+        counter,
       )
       const threshold = window * (this.compactionThreshold(input.conversation) / 100)
       return context.estimate.totalTokens >= threshold
@@ -159,16 +181,33 @@ export class ContextCompactionService {
       input.latestSummary,
       input.messages,
       effective,
+      counter,
     )
     if (!options.force && current.estimate.totalTokens < threshold) {
       return this.unchanged(input, desiredOutput)
     }
 
     const targetRatio = compaction.target / 100
-    const base = await this.buildContext(input, undefined, [], effective)
-    const minimumKept = selectKeptMessages(input.messages, 0)
-    const minimumKeptTokens = estimateMessagesTokens(minimumKept)
-    const fixedTokens = base.estimate.systemTokens + minimumKeptTokens
+    const base = await this.buildContext(
+      input,
+      undefined,
+      [],
+      effective,
+      counter,
+    )
+    const minimumKept = selectKeptMessages(
+      input.messages,
+      0,
+      undefined,
+      counter,
+    )
+    const minimumKeptTokens = counter
+      ? counter.countMessages(minimumKept)
+      : estimateMessagesTokens(minimumKept)
+    const baseTokens = counter
+      ? base.estimate.inputTokens
+      : base.estimate.systemTokens
+    const fixedTokens = baseTokens + minimumKeptTokens
 
     let outputTokens = desiredOutput
     let summaryBudget = plan.summaryOutputBudget
@@ -207,12 +246,13 @@ export class ContextCompactionService {
       : Math.max(1, Math.floor(window * targetRatio) - outputTokens)
     const keepBudget = Math.max(
       0,
-      targetBudget - base.estimate.systemTokens - summaryBudget,
+      targetBudget - baseTokens - summaryBudget,
     )
     let kept = selectKeptMessages(
       input.messages,
       keepBudget,
       options.keepRecentMessages,
+      counter,
     )
     let prefix = input.messages.slice(0, input.messages.length - kept.length)
 
@@ -240,6 +280,8 @@ export class ContextCompactionService {
         input.latestSummary,
         "NONE",
         outputReduced,
+        null,
+        counter,
       )
     }
 
@@ -254,6 +296,8 @@ export class ContextCompactionService {
         input.latestSummary,
         "SUMMARY_FAILED_TRIMMED",
         outputReduced,
+        null,
+        counter,
       )
     }
 
@@ -281,19 +325,33 @@ export class ContextCompactionService {
         input.latestSummary,
         "SUMMARY_FAILED_TRIMMED",
         outputReduced,
+        null,
+        counter,
       )
     }
 
     const summary = toSummaryEntity(summaryResult.summary)
     let finalMessages = kept
-    let final = await this.buildContext(input, summary, finalMessages, effective)
+    let final = await this.buildContext(
+      input,
+      summary,
+      finalMessages,
+      effective,
+      counter,
+    )
 
     while (
       final.estimate.inputTokens > thresholdBudget &&
       finalMessages.length > minimumKept.length
     ) {
       finalMessages = finalMessages.slice(1)
-      final = await this.buildContext(input, summary, finalMessages, effective)
+      final = await this.buildContext(
+        input,
+        summary,
+        finalMessages,
+        effective,
+        counter,
+      )
     }
 
     if (final.estimate.inputTokens > thresholdBudget) {
@@ -312,6 +370,7 @@ export class ContextCompactionService {
         "SUMMARY_DROPPED",
         outputReduced,
         summaryResult.summary,
+        counter,
       )
     }
 
@@ -342,6 +401,7 @@ export class ContextCompactionService {
     warningCode: "SUMMARY_FAILED_TRIMMED" | "SUMMARY_DROPPED" | "NONE",
     outputReduced: boolean,
     summaryGenerated: SummaryDTO | null = null,
+    counter?: BoundTokenCounter,
   ): Promise<ContextCompactionResult> {
     let messages = kept
     let sourceSummary = summary
@@ -350,6 +410,7 @@ export class ContextCompactionService {
       sourceSummary,
       messages,
       effective,
+      counter,
     )
 
     while (
@@ -357,20 +418,38 @@ export class ContextCompactionService {
       messages.length > minimumKeptLength
     ) {
       messages = messages.slice(1)
-      final = await this.buildContext(input, sourceSummary, messages, effective)
+      final = await this.buildContext(
+        input,
+        sourceSummary,
+        messages,
+        effective,
+        counter,
+      )
     }
 
     // The previous summary itself may be the part that does not fit. Dropping
     // it is lossy, but it keeps the conversation usable instead of failing.
     if (final.estimate.inputTokens > thresholdBudget && sourceSummary !== null) {
       sourceSummary = null
-      final = await this.buildContext(input, null, messages, effective)
+      final = await this.buildContext(
+        input,
+        null,
+        messages,
+        effective,
+        counter,
+      )
       while (
         final.estimate.inputTokens > thresholdBudget &&
         messages.length > minimumKeptLength
       ) {
         messages = messages.slice(1)
-        final = await this.buildContext(input, null, messages, effective)
+        final = await this.buildContext(
+          input,
+          null,
+          messages,
+          effective,
+          counter,
+        )
       }
     }
 
@@ -476,6 +555,7 @@ export class ContextCompactionService {
     summary: Summary | null | undefined,
     messages: Message[],
     effective: EffectiveWindow,
+    counter?: BoundTokenCounter,
   ) {
     const context = await this.promptContextBuilder.build({
       characterVersion: input.characterVersion,
@@ -488,12 +568,21 @@ export class ContextCompactionService {
       enableMemoryProposalTool: true,
       filterOocFromHistory: true,
     })
-    const estimate = estimateContextTokens({
-      systemPrompt: context.systemPrompt,
-      messages: context.messages,
-      outputReserve: effective.outputReserve,
-      contextWindow: effective.window,
-    })
+    const estimate = counter
+      ? estimateContextWithCounter({
+          counter,
+          systemPrompt: context.systemPrompt,
+          messages: context.messages,
+          tools: [buildProposeMemoryChangesTool()],
+          outputReserve: effective.outputReserve,
+          contextWindow: effective.window,
+        })
+      : estimateContextTokens({
+          systemPrompt: context.systemPrompt,
+          messages: context.messages,
+          outputReserve: effective.outputReserve,
+          contextWindow: effective.window,
+        })
     return { context, estimate }
   }
 }
@@ -506,6 +595,7 @@ function selectKeptMessages(
   messages: Message[],
   keepBudget: number,
   maxKept?: number,
+  counter?: BoundTokenCounter,
 ): Message[] {
   const kept: Message[] = []
   let used = 0
@@ -513,7 +603,9 @@ function selectKeptMessages(
 
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index]
-    const cost = estimateTextTokens(message.content) + MESSAGE_OVERHEAD_TOKENS
+    const cost = counter
+      ? counter.countMessage(message)
+      : estimateTextTokens(message.content) + MESSAGE_OVERHEAD_TOKENS
     if (kept.length > 0 && sawUser && used + cost > keepBudget) break
     kept.unshift(message)
     used += cost

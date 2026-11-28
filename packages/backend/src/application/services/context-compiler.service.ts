@@ -23,7 +23,13 @@ import type {
   PromptContextBuilder,
   PromptContextLorebook,
 } from "../../domain/ports/prompt-context-builder"
-import type { PromptContext } from "../../domain/value-objects/prompt-context"
+import type { TokenCalibrationPort } from "../../domain/ports/token-calibration.port"
+import type { TokenCounterPort } from "../../domain/ports/token-counter.port"
+import type {
+  PromptContext,
+  ToolDefinition,
+} from "../../domain/value-objects/prompt-context"
+import { estimateContextWithCounter } from "./estimate-context-with-counter"
 
 export interface ContextCompileInput {
   conversation: Conversation
@@ -54,6 +60,8 @@ export interface ContextCompileInput {
   locale?: Locale
   outputReserve: number
   compaction: { needed: boolean; applied: boolean }
+  /** Tools sent with the chat prompt; counted by the tokenizer when present. */
+  tools?: ToolDefinition[]
 }
 
 export interface CompiledContext {
@@ -69,7 +77,11 @@ const HISTORY_REASON = "Conversation history after the summary"
  * it. Read-only: it does not persist, compact or call providers.
  */
 export class ContextCompiler {
-  constructor(private readonly promptContextBuilder: PromptContextBuilder) {}
+  constructor(
+    private readonly promptContextBuilder: PromptContextBuilder,
+    private readonly tokenCounter?: TokenCounterPort,
+    private readonly calibration?: TokenCalibrationPort,
+  ) {}
 
   async compile(input: ContextCompileInput): Promise<CompiledContext> {
     const { context, sections } = await this.promptContextBuilder.buildWithSections(
@@ -98,11 +110,20 @@ export class ContextCompiler {
     const pendingMessages =
       pendingCount > 0 ? context.messages.slice(-pendingCount) : []
 
+    const counter = this.tokenCounter?.resolve({
+      conversationId: input.conversation.id,
+      provider: input.conversation.provider ?? "",
+      model: input.conversation.model,
+      instanceId: input.conversation.providerInstanceId,
+    })
+
     const manifestSections: ContextManifestSectionDTO[] = sections.map(
       (section) => ({
         id: section.id,
         source: section.source,
-        tokens: estimateTextTokens(section.content),
+        tokens: counter
+          ? counter.countText(section.content)
+          : estimateTextTokens(section.content),
         characters: section.content.length,
         included: true,
         reason: section.reason,
@@ -115,7 +136,9 @@ export class ContextCompiler {
     manifestSections.push({
       id: "history",
       source: "history",
-      tokens: estimateMessagesTokens(historyMessages),
+      tokens: counter
+        ? counter.countMessages(historyMessages)
+        : estimateMessagesTokens(historyMessages),
       characters: sumCharacters(historyMessages),
       included: historyMessages.length > 0,
       reason: HISTORY_REASON,
@@ -126,7 +149,9 @@ export class ContextCompiler {
       manifestSections.push({
         id: "pending",
         source: "pending",
-        tokens: estimateMessagesTokens(pendingMessages),
+        tokens: counter
+          ? counter.countMessages(pendingMessages)
+          : estimateMessagesTokens(pendingMessages),
         characters: sumCharacters(pendingMessages),
         included: true,
         reason: PENDING_REASON,
@@ -156,9 +181,24 @@ export class ContextCompiler {
       compactionThreshold: input.conversation.compactionThreshold,
     })
 
+    const tokenEstimate = counter
+      ? estimateContextWithCounter({
+          counter,
+          systemPrompt: context.systemPrompt,
+          messages: context.messages,
+          tools: input.tools,
+          outputReserve,
+          contextWindow: effective.window,
+        })
+      : null
     const estimatedInputTokens =
+      tokenEstimate?.inputTokens ??
       estimateTextTokens(context.systemPrompt) +
-      estimateMessagesTokens(context.messages)
+        estimateMessagesTokens(context.messages)
+    const lastUsage =
+      counter && this.calibration?.getLastUsage
+        ? (this.calibration.getLastUsage(input.conversation.id) ?? null)
+        : null
 
     const manifest: ContextManifestDTO = {
       version: 1,
@@ -167,6 +207,13 @@ export class ContextCompiler {
       outputReserve,
       estimatedInputTokens,
       estimatedTotalTokens: estimatedInputTokens + outputReserve,
+      ...(counter
+        ? {
+            tokenizer: counter.info,
+            toolTokens: tokenEstimate?.toolTokens ?? 0,
+          }
+        : {}),
+      ...(lastUsage ? { lastUsage } : {}),
       contextPolicy: input.conversation.contextPolicy,
       budget: {
         window: plan.window,

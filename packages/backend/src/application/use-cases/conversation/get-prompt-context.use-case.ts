@@ -5,15 +5,21 @@ import { estimateContextTokens } from "@workspace/shared/lib/token-estimate"
 import type { Locale } from "@workspace/shared/i18n"
 
 import { Message } from "../../../domain/entities/message.entity"
+import type { TokenCalibrationPort } from "../../../domain/ports/token-calibration.port"
+import type { TokenCounterPort } from "../../../domain/ports/token-counter.port"
+import { buildProposeMemoryChangesTool } from "../../../lib/propose-memory-changes.tool"
 import type { ConversationContextLoader } from "../../services/conversation-context-loader.service"
 import type { ContextCompiler } from "../../services/context-compiler.service"
 import type { ContextCompactionService } from "../../services/context-compaction.service"
+import { estimateContextWithCounter } from "../../services/estimate-context-with-counter"
 
 export class GetPromptContextUseCase {
   constructor(
     private readonly contextLoader: ConversationContextLoader,
     private readonly contextCompiler: ContextCompiler,
     private readonly contextCompaction: ContextCompactionService,
+    private readonly tokenCounter?: TokenCounterPort,
+    private readonly calibration?: TokenCalibrationPort,
   ) {}
 
   async execute(
@@ -82,12 +88,33 @@ export class GetPromptContextUseCase {
     const totalCharacters =
       context.systemPrompt.length +
       context.messages.reduce((acc, message) => acc + message.content.length, 0)
-    const tokenEstimate = estimateContextTokens({
-      systemPrompt: context.systemPrompt,
-      messages: context.messages,
-      outputReserve: effective.outputReserve,
-      contextWindow: effective.window,
+    const counter = this.tokenCounter?.resolve({
+      conversationId: conversation.id,
+      provider: conversation.provider ?? "",
+      model: conversation.model,
+      instanceId: conversation.providerInstanceId,
     })
+    const tokenEstimate = counter
+      ? estimateContextWithCounter({
+          counter,
+          systemPrompt: context.systemPrompt,
+          messages: context.messages,
+          tools: [buildProposeMemoryChangesTool()],
+          outputReserve: effective.outputReserve,
+          contextWindow: effective.window,
+        })
+      : estimateContextTokens({
+          systemPrompt: context.systemPrompt,
+          messages: context.messages,
+          outputReserve: effective.outputReserve,
+          contextWindow: effective.window,
+        })
+    const tokenizer = counter?.info ?? manifest?.tokenizer
+    const toolTokens = tokenEstimate.toolTokens ?? manifest?.toolTokens
+    const lastUsage =
+      this.calibration?.getLastUsage?.(conversation.id) ??
+      manifest?.lastUsage ??
+      null
 
     const metadata: PromptContextMetadataDTO = {
       characterName: characterVersion.name,
@@ -97,11 +124,20 @@ export class GetPromptContextUseCase {
       recentMessageCount: context.messages.length,
       totalContextMessages: context.messages.length,
       totalCharacters,
-      ...tokenEstimate,
+      systemTokens: tokenEstimate.systemTokens,
+      messageTokens: tokenEstimate.messageTokens,
+      inputTokens: tokenEstimate.inputTokens,
+      outputReserve: tokenEstimate.outputReserve,
+      totalTokens: tokenEstimate.totalTokens,
+      contextWindow: tokenEstimate.contextWindow,
+      contextPercent: tokenEstimate.contextPercent,
       compactionThreshold: resolveEffectiveCompaction({
         policy: conversation.contextPolicy,
         compactionThreshold: conversation.compactionThreshold,
       }).threshold,
+      ...(tokenizer ? { tokenizer } : {}),
+      ...(toolTokens !== undefined ? { toolTokens } : {}),
+      ...(lastUsage ? { lastUsage } : {}),
     }
 
     return {
