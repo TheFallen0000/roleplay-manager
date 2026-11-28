@@ -1,8 +1,8 @@
 # S139 — Tokenizer real por proveedor
 
-**Estado:** Aprobado
+**Estado:** Completado
 **Inicio:** 2026-11-28
-**Fin:** —
+**Fin:** 2026-11-28
 
 > `Draft` → `Aprobado` → `En progreso` → `Completado`.
 > Solo el usuario cambia `Draft` a `Aprobado`.
@@ -585,9 +585,10 @@ compactación, el presupuesto de memoria/lorebook y el porcentaje del preview.
 
 ## Criterios de aceptación
 
-- [ ] `gpt-tokenizer` 4.1.2 (pin exacto) en `packages/backend` `dependencies`;
-      no aparece en shared ni en frontend; `pnpm-lock.yaml` actualizado.
-- [ ] `TokenCounterPort` síncrono en `domain/ports/` con
+- [x] `gpt-tokenizer` 4.1.2 (pin exacto) en `packages/backend`
+      `dependencies`; no aparece en shared ni en frontend; `pnpm-lock.yaml`
+      actualizado.
+- [x] `TokenCounterPort` síncrono en `domain/ports/` con
       `resolve(ctx con conversationId) → BoundTokenCounter`
       (`info`/`countText`/`countMessage`/`countMessages`/`countPrompt(tools?)`);
       `TokenCalibrationPort` (`getRatio`/`record`) implementado por
@@ -595,57 +596,58 @@ compactación, el presupuesto de memoria/lorebook y el porcentaje del preview.
       `ObservedUsage` para `lastUsage`; implementación del contador en
       `infrastructure/adapters/secondary/tokenizer/` con imports por modelo
       (síncronos, eager, solo familias usadas).
-- [ ] `resolve` mapea familias OpenAI (o200k/o200k_harmony/cl100k/p50k/r50k,
+- [x] `resolve` mapea familias OpenAI (o200k/o200k_harmony/cl100k/p50k/r50k,
       incluidos `gpt-4.1*`/`gpt-5*`/`chatgpt-4o*` → o200k y `gpt-oss` →
       o200k_harmony) con el mapping explícito y ordenado de `model-encoding.ts`;
       `family: null` para Ollama/modelos abiertos; `countPrompt` usa
       `countChatCompletionTokens` (overhead chat+tools) donde exista y
       `encodeChat` + tools si no.
-- [ ] `countMessage` es aditivo (texto + overhead fijo) y lo usa el bucle de
+- [x] `countMessage` es aditivo (texto + overhead fijo) y lo usa el bucle de
       selección de la compactación; `countMessages`/`countPrompt` incluyen el
-      overhead de chat; el chat, compilador, compactación y preview pasan la misma
-      tool de memory proposals a `countPrompt` (resumen/título pasan
+      overhead de chat; el chat, compilador, compactación y preview pasan la
+      misma tool de memory proposals a `countPrompt` (resumen/título pasan
       `tools: undefined`).
-- [ ] Fallback consciente del script en `token-estimate.ts` por script Unicode
-      (Latin/Common/Inherited simples; CJK/Hangul 1, emoji 3, resto complejo 1):
-      latino (incluida puntuación tipográfica) bit-igual a hoy, multilingüe
+- [x] Fallback consciente del script en `token-estimate.ts` por script Unicode
+      (Latin/Common/Inherited simples; CJK/Hangul **2**, emoji 3, resto complejo
+      1): latino (incluida puntuación tipográfica) bit-igual a hoy, multilingüe
       conservador; es el default del contador sin familia y del frontend.
-- [ ] Captura de uso: Ollama lee `prompt_eval_count`/`eval_count` del chunk
+- [x] Captura de uso: Ollama lee `prompt_eval_count`/`eval_count` del chunk
       final (sin sumar `prompt_eval_cached_count`); OpenAI-compatible pide
       `stream_options: { include_usage: true }` best-effort con reintento sin el
       parámetro y caché de capacidad; el chunk final solo-usage no se descarta y
       `createCleanStream`/`propagateToolCalls` lo propagan (tests unitarios).
-- [ ] `estimateContextWithCounter` sustituye a `estimateContextTokens` en
+- [x] `estimateContextWithCounter` sustituye a `estimateContextTokens` en
       producción: `inputTokens = countPrompt(..., tools)` y
       `toolTokens = max(0, inputTokens - systemTokens - messageTokens)` (tools +
       overhead de plantilla); con el contador legacy `toolTokens = 0` y la
       paridad es exacta; la aritmética de reserva/porcentaje no cambia;
       `estimateContextTokens` legacy se conserva para tests/paridad y fallback
       del frontend.
-- [ ] Compactación, resumen, lorebook, memoria, manifiesto y preview consumen el
+- [x] Compactación, resumen, lorebook, memoria, manifiesto y preview consumen el
       contador ligado (no importan `estimate*Tokens` para el conteo de
       producción); los selectores puros aceptan `countText` opcional.
-- [ ] `PromptContextMetadataDTO`/`ContextManifestDTO` exponen `tokenizer` (con
+- [x] `PromptContextMetadataDTO`/`ContextManifestDTO` exponen `tokenizer` (con
       `calibrationFactor`), `toolTokens` y `lastUsage?`; el SSE `done` gana
       `usage?`; el preview **no** lleva `usage`; sin secretos ni persistencia.
-- [ ] El borrador del compositor usa `estimateScriptAwareTokens` ×
+- [x] El borrador del compositor usa `estimateScriptAwareTokens` ×
       `calibrationFactor` si `source === "calibrated"`; sigue etiquetado como
       estimación y no importa `gpt-tokenizer`.
-- [ ] El uso observado nunca se suma al estimado del mismo prompt (sin doble
+- [x] El uso observado nunca se suma al estimado del mismo prompt (sin doble
       conteo); `usage`/`lastUsage` se muestra separado del `estimatedInputTokens`;
       provider usage ausente → no crash y estimado local sigue.
-- [ ] Con el contador legacy inyectado (tools no contadas), la paridad
+- [x] Con el contador legacy inyectado (tools no contadas), la paridad
       `balanced` de S138 y el ranking/orden/motivos de S136/S137 son bit-iguales
       (tests de no-regresión); el default nuevo cambia las cifras y se mide en el
       eval S139.
-- [ ] Eval de tokenizer en verde con los umbrales del plan de eval (golden,
+- [x] Eval de tokenizer en verde con los umbrales del plan de eval (golden,
       mapping, calibración en 10 observaciones, multilingüe, overflow=0,
       determinismo, paridad, perf).
-- [ ] `pnpm check`, tests backend/frontend, `pnpm build`, `pnpm audit --prod` y
-      `pnpm --filter @workspace/backend eval` pasan; release dry-run de los cinco
-      targets en verde antes del merge (se ejecuta tras aprobar el push, sin
-      publicar release ni crear tag).
-- [ ] `CHANGELOG` bajo `[Unreleased]`, en inglés, documentando el cambio de
+- [x] `pnpm check`, tests backend/frontend, `pnpm build`, `pnpm audit --prod` y
+      `pnpm --filter @workspace/backend eval` pasan.
+- [ ] Release dry-run de los cinco targets en verde antes del merge (se ejecuta
+      tras aprobar el push, sin publicar release ni crear tag). Pendiente: el
+      slice todavía no se ha empujado.
+- [x] `CHANGELOG` bajo `[Unreleased]`, en inglés, documentando el cambio de
       comportamiento; sin bump de versión.
 
 ## Red tests
@@ -699,20 +701,80 @@ compactación, el presupuesto de memoria/lorebook y el porcentaje del preview.
 
 ## Decisiones
 
-> Pendiente: se completa durante la implementación. Las decisiones cerradas del
-> RFC están en «Decisiones confirmadas por el usuario (2026-11-28)» y en
-> «Decisión».
+- **Dependencia y puerto.** `gpt-tokenizer@4.1.2` queda como dependencia runtime
+  del backend, con pin exacto y JS puro. El puerto `TokenCounterPort` es
+  síncrono; la implementación `GptTokenizerCounter` vive en
+  `infrastructure/adapters/secondary/tokenizer/` y resuelve las familias exactas
+  `o200k_base`, `o200k_harmony`, `cl100k_base`, `p50k_base` y `r50k_base`. El
+  mapping explícito y ordenado de `model-encoding.ts` solo aplica al proveedor
+  `openai-compatible`; Ollama usa siempre el fallback (calibrado o heurístico),
+  nunca un tokenizer OpenAI.
+- **Uso observado.** Ollama toma `prompt_eval_count`/`eval_count` del chunk
+  final (sin sumar `prompt_eval_cached_count`) y no usa `/api/tokenize`.
+  OpenAI-compatible pide `stream_options.include_usage` de forma best-effort,
+  reintenta una vez sin el parámetro y cachea la capacidad por instancia. Sin
+  `usage`, el estimado local sigue y no se graba ratio.
+- **Calibración.** `TokenUsageCalibrationCache` usa EWMA con semilla 1.0,
+  α = 0.3 y clamp `[0.5, 2.0]`, clave
+  `conversation:provider:instance:model`. Solo `send`, `continue` y
+  `regenerate` graban el ratio de chat; resumen y título no. El fix M1 de
+  `9c8de89` añade `countPromptRaw` y
+  `ContextManifestDTO.rawEstimatedInputTokens`: el registro usa el conteo **sin
+  factor**, nunca el estimado calibrado, así el ratio converge a `R` y no a
+  `√R`.
+- **Peso final del fallback.** CJK/Hangul cuenta **2** por code point, emoji 3 y
+  el resto de scripts complejos 1. La muestra golden
+  `"龙在森林里飞翔。"` tiene 8 code points (`。` es `Common`); con 1.5 daba 12
+  frente a los 14 de cl100k, y con 2 da 15. Latino/Common/Inherited sigue
+  bit-idéntico al baseline de S121.
+- **Tools y formato.** `toolTokens` agrupa el schema de tools y el overhead de
+  plantilla de chat. `ContextTokenEstimate.toolTokens` es opcional para
+  conservar la paridad estricta del contador legacy, pero
+  `estimateContextWithCounter` lo devuelve siempre; la UI lo pinta como
+  «Herramientas y formato».
+- **Compositor.** El borrador sigue en el frontend con
+  `estimateScriptAwareTokens` × factor de calibración (sin `ceil` adicional) y
+  sin importar `gpt-tokenizer`; el servidor es autoritativo en preview y envío.
+- **Sin persistencia.** No hay migración, export/import, setting ni bump de
+  versión; `EXPORT_SCHEMA_VERSION` sigue en 1. Las cachés de conteo y
+  calibración son LRU en memoria y se reconstruyen al reiniciar.
+- **Campo raw interno.** `rawEstimatedInputTokens` es un campo interno del
+  manifiesto para calibrar; no se persiste ni se exporta y el frontend no lo
+  usa.
+- **Test-infra del frontend.** `test-setup.ts` gana un `afterEach(cleanup)`
+  global, necesario con `globals: false` para no acumular DOM entre pruebas; la
+  suite completa de frontend pasa.
 
 ## Verificación
 
-> Pendiente: se completa al cerrar el slice (tests, `pnpm check`, build, audit,
-> release dry-run).
+- **Tests backend:** `pnpm --filter @workspace/backend test`: 188 archivos /
+  1321 tests, todos en verde.
+- **Tests frontend:** `pnpm --filter @workspace/frontend exec vitest run`: 99
+  archivos / 534 tests, todos en verde.
+- **Evals:** `pnpm --filter @workspace/backend eval`: 5 archivos / 122 tests, en
+  verde.
+- **`pnpm check`:** 7/7 `check:arch`, typecheck 5/5, lint 5/5.
+- **`pnpm build`:** 4/4 tareas correctas.
+- **`pnpm audit --prod`:** sin vulnerabilidades conocidas.
+- **`git diff --check`:** limpio.
+- **Sin migración ni cambios de export/import:** `EXPORT_SCHEMA_VERSION` sigue
+  en 1; sin bump de versión ni release.
+- **Release dry-run:** **pendiente**. El slice no se ha empujado todavía; hay que
+  ejecutarlo sobre los cinco targets (`win-x64`, `linux-x64`, `linux-arm64`,
+  `mac-arm64`, `mac-x64`) tras aprobar el push y antes del merge. No se publica
+  release ni se crea tag.
+- **Prueba manual:** no se registró una sesión manual en el cierre; los cambios
+  de UI quedan cubiertos por los tests de componente.
 
 ## Review
 
-- **Estado:** pendiente
+- **Estado:** PASS WITH NOTES
 - **Informe:** `docs/10-slices/S139-review.md`
-- **Bloqueantes resueltos:** —
+- **Bloqueantes resueltos:** M1 (la calibración se alimentaba del estimado ya
+  calibrado y convergía a `√R`), resuelto en `9c8de89` con `countPromptRaw`,
+  `rawEstimatedInputTokens` y tests de regresión de ciclo completo.
+- **Diferidos:** M2–M6 y N1–N9 quedan anotados abajo y en el informe; no
+  bloquean el slice.
 
 ## Riesgos
 
@@ -727,26 +789,68 @@ compactación, el presupuesto de memoria/lorebook y el porcentaje del preview.
 | Divergencia borrador (cliente heurística calibrada) vs envío (servidor exacto) | Alta | Bajo | Aceptado y documentado; el servidor es autoritativo, el preview muestra la procedencia y el borrador aplica el factor de calibración |
 | `stream_options.include_usage` rechazado por un servidor OpenAI-compatible | Media | Bajo | Reintento best-effort sin el parámetro + caché de capacidad por instancia; sin usage el estimado local sigue |
 | Regresión de S138/S136/S137 por la nueva cifra | Media | Alto | Contador legacy inyectado (tools no contadas) en los tests de paridad; ranking/orden/motivos intactos |
-| `StreamChunk`/`done` gana campos y rompe consumidores SSE | Baja | Medio | Campos opcionales/aditivos; el contrato SSE v1 documentado en `docs/13-api-contract.md` se actualiza |
+| `StreamChunk`/`done` gana campos y rompe consumidores SSE | Baja | Medio | Campos opcionales/aditivos; el contrato SSE v1 de `docs/13-api-contract.md` documenta `usage` y la procedencia del tokenizer |
 
 ## Deferred
 
-- **Tokenizer open-weight por modelo** (vocabularios Llama/Mistral/Qwen/…) — fuera
-  de alcance; solo si un usuario real lo pide y se justifica el peso.
-- **Persistencia del uso/calibración** (tabla o archivo) — fuera de alcance; solo
-  si se quiere analytics o no re-calibrar tras cada reinicio.
-- **Settings UI del tokenizer** (elegir familia, ver ratio) — fuera de alcance;
-  el manifiesto ya muestra la procedencia.
+**Notas de review no bloqueantes** (detalle en `S139-review.md`):
+
+- **M2** — `CleanStreamOutput` exige `content` y el consumidor usa un cast
+  (`memory-proposal-extractor.ts`). Pasar a `content?: string` o a una unión
+  discriminada y quitar el cast.
+- **M3** — el `sr-only` de `context-usage-badge.tsx` es un hook de test porque el
+  tooltip no se monta en jsdom; abrir el tooltip o asertar el `aria-label`.
+- **M5** — el nombre «falls back to encodeChat» del test de cl100k es inexacto:
+  `gpt-3.5-turbo` sí expone `countChatCompletionTokens`; las aserciones pasan.
+- **M6** — falta un golden de `countText`/`countPrompt` para
+  `o200k_harmony`; hoy `gpt-oss-20b` solo se prueba en `resolveFamily`.
+- **N1** — `getLastUsage?`/`recordUsage?` son opcionales en
+  `TokenCalibrationPort`; una implementación parcial los pierde en silencio.
+- **N2** — el constructor de fallback de send/continue/regenerate puede quedarse
+  sin contador; latente, producción siempre lo inyecta.
+- **N3** — `splitIntoChunks` recalcula `countPrompt` sobre un array creciente,
+  O(n²) en transcripciones grandes; el gate de perf es informativo.
+- **N4** — un 404 de OpenAI marca `includeUsageSupported = false` aunque la base
+  URL sea incorrecta; el reintento devuelve el error correcto.
+- **N6** — `afterEach(cleanup)` global en `test-setup.ts`; confirmado como
+  cambio intencional de test-infra (ver Decisiones), no requiere acción.
+- **N7** — `ContextTokenEstimate.toolTokens` sigue opcional para la paridad
+  legacy; los consumidores usan `?? 0`.
+- **N8** — `GenerateSummaryUseCase` recibe `tokenCounter` como 13.º argumento,
+  después de dos opcionales; posición frágil aunque verificada.
+- **N9** — `rawEstimatedInputTokens` viaja en `GET /context`/SSE como artefacto
+  interno; aclarar el comentario o sacarlo del DTO si se quiere una superficie
+  más limpia.
+
+**Fuera de alcance:**
+
+- **Tokenizer open-weight por modelo** (vocabularios Llama/Mistral/Qwen/…) — solo
+  si un usuario real lo pide y se justifica el peso.
+- **Persistencia del uso/calibración** (tabla o archivo) — solo si se quiere
+  analytics o no recalibrar tras cada reinicio.
+- **Settings UI del tokenizer** (elegir familia, ver ratio) — el manifiesto ya
+  muestra la procedencia.
 - **`/api/tokenize` de Ollama** — descartado; re-evaluar solo si Ollama lo
   documenta de forma estable.
 - **Coste/precio por token y tokens multimodales** — fuera de alcance.
-- **Borrador del compositor exacto** — el frontend seguirá en heurística
-  consciente del script (calibrada por el factor si existe) para no embeker el
-  tokenizer; re-evaluar solo si se mide un desajuste molesto entre draft y envío
-  que no se resuelva con el factor de calibración.
+- **Borrador del compositor exacto** — el frontend sigue en heurística
+  consciente del script (calibrada por el factor si existe) para no embeber el
+  tokenizer; re-evaluar solo si el desajuste draft/envío no se resuelve con el
+  factor de calibración.
 
 ## Commits
 
-> Pendiente: se completa al cerrar el slice.
-
-1. `docs(slice): add S139 RFC`
+1. `d2d0b4b` `docs(slice): add S139 RFC`
+2. `fb6b8c1` `docs(slice): record S139 review decisions`
+3. `f0c3df7` `docs(slice): approve S139 RFC`
+4. `de0ba7f` `docs(slice): add S139 test plan`
+5. `2cfe691` `test(tokenizer): add S139 red tests and eval fixtures`
+6. `22f1405` `feat(tokenizer): add token counter contracts and local tokenizer`
+7. `1d8543c` `feat(context): apply tokenizer to context budgets`
+8. `c1273c1` `feat(chat): capture provider usage and calibrate token counts`
+9. `f0ac4e1` `feat(frontend): show tokenizer source and tools in context UI`
+10. `283ccd3` `fix(context): include tools in preview manifest`
+11. `9c8de89` `fix(tokenizer): calibrate against the raw prompt estimate`
+12. `e4abf5a` `docs(slice): add S139 review report`
+13. `docs(slice): complete S139 slice documentation` (hash pendiente; se añade
+    al preparar el PR)
