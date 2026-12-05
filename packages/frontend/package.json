@@ -13,14 +13,14 @@
     "typecheck": "astro check"
   },
   "dependencies": {
-    "@astrojs/node": "^11.1.14",
+    "@astrojs/node": "^11.1.15",
     "@astrojs/react": "^7.1.9",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@workspace/shared": "workspace:*",
     "@workspace/ui": "workspace:*",
-    "astro": "^7.4.13",
-    "lucide-react": "^1.75.0",
+    "astro": "^7.4.14",
+    "lucide-react": "^1.86.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-easy-crop": "^6.2.5",
