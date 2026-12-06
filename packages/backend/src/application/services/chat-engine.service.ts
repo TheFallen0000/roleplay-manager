@@ -99,6 +99,8 @@ export interface PreparedChatContext {
   ok: true
   context: PromptContext
   manifest: ContextManifestDTO
+  /** Internal calibration denominator before the ratio; absent without a counter. */
+  rawEstimatedInputTokens?: number
   characterVersion: CharacterVersion
   /** Unfiltered memories, needed to hydrate UPDATE/DELETE proposals. */
   memories: Memory[]
@@ -233,7 +235,8 @@ export class ChatEngine {
       pendingCount += 1
     }
 
-    const { context, manifest } = await this.deps.contextCompiler.compile({
+    const { context, manifest, rawEstimatedInputTokens } =
+      await this.deps.contextCompiler.compile({
       conversation,
       characterVersion,
       messages: promptMessages,
@@ -258,6 +261,9 @@ export class ChatEngine {
       ok: true,
       context,
       manifest,
+      ...(rawEstimatedInputTokens !== undefined
+        ? { rawEstimatedInputTokens }
+        : {}),
       characterVersion,
       memories: loaded.memories,
       compactionSummary,

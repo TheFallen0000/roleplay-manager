@@ -74,6 +74,13 @@ export interface GenerateSummaryRetrievalDeps {
   resolveEmbeddingConfig: () => Promise<EmbeddingRuntimeConfig | null>
 }
 
+/** Optional dependencies grouped so the constructor has no fragile positions. */
+export interface GenerateSummaryDeps {
+  playerCharacterRepository?: PlayerCharacterRepository | null
+  retrieval?: GenerateSummaryRetrievalDeps
+  tokenCounter?: TokenCounterPort
+}
+
 export class GenerateSummaryUseCase {
   constructor(
     private readonly conversationRepository: ConversationRepository,
@@ -86,9 +93,7 @@ export class GenerateSummaryUseCase {
     private readonly getDefaultProvider: GetDefaultProviderUseCase,
     private readonly providerInstanceRepository: ProviderInstanceRepository,
     private readonly logger: Logger,
-    private readonly playerCharacterRepository?: PlayerCharacterRepository | null,
-    private readonly retrieval?: GenerateSummaryRetrievalDeps,
-    private readonly tokenCounter?: TokenCounterPort,
+    private readonly deps: GenerateSummaryDeps = {},
   ) {}
 
   async execute(
@@ -173,7 +178,7 @@ export class GenerateSummaryUseCase {
     }
 
     const model = resolvedModel ?? undefined
-    const counter = this.tokenCounter?.resolve({
+    const counter = this.deps.tokenCounter?.resolve({
       conversationId,
       provider: providerId,
       model: resolvedModel,
@@ -206,8 +211,8 @@ export class GenerateSummaryUseCase {
     )
 
     const playerCharacter =
-      conversation.playerCharacterId && this.playerCharacterRepository
-        ? await this.playerCharacterRepository.findById(
+      conversation.playerCharacterId && this.deps.playerCharacterRepository
+        ? await this.deps.playerCharacterRepository.findById(
             conversation.playerCharacterId,
           )
         : null
@@ -310,13 +315,13 @@ export class GenerateSummaryUseCase {
       ...(params.countText ? { countText: params.countText } : {}),
     }
 
-    if (!this.retrieval) {
+    if (!this.deps.retrieval) {
       return selectMemoriesForPrompt(input).memories
     }
 
-    const embedding = await this.retrieval.resolveEmbeddingConfig()
+    const embedding = await this.deps.retrieval.resolveEmbeddingConfig()
     const result: SelectMemoriesResult =
-      await this.retrieval.memoryHybridRetrieval.retrieve({
+      await this.deps.retrieval.memoryHybridRetrieval.retrieve({
         ...input,
         embedding,
       })
@@ -457,7 +462,15 @@ export class GenerateSummaryUseCase {
   }
 }
 
-function splitIntoChunks(
+/**
+ * Exported for tests.
+ *
+ * Greedy chunking can be expressed as "the largest prefix that fits both the
+ * additive cost and the exact prompt count", because both conditions are
+ * monotone in the prefix length. Exponential probing plus binary search finds
+ * that prefix in O(k log k) instead of re-counting every growing prefix.
+ */
+export function splitIntoChunks(
   messages: Message[],
   characterName: string,
   locale: Locale,
@@ -467,36 +480,73 @@ function splitIntoChunks(
   const tr = (key: string, values?: TranslationParams) =>
     translate(locale, key, values)
   const chunks: Message[][] = []
-  let current: Message[] = []
-  let currentTokens = 0
 
-  for (const message of messages) {
+  const costs = messages.map((message) => {
     const role =
       message.role === "user"
         ? tr("summaryPrompt.userLabel")
         : tr("summaryPrompt.assistantLabel", { name: characterName })
     const text = `[${role}]: ${message.content}`
-    const cost = (counter ? counter.countText(text) : estimateTextTokens(text)) + 2
-    const next = [...current, message]
-    // The summary prompt never sends tools; measure the whole chunk prompt so
-    // the chat template overhead is part of the transcript budget.
-    const promptOverBudget = counter
-      ? counter.countPrompt(
-          "",
-          next.map((item) => ({ role: item.role, content: item.content })),
-          undefined,
-        ) > budget
-      : false
-    if (current.length > 0 && (currentTokens + cost > budget || promptOverBudget)) {
-      chunks.push(current)
-      current = []
-      currentTokens = 0
-    }
-    current.push(message)
-    currentTokens += cost
+    return (counter ? counter.countText(text) : estimateTextTokens(text)) + 2
+  })
+  const cumulative = new Array<number>(messages.length + 1).fill(0)
+  for (let index = 0; index < costs.length; index += 1) {
+    cumulative[index + 1] = cumulative[index] + costs[index]
   }
 
-  if (current.length > 0) chunks.push(current)
+  // `end` is exclusive. The summary prompt never sends tools; the exact check
+  // measures the whole chunk prompt so the chat template overhead is part of
+  // the transcript budget.
+  const fits = (start: number, end: number): boolean => {
+    if (cumulative[end] - cumulative[start] > budget) return false
+    if (!counter) return true
+    return (
+      counter.countPrompt(
+        "",
+        messages
+          .slice(start, end)
+          .map((item) => ({ role: item.role, content: item.content })),
+        undefined,
+      ) <= budget
+    )
+  }
+
+  let start = 0
+  while (start < messages.length) {
+    const remaining = messages.length - start
+    // A single message always enters a chunk even if it alone exceeds the
+    // budget, matching the previous greedy implementation.
+    if (remaining === 1 || !fits(start, start + 1)) {
+      chunks.push(messages.slice(start, start + 1))
+      start += 1
+      continue
+    }
+
+    let good = 1
+    let step = 1
+    while (good + step <= remaining && fits(start, start + good + step)) {
+      good += step
+      step *= 2
+    }
+
+    // The first prefix known not to fit is either the last probe or the end of
+    // the remaining messages; binary search inside (good, bad).
+    const bad = Math.min(remaining, good + step) + 1
+    let low = good
+    let high = bad - 1
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2)
+      if (fits(start, start + mid)) {
+        low = mid
+      } else {
+        high = mid - 1
+      }
+    }
+
+    chunks.push(messages.slice(start, start + low))
+    start += low
+  }
+
   return chunks
 }
 

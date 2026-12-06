@@ -196,12 +196,11 @@ export interface CleanStreamState {
 }
 
 /**
- * Visible output of the wrapper. A usage-only chunk is yielded as
- * `{ usage }` with no content at runtime; the type keeps `content` required so
- * existing consumers can treat visible chunks as text.
+ * Visible output of the wrapper. A usage-only chunk is yielded as `{ usage }`
+ * with no content, so `content` is optional and consumers must narrow it.
  */
 export interface CleanStreamOutput {
-  content: string
+  content?: string
   usage?: {
     promptTokens: number
     completionTokens: number
@@ -239,7 +238,7 @@ export async function* createCleanStream(
     // Provider usage can arrive in a chunk with no visible content (the final
     // chunk of the stream); it must reach the caller so it can be recorded.
     if (chunk.usage) {
-      yield { usage: chunk.usage } as unknown as CleanStreamOutput
+      yield { usage: chunk.usage }
     }
   }
 }
