@@ -644,7 +644,8 @@ Rama `chore/S140-hardening`, base `b30b69c`.
 8. `42905c2` `test(frontend): expect legacy toolTokens in the context estimate`
 9. `cfb21e0` `test(context): cover no-counter chunking equivalence`
 10. `173e11e` `docs(slice): add S140 review report`
+11. `810ea4f` `docs(slice): complete S140 documentation`
 
-El commit de docs de este cierre (CHANGELOG, `docs/13-api-contract.md`,
-`S140-pr-body.md`) se añadirá después de esta lista. El push, la PR y el merge
-están pendientes de aprobación humana; todavía no hay hash de merge.
+El commit del informe de release (`S140-release.md`) se añadirá con su hash al
+preparar el PR. El push, la PR y el merge están pendientes de aprobación humana;
+todavía no hay hash de merge.
