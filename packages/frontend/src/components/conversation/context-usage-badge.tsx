@@ -47,75 +47,68 @@ export function ContextUsageBadge({
           : "secondary"
 
   return (
-    <>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Badge
-              variant={variant}
-              tabIndex={0}
-              aria-label={ariaLabel}
-              className={cn(
-                "cursor-default tabular-nums",
-                percent !== null &&
-                  percent >= threshold &&
-                  percent < 100 &&
-                  "border-amber-500/60 text-amber-700 dark:text-amber-400",
-              )}
-            >
-              {label}
-            </Badge>
-          }
-        />
-        <TooltipContent side="bottom" className="max-w-xs">
-          <div className="flex flex-col gap-1 text-left">
-            {percent === null || window === null ? (
-              <>
-                <span className="font-medium">
-                  {t("chat.contextUsageUnknown")}
-                </span>
-                <span>
-                  {t("chat.contextUsageUsed", { used: format(used) })}
-                </span>
-                <span className="text-background/70">
-                  {t("chat.contextUsageNoWindow")}
-                </span>
-              </>
-            ) : (
-              <span className="font-medium">
-                {t("chat.contextUsageBreakdown", {
-                  used: format(used),
-                  window: format(window),
-                  percent,
-                })}
-              </span>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Badge
+            variant={variant}
+            tabIndex={0}
+            aria-label={ariaLabel}
+            className={cn(
+              "cursor-default tabular-nums",
+              percent !== null &&
+                percent >= threshold &&
+                percent < 100 &&
+                "border-amber-500/60 text-amber-700 dark:text-amber-400",
             )}
-            {metadata.outputReserve > 0 ? (
-              <span className="text-background/70">
-                {t("chat.contextUsageReserve", {
-                  count: format(metadata.outputReserve),
-                })}
+          >
+            {label}
+          </Badge>
+        }
+      />
+      <TooltipContent side="bottom" className="max-w-xs">
+        <div className="flex flex-col gap-1 text-left">
+          {percent === null || window === null ? (
+            <>
+              <span className="font-medium">
+                {t("chat.contextUsageUnknown")}
               </span>
-            ) : null}
-            {draftTokens > 0 ? (
+              <span>{t("chat.contextUsageUsed", { used: format(used) })}</span>
               <span className="text-background/70">
-                {t("chat.contextUsageDraft", { count: format(draftTokens) })}
+                {t("chat.contextUsageNoWindow")}
               </span>
-            ) : null}
-            {percent !== null && percent >= threshold ? (
-              <span className="text-background/70">
-                {t("chat.contextUsageWarning")}
-              </span>
-            ) : null}
-            <span className="text-background/60">
-              {t("chat.contextUsageEstimated")}
+            </>
+          ) : (
+            <span className="font-medium">
+              {t("chat.contextUsageBreakdown", {
+                used: format(used),
+                window: format(window),
+                percent,
+              })}
             </span>
-          </div>
-        </TooltipContent>
-      </Tooltip>
-      {metadata.tokenizer?.source === "calibrated" ? (
-        <span className="sr-only">{t("chat.contextUsageEstimated")}</span>
-      ) : null}
-    </>
+          )}
+          {metadata.outputReserve > 0 ? (
+            <span className="text-background/70">
+              {t("chat.contextUsageReserve", {
+                count: format(metadata.outputReserve),
+              })}
+            </span>
+          ) : null}
+          {draftTokens > 0 ? (
+            <span className="text-background/70">
+              {t("chat.contextUsageDraft", { count: format(draftTokens) })}
+            </span>
+          ) : null}
+          {percent !== null && percent >= threshold ? (
+            <span className="text-background/70">
+              {t("chat.contextUsageWarning")}
+            </span>
+          ) : null}
+          <span className="text-background/60">
+            {t("chat.contextUsageEstimated")}
+          </span>
+        </div>
+      </TooltipContent>
+    </Tooltip>
   )
 }
