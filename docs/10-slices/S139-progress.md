@@ -644,9 +644,10 @@ compactación, el presupuesto de memoria/lorebook y el porcentaje del preview.
       determinismo, paridad, perf).
 - [x] `pnpm check`, tests backend/frontend, `pnpm build`, `pnpm audit --prod` y
       `pnpm --filter @workspace/backend eval` pasan.
-- [ ] Release dry-run de los cinco targets en verde antes del merge (se ejecuta
-      tras aprobar el push, sin publicar release ni crear tag). Pendiente: el
-      slice todavía no se ha empujado.
+- [x] Release dry-run de los cinco targets en verde antes del merge: ejecución
+      `47690607681` en verde (`win-x64`, `linux-x64`, `linux-arm64`,
+      `mac-arm64`, `mac-x64`) con `publish=false`, sin publicar release ni
+      crear tag. El slice se mergeó en `c597f4a` (PR #164).
 - [x] `CHANGELOG` bajo `[Unreleased]`, en inglés, documentando el cambio de
       comportamiento; sin bump de versión.
 
@@ -759,10 +760,11 @@ compactación, el presupuesto de memoria/lorebook y el porcentaje del preview.
 - **`git diff --check`:** limpio.
 - **Sin migración ni cambios de export/import:** `EXPORT_SCHEMA_VERSION` sigue
   en 1; sin bump de versión ni release.
-- **Release dry-run:** **pendiente**. El slice no se ha empujado todavía; hay que
-  ejecutarlo sobre los cinco targets (`win-x64`, `linux-x64`, `linux-arm64`,
-  `mac-arm64`, `mac-x64`) tras aprobar el push y antes del merge. No se publica
-  release ni se crea tag.
+- **Release dry-run:** **PASS** en la ejecución
+  [`47690607681`](https://github.com/TheFallen0000/roleplay-manager/actions/runs/47690607681)
+  sobre `feat/S139-tokenizer` (`publish=false`): `win-x64`, `linux-x64`,
+  `linux-arm64`, `mac-arm64` y `mac-x64` en verde; el job de publicación quedó
+  omitido. No se publicó release ni se creó tag.
 - **Prueba manual:** no se registró una sesión manual en el cierre; los cambios
   de UI quedan cubiertos por los tests de componente.
 
@@ -853,3 +855,7 @@ compactación, el presupuesto de memoria/lorebook y el porcentaje del preview.
 11. `9c8de89` `fix(tokenizer): calibrate against the raw prompt estimate`
 12. `e4abf5a` `docs(slice): add S139 review report`
 13. `3cec4c0` `docs(slice): complete S139 slice documentation`
+
+El slice se mergeó con squash en `c597f4a`
+(`feat(tokenizer): add real per-provider token counting (#164)`) el 2026-12-06.
+Las entradas de `CHANGELOG` se publican en `chore(release): v1.59.0`.

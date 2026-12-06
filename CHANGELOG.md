@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.59.0] - 2026-12-06
+
 ### Added
 
 - **Memory**: memories have a type (`fact`, `episode`, `thread`) that can be set
