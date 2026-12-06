@@ -566,7 +566,7 @@ los 12 puntos aprobados.
 
 - **`pnpm check`:** pasa (`check:arch` 7/7, typecheck 5/5, lint 5/5).
 - **Tests backend:** `pnpm --filter @workspace/backend test`: 188 archivos /
-  1335 tests en verde.
+  1336 tests en verde.
 - **Tests frontend:** `pnpm --filter @workspace/frontend exec vitest run`: 99
   archivos / 534 tests en verde.
 - **Evals:** `pnpm --filter @workspace/backend eval`: 6 archivos / 123 tests en

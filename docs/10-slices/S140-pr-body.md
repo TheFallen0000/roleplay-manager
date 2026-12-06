@@ -79,7 +79,7 @@ promise; the raw denominator is still used internally (via `CompiledContext` →
 ## Tests and verification
 
 - `pnpm check`: pass (`check:arch` 7/7, typecheck 5/5, lint 5/5).
-- Backend tests: 188 files / 1335 tests pass.
+- Backend tests: 188 files / 1336 tests pass.
 - Frontend tests: 99 files / 534 tests pass.
 - Backend eval: 6 files / 123 tests pass, including the new tokenizer-backed
   S140-CAL policy eval.
