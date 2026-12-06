@@ -67,6 +67,8 @@ export interface ContextCompileInput {
 export interface CompiledContext {
   context: PromptContext
   manifest: ContextManifestDTO
+  /** Internal calibration denominator: the prompt count before calibration. */
+  rawEstimatedInputTokens?: number
 }
 
 const PENDING_REASON = "Pending messages not yet persisted"
@@ -212,7 +214,7 @@ export class ContextCompiler {
         ))
       : null
     const lastUsage =
-      counter && this.calibration?.getLastUsage
+      counter && this.calibration
         ? (this.calibration.getLastUsage(input.conversation.id) ?? null)
         : null
 
@@ -227,9 +229,6 @@ export class ContextCompiler {
         ? {
             tokenizer: counter.info,
             toolTokens: tokenEstimate?.toolTokens ?? 0,
-            ...(rawEstimatedInputTokens !== null
-              ? { rawEstimatedInputTokens }
-              : {}),
           }
         : {}),
       ...(lastUsage ? { lastUsage } : {}),
@@ -292,7 +291,11 @@ export class ContextCompiler {
       sections: manifestSections,
     }
 
-    return { context, manifest }
+    return {
+      context,
+      manifest,
+      ...(rawEstimatedInputTokens !== null ? { rawEstimatedInputTokens } : {}),
+    }
   }
 }
 

@@ -579,12 +579,14 @@ export const buildContainer = ({
     getDefaultProvider,
     providerInstanceRepository,
     logger,
-    playerCharacterRepository,
     {
-      memoryHybridRetrieval,
-      resolveEmbeddingConfig: resolveEmbeddingTarget,
+      playerCharacterRepository,
+      retrieval: {
+        memoryHybridRetrieval,
+        resolveEmbeddingConfig: resolveEmbeddingTarget,
+      },
+      tokenCounter,
     },
-    tokenCounter,
   )
 
   const contextCompaction = new ContextCompactionService(

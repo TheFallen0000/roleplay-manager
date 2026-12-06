@@ -10,6 +10,9 @@ import {
 const calibration = {
   getRatio: () => null,
   record: () => {},
+  // S140-N1: the calibration port methods are required.
+  getLastUsage: () => null,
+  recordUsage: () => {},
 }
 
 const counter = () =>
@@ -82,10 +85,40 @@ describe("S139 GptTokenizerCounter golden counts", () => {
     ).toBe(292)
   })
 
-  it("S139-EXACT-1: cl100k falls back to encodeChat plus tools and stays deterministic", () => {
+  it("S140-HARMONY-1: gpt-oss-20b pins the o200k_harmony golden counts", () => {
+    const harmony = bound("gpt-oss-20b")
+    const tool = buildProposeMemoryChangesTool()
+
+    expect(harmony.info.family).toBe("o200k_harmony")
+    expect(harmony.info.source).toBe("exact")
+
+    // Verified once against gpt-tokenizer@4.1.2; never regenerate these from
+    // the counter under test.
+    expect(harmony.countText("Hola mundo")).toBe(2)
+    expect(harmony.countText("«¡¿—…»")).toBe(6)
+    expect(harmony.countText("El dragón escupe fuego.")).toBe(7)
+    expect(harmony.countText("龙在森林里飞翔。")).toBe(7)
+    expect(harmony.countText("ドラゴンが森を飛ぶ。")).toBe(9)
+    expect(harmony.countText("용이 숲을 난다.")).toBe(8)
+    expect(harmony.countText("التنين يطير في الغابة.")).toBe(9)
+    expect(harmony.countText("hola 🙂")).toBe(2)
+    expect(harmony.countText("😀😀")).toBe(2)
+    expect(harmony.countText("const x = 42")).toBe(5)
+
+    expect(
+      harmony.countPrompt(referenceChat.system, referenceChat.messages),
+    ).toBe(31)
+    expect(
+      harmony.countPrompt(referenceChat.system, referenceChat.messages, [tool]),
+    ).toBe(292)
+  })
+
+  it("S139-EXACT-1: gpt-3.5-turbo uses countChatCompletionTokens and stays deterministic", () => {
     const gpt35 = bound("gpt-3.5-turbo")
     const tool = buildProposeMemoryChangesTool()
 
+    // gpt-3.5-turbo exports countChatCompletionTokens, so this path does not
+    // fall back to encodeChat+tools; the counts only need to be stable.
     const withoutTools = gpt35.countPrompt(
       referenceChat.system,
       referenceChat.messages,

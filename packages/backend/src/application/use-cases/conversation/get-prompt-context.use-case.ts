@@ -111,9 +111,9 @@ export class GetPromptContextUseCase {
           contextWindow: effective.window,
         })
     const tokenizer = counter?.info ?? manifest?.tokenizer
-    const toolTokens = tokenEstimate.toolTokens ?? manifest?.toolTokens
+    const toolTokens = counter ? tokenEstimate.toolTokens : manifest?.toolTokens
     const lastUsage =
-      this.calibration?.getLastUsage?.(conversation.id) ??
+      this.calibration?.getLastUsage(conversation.id) ??
       manifest?.lastUsage ??
       null
 

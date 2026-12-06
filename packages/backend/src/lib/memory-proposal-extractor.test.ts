@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest"
-import { extractProposals, createCleanStream } from "./memory-proposal-extractor"
+import {
+  extractProposals,
+  createCleanStream,
+  type CleanStreamOutput,
+} from "./memory-proposal-extractor"
 
 const SIMPLE_BLOCK =
   "```memory_proposals\n" +
@@ -252,7 +256,7 @@ async function collectFromStream(
   const yielded: string[] = []
   const stream = createCleanStream(makeStream(chunks), state)
   for await (const chunk of stream) {
-    yielded.push(chunk.content)
+    if (chunk.content !== undefined) yielded.push(chunk.content)
   }
   return { yielded, fullContent: state.fullContent }
 }
@@ -390,5 +394,35 @@ describe("createCleanStream", () => {
     }
 
     expect(out).toEqual([{ content: "Hola" }, { usage }])
+  })
+
+  it("S140-M2: a usage-only object is a valid CleanStreamOutput", () => {
+    // Positive type-level pin: `content` is optional after S140.
+    const usageOnly: CleanStreamOutput = {
+      usage: { promptTokens: 1, completionTokens: 1 },
+    }
+
+    expect(usageOnly).toStrictEqual({
+      usage: { promptTokens: 1, completionTokens: 1 },
+    })
+  })
+
+  it("S140-M2: a usage-only stream yields exactly [{ usage }] with no content key", async () => {
+    const usage = { promptTokens: 9, completionTokens: 4 }
+    const stream = {
+      async *[Symbol.asyncIterator]() {
+        yield { usage }
+      },
+    }
+
+    const out: unknown[] = []
+    for await (const chunk of createCleanStream(stream as never, {
+      fullContent: "",
+    })) {
+      out.push(chunk)
+    }
+
+    expect(out).toStrictEqual([{ usage }])
+    expect("content" in (out[0] as object)).toBe(false)
   })
 })

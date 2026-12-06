@@ -331,9 +331,10 @@ export class OpenAICompatibleAdapter implements ProviderPort {
         } catch (error) {
           if (!this.isStreamOptionsRejection(error)) throw error
           // Some OpenAI-compatible servers do not understand the parameter:
-          // retry once without it and remember the capability for next time.
-          this.includeUsageSupported = false
+          // retry once without it. Only cache the loss when the retry resolves,
+          // so a wrong base URL (404 on both attempts) does not poison it.
           stream = await this.client.chat.completions.create(request)
+          this.includeUsageSupported = false
         }
       } else {
         stream = await this.client.chat.completions.create(request)

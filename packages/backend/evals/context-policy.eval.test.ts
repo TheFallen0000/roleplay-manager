@@ -421,7 +421,7 @@ describe("context policy eval: generate-summary", () => {
       } as never,
       providerInstanceRepository,
       logger,
-      null,
+      {},
     )
 
     return {

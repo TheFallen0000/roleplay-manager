@@ -81,11 +81,6 @@ export interface ContextManifestDTO {
   outputReserve: number
   estimatedInputTokens: number
   estimatedTotalTokens: number
-  /**
-   * Internal calibration input: the same prompt count without the calibration
-   * factor. Never persisted or exported.
-   */
-  rawEstimatedInputTokens?: number
   /** Tokenizer provenance for the estimates in this manifest. */
   tokenizer?: TokenizerInfo
   /** Tools plus chat template overhead included in `estimatedInputTokens`. */

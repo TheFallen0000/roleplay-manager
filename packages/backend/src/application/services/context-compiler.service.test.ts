@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest"
 
 import {
+  estimateContextTokens,
   estimateMessagesTokens,
   estimateTextTokens,
+  type ContextTokenEstimate,
 } from "@workspace/shared/lib/token-estimate"
 
 import { CharacterVersion } from "../../domain/entities/character-version.entity"
@@ -517,6 +519,7 @@ describe("S139 ContextCompiler tokenizer metadata", () => {
     record: () => {},
     getLastUsage: (conversationId: string) =>
       conversationId === "conv-1" ? lastUsage : null,
+    recordUsage: () => {},
   }
 
   it("S139-META-1: exposes tokenizer, toolTokens and never a preview usage", async () => {
@@ -556,5 +559,23 @@ describe("S139 ContextCompiler tokenizer metadata", () => {
 
     expect(metadata.toolTokens).toBe(0)
     expect(metadata.lastUsage).toBeUndefined()
+  })
+
+  it("S140-N7: the legacy estimator emits toolTokens 0", () => {
+    const estimate = estimateContextTokens({
+      systemPrompt: "Hola",
+      messages: [],
+      outputReserve: 10,
+      contextWindow: null,
+    })
+
+    expect(estimate.toolTokens).toBe(0)
+  })
+
+  it("S140-N7: toolTokens is a required ContextTokenEstimate field", () => {
+    // @ts-expect-error S140-N7: toolTokens is required after S140
+    const incomplete: ContextTokenEstimate = { systemTokens: 1, messageTokens: 0, inputTokens: 1, outputReserve: 0, totalTokens: 1, contextWindow: null, contextPercent: null }
+
+    expect(incomplete.systemTokens).toBe(1)
   })
 })

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 
 import type { SummaryDTO } from "@workspace/shared/types/summary"
+import type { ContextManifestDTO } from "@workspace/shared/types/context"
 
 import { ChatEngine, type ChatEngineDeps } from "./chat-engine.service"
 import type { ContextCompactionService } from "./context-compaction.service"
@@ -444,6 +445,7 @@ describe("ChatEngine", () => {
       record: vi.fn(),
       getRatio: () => null,
       getLastUsage: () => null,
+      recordUsage: vi.fn(),
     }
     const engine = new ChatEngine({
       ...buildDeps({
@@ -493,4 +495,51 @@ describe("ChatEngine", () => {
     })
     expect(typeof (usage as { at?: unknown }).at).toBe("string")
   })
+
+  it("S140-N9: prepareContext forwards the raw estimate and keeps it out of the manifest", async () => {
+    const boundCounter = {
+      info: {
+        family: null,
+        source: "heuristic",
+        model: "llama3",
+        calibrationFactor: null,
+      },
+      countText: (text: string) => text.length,
+      countMessage: (message: { content: string }) =>
+        message.content.length + 4,
+      countMessages: (items: readonly { content: string }[]) =>
+        items.reduce((total, item) => total + item.content.length + 4, 0),
+      countPrompt: () => 160,
+      countPromptRaw: () => 4_321,
+    }
+    const contextCompiler = new ContextCompiler(
+      promptBuilder(),
+      { resolve: () => boundCounter } as never,
+    )
+    const engine = new ChatEngine(
+      buildDeps({ contextCompiler, promptContextBuilder: promptBuilder() }),
+    )
+
+    const { result } = await collect(
+      engine.prepareContext({ conversation, locale: "en" }),
+    )
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    const prepared = result as unknown as {
+      rawEstimatedInputTokens?: number
+      manifest: Record<string, unknown>
+    }
+
+    // The raw value travels on this internal type, not on the public manifest.
+    expect(prepared.manifest.rawEstimatedInputTokens).toBeUndefined()
+    expect(prepared.rawEstimatedInputTokens).toBe(4_321)
+  })
 })
+
+function manifestWithoutRawEstimate(manifest: ContextManifestDTO) {
+  // @ts-expect-error S140-N9: rawEstimatedInputTokens is no longer public
+  return manifest.rawEstimatedInputTokens
+}
+
+void manifestWithoutRawEstimate

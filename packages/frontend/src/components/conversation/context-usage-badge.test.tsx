@@ -84,7 +84,7 @@ describe("ContextUsageBadge", () => {
     expect(screen.getByText("60%").className).toContain("amber")
   })
 
-  it("S139-UI-2: keeps the estimated tooltip with a calibrated tokenizer", () => {
+  it("S139-UI-2: keeps the estimated aria-label with a calibrated tokenizer", () => {
     renderBadge({
       metadata: metadata({
         tokenizer: {
@@ -97,8 +97,9 @@ describe("ContextUsageBadge", () => {
       draftTokens: 60,
     })
 
+    expect(screen.getByLabelText(/^Estimated context/)).toBeTruthy()
     expect(
-      screen.getByText(/exact value depends on the model tokenizer/i),
-    ).toBeTruthy()
+      screen.queryByText(/exact value depends on the model tokenizer/i),
+    ).toBeNull()
   })
 })

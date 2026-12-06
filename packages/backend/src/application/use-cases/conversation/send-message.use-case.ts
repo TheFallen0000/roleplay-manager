@@ -16,9 +16,7 @@ import type { MemoryChangeProposalRepository } from "../../../domain/ports/memor
 import type { SummaryRepository } from "../../../domain/ports/summary.repository"
 import type { GenerateConversationTitleUseCase } from "./generate-conversation-title.use-case"
 import type { ContextCompactionService } from "../../services/context-compaction.service"
-import { ChatEngine } from "../../services/chat-engine.service"
-import { ConversationContextLoader } from "../../services/conversation-context-loader.service"
-import { ContextCompiler } from "../../services/context-compiler.service"
+import type { ChatEngine } from "../../services/chat-engine.service"
 import type {
   CompactingEvent,
   ContextWarningEvent,
@@ -81,8 +79,6 @@ export type SendMessageEvent =
   | ContextWarningEvent
 
 export class SendMessageUseCase {
-  private readonly chatEngine: ChatEngine
-
   constructor(
     private readonly conversationRepository: ConversationRepository,
     private readonly messageRepository: MessageRepository,
@@ -101,39 +97,9 @@ export class SendMessageUseCase {
     private readonly contextCompaction: ContextCompactionService,
     private readonly generateConversationTitle: GenerateConversationTitleUseCase,
     private readonly decayMemories: DecayConversationMemoryUseCase,
-    chatEngine?: ChatEngine,
+    private readonly chatEngine: ChatEngine,
     private readonly tokenCalibration?: TokenCalibrationPort,
-  ) {
-    this.chatEngine =
-      chatEngine ??
-      new ChatEngine({
-        messageRepository,
-        messageHistoryRepository,
-        characterRepository,
-        memoryRepository,
-        memoryChangeProposalRepository,
-        summaryRepository,
-        playerCharacterRepository,
-        promptContextBuilder,
-        contextCompaction,
-        contextLoader: new ConversationContextLoader({
-          conversationRepository,
-          characterRepository,
-          messageHistoryRepository,
-          messageRepository,
-          memoryRepository,
-          summaryRepository,
-          playerCharacterRepository,
-        }),
-        contextCompiler: new ContextCompiler(promptContextBuilder),
-        providerRegistry,
-        providerInstanceRepository,
-        getDefaultProvider,
-        applyAllMemoryChanges,
-        generateConversationTitle,
-        logger,
-      })
-  }
+  ) {}
 
   async *execute(input: SendMessageInput): AsyncGenerator<SendMessageEvent> {
     const conversation = await this.conversationRepository.findById(
@@ -211,10 +177,10 @@ export class SendMessageUseCase {
           conversation.model,
         ),
         reply.usage.promptTokens,
-        prepared.manifest.rawEstimatedInputTokens ??
+        prepared.rawEstimatedInputTokens ??
           prepared.manifest.estimatedInputTokens,
       )
-      this.tokenCalibration.recordUsage?.(conversation.id, reply.usage)
+      this.tokenCalibration.recordUsage(conversation.id, reply.usage)
     }
 
     const assistantMessage = Message.create({

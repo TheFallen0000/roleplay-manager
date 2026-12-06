@@ -1,5 +1,11 @@
 import { CharacterVersion } from "../domain/entities/character-version.entity"
-import { ChatEngine } from "../application/services/chat-engine.service"
+import {
+  ChatEngine,
+  type ChatEngineDeps,
+} from "../application/services/chat-engine.service"
+import { ConversationContextLoader } from "../application/services/conversation-context-loader.service"
+import { ContextCompiler } from "../application/services/context-compiler.service"
+import type { ConversationRepository } from "../domain/ports/conversation.repository"
 
 interface UsageCalibrationSpy {
   record: (
@@ -172,15 +178,17 @@ export const buildUsageChatEngine = (
       }),
     },
     contextCompiler: {
+      // S140-N9: the raw calibration denominator travels on the compiled
+      // context, never on the public manifest.
       compile: async () => ({
         context: { systemPrompt: "System prompt", messages: [] },
         manifest: {
           estimatedInputTokens: options.estimatedPromptTokens ?? 100,
-          rawEstimatedInputTokens:
-            options.rawEstimatedPromptTokens ??
-            options.estimatedPromptTokens ??
-            100,
         },
+        rawEstimatedInputTokens:
+          options.rawEstimatedPromptTokens ??
+          options.estimatedPromptTokens ??
+          100,
       }),
     },
     providerRegistry: {
@@ -221,3 +229,39 @@ export const buildUsageChatEngine = (
 
   return new ChatEngine(deps as never)
 }
+
+export type ChatEngineWiringDeps = Omit<
+  ChatEngineDeps,
+  "contextLoader" | "contextCompiler"
+> & {
+  conversationRepository: ConversationRepository
+}
+
+/**
+ * S140-N2: the use cases now require an injected ChatEngine. This mirrors the
+ * wiring of the removed fallback so streaming tests keep exercising the real
+ * engine instead of a behaviourless stub.
+ */
+export const buildRealChatEngine = (
+  deps: ChatEngineWiringDeps,
+): ChatEngine => {
+  const { conversationRepository, ...chatDeps } = deps
+
+  return new ChatEngine({
+    ...chatDeps,
+    contextLoader: new ConversationContextLoader({
+      conversationRepository,
+      characterRepository: deps.characterRepository,
+      messageHistoryRepository: deps.messageHistoryRepository,
+      messageRepository: deps.messageRepository,
+      memoryRepository: deps.memoryRepository,
+      summaryRepository: deps.summaryRepository,
+      playerCharacterRepository: deps.playerCharacterRepository,
+    }),
+    contextCompiler: new ContextCompiler(deps.promptContextBuilder),
+  })
+}
+
+/** Early-return tests never touch the engine, so an empty wiring is enough. */
+export const makeStubChatEngine = (): ChatEngine =>
+  new ChatEngine({} as never)

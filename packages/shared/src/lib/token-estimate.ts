@@ -77,7 +77,7 @@ export interface ContextTokenEstimate {
   contextWindow: number | null
   contextPercent: number | null
   /** Tools plus chat template overhead; only a bound token counter can measure it. */
-  toolTokens?: number
+  toolTokens: number
 }
 
 export const estimateContextTokens = (params: {
@@ -105,5 +105,8 @@ export const estimateContextTokens = (params: {
     contextPercent: contextWindow
       ? Math.round((totalTokens / contextWindow) * 100)
       : null,
+    // The legacy estimator does not count tools; keep the field explicit so
+    // consumers stop relying on its absence.
+    toolTokens: 0,
   }
 }

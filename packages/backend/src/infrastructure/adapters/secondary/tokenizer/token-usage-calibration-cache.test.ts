@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import type { TokenCalibrationPort } from "../../../../domain/ports/token-calibration.port"
 import {
   TokenUsageCalibrationCache,
   buildTokenCalibrationKey,
@@ -90,5 +91,12 @@ describe("S139 TokenUsageCalibrationCache", () => {
 
     expect(first).not.toBeNull()
     expect(cache.getRatio(key)).not.toBe(first)
+  })
+
+  it("S140-N1: getLastUsage and recordUsage are required port methods", () => {
+    // @ts-expect-error S140-N1: a partial port without getLastUsage/recordUsage is invalid
+    const partial: TokenCalibrationPort = { getRatio: () => null, record: () => {} }
+
+    expect(partial.getRatio("missing")).toBeNull()
   })
 })

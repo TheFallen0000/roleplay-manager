@@ -157,4 +157,8 @@ export class FakeTokenCalibrationPort {
   getLastUsage(conversationId: string): FakeObservedUsage | null {
     return this.lastUsages.get(conversationId) ?? null
   }
+
+  recordUsage(conversationId: string, usage: FakeObservedUsage): void {
+    this.lastUsages.set(conversationId, usage)
+  }
 }

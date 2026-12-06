@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Context**: context and tokenizer contracts are stricter:
+  `CleanStreamOutput.content` is optional, `ContextTokenEstimate.toolTokens` is
+  required, `TokenCalibrationPort.getLastUsage`/`recordUsage` are required, and
+  `GenerateSummaryUseCase` takes its optional tail dependencies as
+  `GenerateSummaryDeps`.
+- **Context**: summary chunking is no longer quadratic; the chunk boundaries and
+  token budget are unchanged.
+
+### Fixed
+
+- **Chat**: OpenAI-compatible no longer caches `includeUsageSupported = false`
+  after a 404 (for example a wrong base URL), usage-only chunks are typed
+  correctly, and the context usage badge no longer relies on a hidden test-only
+  node.
+
+### Removed
+
+- **Context**: `rawEstimatedInputTokens` is no longer part of the public
+  `ContextManifestDTO`; it is still used internally for calibration, so clients
+  should not rely on it.
+
 ## [1.59.0] - 2026-12-06
 
 ### Added

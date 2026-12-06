@@ -363,4 +363,61 @@ describe("OpenAICompatibleAdapter - observed usage (S139)", () => {
       completionTokens: 5,
     })
   })
+
+  it("S140-N4-A: a 404 on both attempts propagates and does not poison the capability", async () => {
+    createMock.mockRejectedValueOnce(
+      Object.assign(new Error("not found"), { status: 404 }),
+    )
+    createMock.mockRejectedValueOnce(
+      Object.assign(new Error("not found"), { status: 404 }),
+    )
+    createMock.mockReturnValueOnce(
+      makeStream([{ choices: [{ delta: { content: "Segunda" } }] }]),
+    )
+
+    const adapter = buildAdapter()
+    await expect(consume(adapter)).rejects.toMatchObject({
+      code: "PROVIDER_CONNECTION_FAILED",
+    })
+
+    // The retry failed too, so the capability must not be cached as false.
+    await consume(adapter)
+
+    expect(createMock).toHaveBeenCalledTimes(3)
+    const firstAttempt = createMock.mock.calls[0][0] as Record<string, unknown>
+    const retryAttempt = createMock.mock.calls[1][0] as Record<string, unknown>
+    const secondCall = createMock.mock.calls[2][0] as Record<string, unknown>
+
+    expect(firstAttempt.stream_options).toEqual({ include_usage: true })
+    expect(retryAttempt.stream_options).toBeUndefined()
+    expect(secondCall.stream_options).toEqual({ include_usage: true })
+  })
+
+  it("S140-N4-B: caches the capability false only after the retry resolves", async () => {
+    createMock.mockRejectedValueOnce(
+      Object.assign(new Error("not found"), { status: 404 }),
+    )
+    createMock.mockReturnValueOnce(
+      makeStream([{ choices: [{ delta: { content: "Hola" } }] }]),
+    )
+    createMock.mockReturnValueOnce(
+      makeStream([{ choices: [{ delta: { content: "Segunda" } }] }]),
+    )
+
+    const adapter = buildAdapter()
+    const first = await consume(adapter)
+    await consume(adapter)
+
+    expect(first.map((chunk) => chunk.content).filter(Boolean)).toEqual([
+      "Hola",
+    ])
+    expect(createMock).toHaveBeenCalledTimes(3)
+    const firstAttempt = createMock.mock.calls[0][0] as Record<string, unknown>
+    const retryAttempt = createMock.mock.calls[1][0] as Record<string, unknown>
+    const cachedCall = createMock.mock.calls[2][0] as Record<string, unknown>
+
+    expect(firstAttempt.stream_options).toEqual({ include_usage: true })
+    expect(retryAttempt.stream_options).toBeUndefined()
+    expect(cachedCall.stream_options).toBeUndefined()
+  })
 })

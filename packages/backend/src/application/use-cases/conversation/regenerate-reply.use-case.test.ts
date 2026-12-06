@@ -2,7 +2,10 @@ import { describe, it, expect, vi } from "vitest"
 
 import { RegenerateReplyUseCase } from "./regenerate-reply.use-case"
 import type { ConversationRepository } from "../../../domain/ports/conversation.repository"
-import type { MessageRepository } from "../../../domain/ports/message.repository"
+import type {
+  MessageHistoryRepository,
+  MessageRepository,
+} from "../../../domain/ports/message.repository"
 import { buildMessageHistoryRepository } from "../../../test-utils/message-history"
 import type { CharacterRepository } from "../../../domain/ports/character.repository"
 import type { PromptContextBuilder } from "../../../domain/ports/prompt-context-builder"
@@ -20,10 +23,15 @@ import type { MemoryChangeProposalRepository } from "../../../domain/ports/memor
 import type { ApplyAllMemoryChangesUseCase } from "../memory/apply-all-memory-changes.use-case"
 import type { MemoryRepository } from "../../../domain/ports/memory.repository"
 import type { ProviderInstanceRepository } from "../../../domain/ports/provider-instance.repository"
+import type { TokenCalibrationPort } from "../../../domain/ports/token-calibration.port"
 import type { SummaryRepository } from "../../../domain/ports/summary.repository"
 import type { ContextCompactionService } from "../../services/context-compaction.service"
+import type { ChatEngine } from "../../services/chat-engine.service"
 import type { GenerateConversationTitleUseCase } from "./generate-conversation-title.use-case"
-import { buildUsageChatEngine } from "../../../test-utils/chat-engine-usage-harness"
+import {
+  buildRealChatEngine,
+  buildUsageChatEngine,
+} from "../../../test-utils/chat-engine-usage-harness"
 import { FakeTokenCalibrationPort } from "../../../test-utils/tokenizer"
 
 const playerCharacterRepository = {
@@ -273,7 +281,7 @@ describe("RegenerateReplyUseCase - tool calls", () => {
       execute: async () => [],
     } as unknown as ApplyAllMemoryChangesUseCase
 
-    const useCase = new RegenerateReplyUseCase(
+    const useCase = buildRegenerateReplyUseCaseWithEngine(
       buildConversationRepo(),
       buildMessageRepo(),
       buildMessageHistoryRepository(() => [baseAssistantMsg]),
@@ -362,7 +370,7 @@ describe("RegenerateReplyUseCase - tool calls", () => {
       }),
     }
 
-    const useCase = new RegenerateReplyUseCase(
+    const useCase = buildRegenerateReplyUseCaseWithEngine(
       buildConversationRepo(),
       multiMsgRepo,
       buildMessageHistoryRepository(() => [userMsg, baseAssistantMsg]),
@@ -401,6 +409,8 @@ describe("RegenerateReplyUseCase — S139 calibration", () => {
       calibration,
       promptTokens: 120,
       completionTokens: 80,
+      estimatedPromptTokens: 160,
+      rawEstimatedPromptTokens: 100,
     })
     const proposalRepo: MemoryChangeProposalRepository = {
       create: async (p: any) => p,
@@ -412,7 +422,7 @@ describe("RegenerateReplyUseCase — S139 calibration", () => {
       markProcessed: async () => {},
       discardPendingByConversationId: async () => {},
     }
-    const useCase = new RegenerateReplyUseCase(
+    const useCase = buildRegenerateReplyUseCaseWithEngine(
       buildConversationRepo(),
       buildMessageRepo(),
       buildMessageHistoryRepository(() => [baseAssistantMsg]),
@@ -443,6 +453,8 @@ describe("RegenerateReplyUseCase — S139 calibration", () => {
 
     expect(calibration.records).toHaveLength(1)
     expect(calibration.records[0].observedPromptTokens).toBe(120)
+    // S140-N9: the denominator is the raw estimate, not the calibrated one.
+    expect(calibration.records[0].estimatedPromptTokens).toBe(100)
     expect(calibration.records[0].key).toContain("conv-1")
     expect(calibration.records[0].key).toContain("ollama")
     expect(calibration.records[0].key).toContain("llama3")
@@ -454,3 +466,131 @@ describe("RegenerateReplyUseCase — S139 calibration", () => {
     })
   })
 })
+
+type RegenerateReplyBaseArgs = [
+  ConversationRepository,
+  MessageRepository,
+  MessageHistoryRepository,
+  CharacterRepository,
+  MemoryRepository,
+  MemoryChangeProposalRepository,
+  PromptContextBuilder,
+  PlayerCharacterRepository,
+  ProviderRegistry,
+  Logger,
+  GetDefaultProviderUseCase,
+  ProviderInstanceRepository,
+  ApplyAllMemoryChangesUseCase,
+  SummaryRepository,
+  ContextCompactionService,
+  GenerateConversationTitleUseCase,
+]
+
+/** S140-N2: `chatEngine` is required; build the real engine when omitted. */
+function buildRegenerateReplyUseCaseWithEngine(
+  ...args: [
+    ...RegenerateReplyBaseArgs,
+    chatEngine?: ChatEngine,
+    tokenCalibration?: TokenCalibrationPort,
+  ]
+): RegenerateReplyUseCase {
+  const [
+    conversationRepository,
+    messageRepository,
+    messageHistoryRepository,
+    characterRepository,
+    memoryRepository,
+    memoryChangeProposalRepository,
+    promptContextBuilder,
+    playerCharacterRepository,
+    providerRegistry,
+    logger,
+    getDefaultProvider,
+    providerInstanceRepository,
+    applyAllMemoryChanges,
+    summaryRepository,
+    contextCompaction,
+    generateConversationTitle,
+    chatEngine,
+    tokenCalibration,
+  ] = args
+
+  const engine =
+    chatEngine ??
+    buildRealChatEngine({
+      conversationRepository,
+      messageRepository,
+      messageHistoryRepository,
+      characterRepository,
+      memoryRepository,
+      memoryChangeProposalRepository,
+      summaryRepository,
+      playerCharacterRepository,
+      promptContextBuilder,
+      contextCompaction,
+      providerRegistry,
+      providerInstanceRepository,
+      getDefaultProvider,
+      applyAllMemoryChanges,
+      generateConversationTitle,
+      logger,
+    })
+
+  return new RegenerateReplyUseCase(
+    conversationRepository,
+    messageRepository,
+    messageHistoryRepository,
+    characterRepository,
+    memoryRepository,
+    memoryChangeProposalRepository,
+    promptContextBuilder,
+    playerCharacterRepository,
+    providerRegistry,
+    logger,
+    getDefaultProvider,
+    providerInstanceRepository,
+    applyAllMemoryChanges,
+    summaryRepository,
+    contextCompaction,
+    generateConversationTitle,
+    engine,
+    tokenCalibration,
+  )
+}
+
+function regenerateReplyUseCaseWithoutChatEngine(): RegenerateReplyUseCase {
+  // @ts-expect-error S140-N2: chatEngine is required (the S129 fallback is gone)
+  return new RegenerateReplyUseCase(
+    buildConversationRepo(),
+    buildMessageRepo(),
+    buildMessageHistoryRepository(() => [baseAssistantMsg]),
+    buildCharacterRepo(),
+    buildMemoryRepo(),
+    {
+      create: async (p: any) => p,
+      createMany: async () => {},
+      findById: async () => null,
+      findPendingByConversationId: async () => [],
+      findByConversationId: async () => [],
+      update: async (p: any) => p,
+      markProcessed: async () => {},
+      discardPendingByConversationId: async () => {},
+    },
+    buildPromptContextBuilder(),
+    playerCharacterRepository,
+    {
+      listRegistered: () => ["ollama"],
+      createAdapter: vi.fn(),
+      getAdapter: async () => null,
+    },
+    buildLogger(),
+    buildDefaultProvider(),
+    providerInstanceRepository,
+    { execute: async () => [] } as unknown as ApplyAllMemoryChangesUseCase,
+    buildSummaryRepo(),
+    buildContextCompaction(),
+    buildGenerateConversationTitle(),
+  )
+}
+
+void regenerateReplyUseCaseWithoutChatEngine

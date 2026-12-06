@@ -49,6 +49,7 @@ describe("token estimate", () => {
     expect(result).toEqual({
       systemTokens: 110,
       messageTokens: 15,
+      toolTokens: 0,
       inputTokens: 125,
       outputReserve: 1000,
       totalTokens: 1125,

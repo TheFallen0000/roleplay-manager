@@ -10,6 +10,6 @@ export interface TokenCalibrationPort {
     estimatedPromptTokens: number,
   ): void
   /** Latest provider usage per conversation, for the manifest and preview. */
-  getLastUsage?(conversationId: string): ObservedUsage | null
-  recordUsage?(conversationId: string, usage: ObservedUsage): void
+  getLastUsage(conversationId: string): ObservedUsage | null
+  recordUsage(conversationId: string, usage: ObservedUsage): void
 }

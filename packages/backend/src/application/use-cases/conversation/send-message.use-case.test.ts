@@ -2,7 +2,13 @@ import { describe, it, expect, beforeAll, vi } from "vitest"
 
 import { SendMessageUseCase } from "./send-message.use-case"
 import type { ConversationRepository } from "../../../domain/ports/conversation.repository"
-import type { MessageRepository } from "../../../domain/ports/message.repository"
+import type {
+  MessageHistoryRepository,
+  MessageRepository,
+} from "../../../domain/ports/message.repository"
+import type { MemoryRepository } from "../../../domain/ports/memory.repository"
+import type { ProviderInstanceRepository } from "../../../domain/ports/provider-instance.repository"
+import type { TokenCalibrationPort } from "../../../domain/ports/token-calibration.port"
 import { buildMessageHistoryRepository } from "../../../test-utils/message-history"
 import type { CharacterRepository } from "../../../domain/ports/character.repository"
 import type { PromptContextBuilder } from "../../../domain/ports/prompt-context-builder"
@@ -18,9 +24,14 @@ import type { ProviderId } from "@workspace/shared/types/provider"
 import type { MemoryChangeProposalRepository } from "../../../domain/ports/memory-change-proposal.repository"
 import type { SummaryRepository } from "../../../domain/ports/summary.repository"
 import type { ContextCompactionService } from "../../services/context-compaction.service"
+import type { ChatEngine } from "../../services/chat-engine.service"
 import type { GenerateConversationTitleUseCase } from "./generate-conversation-title.use-case"
 import type { PlayerCharacterRepository } from "../../../domain/ports/player-character.repository"
-import { buildUsageChatEngine } from "../../../test-utils/chat-engine-usage-harness"
+import {
+  buildRealChatEngine,
+  buildUsageChatEngine,
+  makeStubChatEngine,
+} from "../../../test-utils/chat-engine-usage-harness"
 import { FakeTokenCalibrationPort } from "../../../test-utils/tokenizer"
 
 const now = new Date()
@@ -335,7 +346,7 @@ describe("SendMessageUseCase", () => {
   })
 
   it("lanza ConversationNotFoundError si la conversacion no existe", async () => {
-    const useCase = new SendMessageUseCase(
+    const useCase = buildSendMessageUseCaseWithEngine(
       buildConversationRepo(),
       buildMessageRepo(),
       buildMessageHistoryRepository(() => existingMessages),
@@ -353,6 +364,8 @@ describe("SendMessageUseCase", () => {
       buildContextCompaction(),
       buildGenerateConversationTitle(),
       decayMemories,
+      // S140-N2: early-return path, the engine is never called.
+      makeStubChatEngine(),
     )
 
     await expect(
@@ -380,7 +393,7 @@ describe("SendMessageUseCase", () => {
     const generateConversationTitle = {
       execute: vi.fn(async () => ({ title: "New title" })),
     } as unknown as GenerateConversationTitleUseCase
-    const useCase = new SendMessageUseCase(
+    const useCase = buildSendMessageUseCaseWithEngine(
       buildConversationRepoFor(summaryConversation),
       buildMessageRepo(),
       buildMessageHistoryRepository(() => existingMessages),
@@ -421,7 +434,7 @@ describe("SendMessageUseCase", () => {
   })
 
   it("emite evento user-message-saved al guardar el mensaje", async () => {
-    const useCase = new SendMessageUseCase(
+    const useCase = buildSendMessageUseCaseWithEngine(
       buildConversationRepo(),
       buildMessageRepo(),
       buildMessageHistoryRepository(() => existingMessages),
@@ -456,7 +469,7 @@ describe("SendMessageUseCase", () => {
   })
 
   it("emite chunks de streaming y evento done", async () => {
-    const useCase = new SendMessageUseCase(
+    const useCase = buildSendMessageUseCaseWithEngine(
       buildConversationRepo(),
       buildMessageRepo(),
       buildMessageHistoryRepository(() => existingMessages),
@@ -496,7 +509,7 @@ describe("SendMessageUseCase", () => {
   })
 
   it("emite evento error si el proveedor no esta configurado", async () => {
-    const useCase = new SendMessageUseCase(
+    const useCase = buildSendMessageUseCaseWithEngine(
       buildConversationRepo(),
       buildMessageRepo(),
       buildMessageHistoryRepository(() => existingMessages),
@@ -621,7 +634,7 @@ describe("SendMessageUseCase — memory proposal flow", () => {
       }),
     }
 
-    const useCase = new SendMessageUseCase(
+    const useCase = buildSendMessageUseCaseWithEngine(
       buildConversationRepo(),
       messageRepo,
       buildMessageHistoryRepository(() => existingMessages),
@@ -680,7 +693,7 @@ describe("SendMessageUseCase — memory proposal flow", () => {
       execute: async () => emptyApplyResult,
     } as unknown as ApplyAllMemoryChangesUseCase
 
-    const useCase = new SendMessageUseCase(
+    const useCase = buildSendMessageUseCaseWithEngine(
       buildConversationRepo(),
       buildMessageRepoCustom(),
       buildMessageHistoryRepository(() => existingMessages),
@@ -923,7 +936,7 @@ describe("SendMessageUseCase — memory proposal flow", () => {
       },
     } as unknown as ApplyAllMemoryChangesUseCase
 
-    const useCase = new SendMessageUseCase(
+    const useCase = buildSendMessageUseCaseWithEngine(
       buildConversationRepo(),
       buildMessageRepo(),
       buildMessageHistoryRepository(() => existingMessages),
@@ -1058,7 +1071,7 @@ describe("SendMessageUseCase — memory proposal flow", () => {
       execute: async () => emptyApplyResult,
     } as unknown as ApplyAllMemoryChangesUseCase
 
-    const useCase = new SendMessageUseCase(
+    const useCase = buildSendMessageUseCaseWithEngine(
       buildConversationRepo(),
       buildMessageRepoCustom(),
       buildMessageHistoryRepository(() => existingMessages),
@@ -1167,7 +1180,7 @@ describe("SendMessageUseCase — memory proposal flow", () => {
       }),
     }
 
-    const useCase = new SendMessageUseCase(
+    const useCase = buildSendMessageUseCaseWithEngine(
       buildConversationRepo(),
       buildMessageRepoWithOocHistory(),
       buildMessageHistoryRepository(() => existingMessagesWithOoc),
@@ -1277,7 +1290,7 @@ describe("SendMessageUseCase — output guardrails", () => {
     const history = buildMessageHistoryRepository((conversationId) =>
       repo.findByConversationId(conversationId),
     )
-    return new SendMessageUseCase(
+    return buildSendMessageUseCaseWithEngine(
       buildConversationRepo(),
       repo,
       history,
@@ -1356,7 +1369,7 @@ function buildSendMessageUseCase(
   chatEngine?: unknown,
   calibration?: unknown,
 ): SendMessageUseCase {
-  return new SendMessageUseCase(
+  return buildSendMessageUseCaseWithEngine(
     repo,
     buildMessageRepo(),
     buildMessageHistoryRepository(() => existingMessages),
@@ -1451,3 +1464,126 @@ describe("SendMessageUseCase — S139 calibration", () => {
     })
   })
 })
+
+/**
+ * S140-N2: `chatEngine` is required, so every construction site either passes
+ * one explicitly or gets the real engine the removed fallback used to build.
+ */
+type SendMessageBaseArgs = [
+  ConversationRepository,
+  MessageRepository,
+  MessageHistoryRepository,
+  CharacterRepository,
+  MemoryRepository,
+  MemoryChangeProposalRepository,
+  PromptContextBuilder,
+  PlayerCharacterRepository,
+  ProviderRegistry,
+  Logger,
+  GetDefaultProviderUseCase,
+  ProviderInstanceRepository,
+  ApplyAllMemoryChangesUseCase,
+  SummaryRepository,
+  ContextCompactionService,
+  GenerateConversationTitleUseCase,
+  DecayConversationMemoryUseCase,
+]
+
+function buildSendMessageUseCaseWithEngine(
+  ...args: [
+    ...SendMessageBaseArgs,
+    chatEngine?: ChatEngine,
+    tokenCalibration?: TokenCalibrationPort,
+  ]
+): SendMessageUseCase {
+  const [
+    conversationRepository,
+    messageRepository,
+    messageHistoryRepository,
+    characterRepository,
+    memoryRepository,
+    memoryChangeProposalRepository,
+    promptContextBuilder,
+    playerCharacterRepository,
+    providerRegistry,
+    logger,
+    getDefaultProvider,
+    providerInstanceRepository,
+    applyAllMemoryChanges,
+    summaryRepository,
+    contextCompaction,
+    generateConversationTitle,
+    decayMemories,
+    chatEngine,
+    tokenCalibration,
+  ] = args
+
+  const engine =
+    chatEngine ??
+    buildRealChatEngine({
+      conversationRepository,
+      messageRepository,
+      messageHistoryRepository,
+      characterRepository,
+      memoryRepository,
+      memoryChangeProposalRepository,
+      summaryRepository,
+      playerCharacterRepository,
+      promptContextBuilder,
+      contextCompaction,
+      providerRegistry,
+      providerInstanceRepository,
+      getDefaultProvider,
+      applyAllMemoryChanges,
+      generateConversationTitle,
+      logger,
+    })
+
+  return new SendMessageUseCase(
+    conversationRepository,
+    messageRepository,
+    messageHistoryRepository,
+    characterRepository,
+    memoryRepository,
+    memoryChangeProposalRepository,
+    promptContextBuilder,
+    playerCharacterRepository,
+    providerRegistry,
+    logger,
+    getDefaultProvider,
+    providerInstanceRepository,
+    applyAllMemoryChanges,
+    summaryRepository,
+    contextCompaction,
+    generateConversationTitle,
+    decayMemories,
+    engine,
+    tokenCalibration,
+  )
+}
+
+function sendMessageUseCaseWithoutChatEngine(): SendMessageUseCase {
+  // @ts-expect-error S140-N2: chatEngine is required (the S129 fallback is gone)
+  return new SendMessageUseCase(
+    buildConversationRepo(),
+    buildMessageRepo(),
+    buildMessageHistoryRepository(() => existingMessages),
+    buildCharacterRepo(),
+    buildMemoryRepo(),
+    memoryChangeProposalRepository,
+    buildPromptContextBuilder(),
+    playerCharacterRepository,
+    buildProviderRegistry(),
+    buildLogger(),
+    buildDefaultProvider(),
+    providerInstanceRepository,
+    applyAllMemoryChanges,
+    buildSummaryRepo(),
+    buildContextCompaction(),
+    buildGenerateConversationTitle(),
+    decayMemories,
+  )
+}
+
+// Keep the type-only helper referenced so lint does not flag it as dead code.
+void sendMessageUseCaseWithoutChatEngine
