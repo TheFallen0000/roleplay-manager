@@ -353,6 +353,10 @@ arriba:
 11. **Red tests de tipos.** N1/N2/N7/N8 se demuestran con `pnpm typecheck` en
     rojo (tests que usan la nueva API/fakes) y regresión de comportamiento; no se
     añaden guardas runtime extra. M3/M6/N3/N4/N9 llevan tests runtime rojos.
+12. **N2 mantiene la firma del constructor.** Solo `chatEngine` pasa a requerido
+    y se borra el fallback; las dependencias que ya no se leen (las que solo
+    usaba el fallback) **no** se eliminan en este slice y quedan en Deferred para
+    una limpieza posterior. La aridad 17/16 se conserva.
 
 ### Fuera de alcance
 
@@ -490,6 +494,11 @@ Si el RFC cambia, se explica aquí.
 - **N6** — `afterEach(cleanup)` global en `test-setup.ts`: confirmado como
   intencional en S139; sin acción.
 - **M4** — peso CJK/Hangul = 2: ya documentado en S139 Decisiones; sin acción.
+- **N2 — dependencias muertas del constructor.** Al borrar el fallback, varias
+  dependencias de send/continue/regenerate (p. ej. `promptContextBuilder`,
+  `providerRegistry`, `contextCompaction`) dejan de leerse pero se conservan para
+  no cambiar la aridad 17/16 ni el test plan de tipos. Limpieza diferida a un
+  slice posterior.
 - **`tokenCalibration` sigue siendo una dependencia opcional** en
   send/continue/regenerate; N1 solo hace **requeridos sus métodos**, no obliga a
   inyectar el puerto. Un `TokenCalibrationPort` ausente sigue siendo legal (el
