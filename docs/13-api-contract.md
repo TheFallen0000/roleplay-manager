@@ -148,8 +148,6 @@ explica cómo se ensambló:
   y `calibrationFactor`.
 - `toolTokens`: schema de tools y overhead de plantilla de chat; ya está incluido
   en `estimatedInputTokens`, no es una sección aparte.
-- `rawEstimatedInputTokens`: entrada interna de calibración; no se persiste ni se
-  exporta y los clientes deben ignorarla.
 - `lastUsage` (opcional): `promptTokens`, `completionTokens`, `source` (`ollama`
   u `openai-compatible`) y `at` (ISO) cuando hay una respuesta previa en la caché
   en memoria.
@@ -158,6 +156,10 @@ explica cómo se ensambló:
 - `memories` y `messages`: totales, incluidas y excluidas.
 - `sections`: `id`, `source` (`system`, `history` o `pending`), `tokens` y
   `characters` estimados, `included`, `reason` e `itemCount` opcional.
+
+El denominador raw que alimenta la calibración (el conteo sin factor) es interno
+y **no** forma parte del manifiesto público; los clientes no deben depender de
+él.
 
 El conteo depende del proveedor y del modelo. Las familias OpenAI usan un
 tokenizer local exacto (`gpt-tokenizer`, solo en el backend); Ollama aporta

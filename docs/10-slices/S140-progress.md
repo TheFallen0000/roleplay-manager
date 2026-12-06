@@ -412,53 +412,53 @@ mejora:
 
 ## Criterios de aceptación
 
-- [ ] M2: `CleanStreamOutput.content` es `content?: string`; el cast de
+- [x] M2: `CleanStreamOutput.content` es `content?: string`; el cast de
       `memory-proposal-extractor.ts:242` desaparece; `chat-engine.service.ts`
       sigue consumiendo sin crash los chunks solo-`usage`.
-- [ ] M3: sin `sr-only` en `context-usage-badge.tsx`; el test aserta el
+- [x] M3: sin `sr-only` en `context-usage-badge.tsx`; el test aserta el
       `aria-label` existente (que empieza por «Estimated context»); la frase del
       tooltip «exact value depends on the model tokenizer» ya no se aserta en
       jsdom.
-- [ ] M5: nombre/comentario del test de cl100k corregidos (usa
+- [x] M5: nombre/comentario del test de cl100k corregidos (usa
       `countChatCompletionTokens`).
-- [ ] M6: `S140-HARMONY-1` con golden `countText`/`countPrompt` para
+- [x] M6: `S140-HARMONY-1` con golden `countText`/`countPrompt` para
       `gpt-oss-20b` (o200k_harmony) en verde.
-- [ ] N1: `TokenCalibrationPort.getLastUsage`/`recordUsage` requeridos; todos los
+- [x] N1: `TokenCalibrationPort.getLastUsage`/`recordUsage` requeridos; todos los
       fakes/tests los implementan; el compilador ya no usa `getLastUsage?.`
       (el puerto en sí sigue siendo opcional).
-- [ ] N2: `chatEngine` requerido en send/continue/regenerate; borrado el fallback;
+- [x] N2: `chatEngine` requerido en send/continue/regenerate; borrado el fallback;
       los tests de early-return inyectan un stub y pasan; el container sigue
       siendo el único punto de ensamblado.
-- [ ] N3: `splitIntoChunks` optimizado (exp+binaria) conserva la regla de mensaje
+- [x] N3: `splitIntoChunks` optimizado (exp+binaria) conserva la regla de mensaje
       único (`current.length === 0` incluye aunque exceda `budget`) y el coste
       aditivo (`estimateTextTokens` sin contador); un test compara contra una
       **copia local** del greedy de referencia (contador exacto y legacy, incluido
       el mensaje sobredimensionado) y otro mide el nº de llamadas a `countPrompt`
       (contador instrumentado, no wall-clock).
-- [ ] N4: `includeUsageSupported` solo se marca `false` **tras un reintento sin
+- [x] N4: `includeUsageSupported` solo se marca `false` **tras un reintento sin
       `stream_options` exitoso**; un 404 en ambos intentos propaga
       `PROVIDER_CONNECTION_FAILED` y no invierte el flag; tests unitarios de los
       dos casos.
-- [ ] N7: `ContextTokenEstimate.toolTokens` es `number` requerido;
+- [x] N7: `ContextTokenEstimate.toolTokens` es `number` requerido;
       `estimateContextTokens` legacy emite `toolTokens: 0`;
       `context-compiler.service.ts:229` conserva `?? 0` (guarda `tokenEstimate`
       null); `get-prompt-context.use-case.ts:114` usa
       `counter ? tokenEstimate.toolTokens : manifest?.toolTokens`; el DTO
       `toolTokens?` y el `?? 0` del frontend no cambian.
-- [ ] N8: `GenerateSummaryUseCase` recibe la cola opcional como objeto
+- [x] N8: `GenerateSummaryUseCase` recibe la cola opcional como objeto
       `GenerateSummaryDeps`; los 3 sitios de construcción actualizados y tests en
       verde.
-- [ ] N9: `rawEstimatedInputTokens` fuera de `ContextManifestDTO` y presente en
+- [x] N9: `rawEstimatedInputTokens` fuera de `ContextManifestDTO` y presente en
       `CompiledContext` **y** en `PreparedChatContext`, con `prepareContext`
       reenviándolo; los 3 use cases leen
       `prepared.rawEstimatedInputTokens ?? prepared.manifest.estimatedInputTokens`;
       la calibración sigue convergiendo a `R` (no `√R`).
-- [ ] Calibración S138: eval nuevo de políticas con tokenizer real fija
+- [x] Calibración S138: eval nuevo de políticas con tokenizer real fija
       fast/balanced/deep = 10/21/32 memorias (459/932/1405 tokens) dentro de
       480/960/1440; los ratios **no** cambian.
-- [ ] `pnpm check`, tests backend/frontend, `pnpm build`, `pnpm audit --prod` y
+- [x] `pnpm check`, tests backend/frontend, `pnpm build`, `pnpm audit --prod` y
       `pnpm --filter @workspace/backend eval` pasan.
-- [ ] CHANGELOG bajo `[Unreleased]`, en inglés; sin bump de versión.
+- [x] CHANGELOG bajo `[Unreleased]`, en inglés; sin bump de versión.
 
 ## Red tests
 
@@ -502,23 +502,97 @@ mejora:
 
 ## Decisiones
 
-Pendiente: decisiones tomadas durante la implementación y sus justificaciones.
-Si el RFC cambia, se explica aquí.
+Decisiones tomadas durante la implementación. El RFC no cambió; se confirman
+los 12 puntos aprobados.
+
+- **M2 — `CleanStreamOutput.content?`.** `content` pasa a opcional y se elimina
+  el cast `as unknown as CleanStreamOutput` del chunk solo-`usage`.
+  `chat-engine.service.ts` conserva el guard `chunk.content !== undefined`, sin
+  cambio semántico. Es un contrato interno, no público.
+- **M3 — retirada del `sr-only`.** Se borra el `<span class="sr-only">` de
+  `context-usage-badge.tsx`; el test aserta el `aria-label` existente
+  (`getByLabelText(/^Estimated context/)`) y comprueba que el texto del tooltip
+  ya no está en jsdom. La accesibilidad no cambia: el texto accesible vive en el
+  `aria-label`.
+- **N1 — métodos requeridos, puerto opcional.**
+  `TokenCalibrationPort.getLastUsage`/`recordUsage` pasan a requeridos y el
+  compilador llama `getLastUsage(...)` sin `?.`. La dependencia del puerto en
+  los use cases sigue siendo opcional: un `TokenCalibrationPort` ausente sigue
+  siendo legal.
+- **N2 — `chatEngine` requerido.** Los tres use cases reciben `chatEngine` como
+  dependencia requerida y se borró el fallback que construía
+  `ChatEngine`/`ConversationContextLoader`/`ContextCompiler`. El container es el
+  único punto de ensamblado. Se conserva la aridad 17/16 y las dependencias que
+  solo leía el fallback no se eliminan en este slice (ver Deferred).
+- **N3 — exponencial + binaria con equivalencia 0 diffs.** `splitIntoChunks` se
+  exporta para tests y sustituye el recálculo cuadrático por búsqueda exponencial
+  + binaria del mayor prefijo que cabe, con el predicado `fits(start, end)` y los
+  prefijos acumulados. Conserva la regla de mensaje único y el coste aditivo
+  (`estimateTextTokens` sin contador). El test de equivalencia compara contra una
+  copia local del greedy (contador exacto, legacy y sin contador; `cfb21e0`) con
+  0 diffs. El test de perf mide trabajo acumulado sobre prefijos: ~20.100 antes
+  del cambio (por encima del bound de 6.400) y ~1.780 después.
+- **N4 — flag tras reintento exitoso.** `includeUsageSupported = false` se asigna
+  después de que el reintento sin `stream_options` resuelve; un 404 en ambos
+  intentos propaga `PROVIDER_CONNECTION_FAILED` y no invierte el flag. Tests de
+  doble 404 (flag intacto, segunda llamada reenvía `stream_options`) y de 404
+  solo en el primer intento (flag `false`).
+- **N7 — `toolTokens` requerido.** `ContextTokenEstimate.toolTokens` pasa a
+  `number` y `estimateContextTokens` legacy emite `0`.
+  `get-prompt-context.use-case.ts` usa
+  `counter ? tokenEstimate.toolTokens : manifest?.toolTokens` (sin devolver `0`
+  cuando hay manifiesto). Los DTOs `toolTokens?` y el `?? 0` del frontend no
+  cambian. Se actualiza una expectativa de test del frontend (`42905c2`) para
+  incluir el `toolTokens: 0` del estimado legacy.
+- **N8 — `GenerateSummaryDeps`.** La cola opcional
+  (`playerCharacterRepository?`, `retrieval?`, `tokenCounter?`) pasa a un objeto
+  `GenerateSummaryDeps`; se actualizan container, eval y tests. Desaparece la
+  posición 13.ª frágil.
+- **N9 — raw interno.** `rawEstimatedInputTokens` sale de `ContextManifestDTO` y
+  vive en `CompiledContext.rawEstimatedInputTokens?` y
+  `PreparedChatContext.rawEstimatedInputTokens?`; `prepareContext` lo reenvía y
+  los tres use cases leen
+  `prepared.rawEstimatedInputTokens ?? prepared.manifest.estimatedInputTokens`.
+  Es el único cambio de contrato público y se documenta en
+  `docs/13-api-contract.md` y en el CHANGELOG.
+- **S138 — ratios sin tocar + eval.** `context-policy.ts` no cambia; el eval
+  nuevo `context-policy-tokenizer.eval.test.ts` (S140-CAL) fija con el tokenizer
+  real que `fast`/`balanced`/`deep` incluyen 10/21/32 memorias
+  (459/932/1405 tokens) dentro de 480/960/1440 y en orden estable.
+- **N6 — sin acción.** El `afterEach(cleanup)` global de `test-setup.ts` sigue
+  siendo intencional (S139).
 
 ## Verificación
 
-- Tests: pendiente.
-- `pnpm check`: pendiente.
-- `pnpm build`: pendiente.
-- `pnpm audit --prod`: pendiente.
-- Release dry-run: no aplica (sin cambios de lockfile/empaquetado).
-- Prueba manual: pendiente (no esperada; cambios de UI son una eliminación).
+- **`pnpm check`:** pasa (`check:arch` 7/7, typecheck 5/5, lint 5/5).
+- **Tests backend:** `pnpm --filter @workspace/backend test`: 188 archivos /
+  1335 tests en verde.
+- **Tests frontend:** `pnpm --filter @workspace/frontend exec vitest run`: 99
+  archivos / 534 tests en verde.
+- **Evals:** `pnpm --filter @workspace/backend eval`: 6 archivos / 123 tests en
+  verde, incluido el nuevo `S140-CAL` de políticas respaldado por el tokenizer.
+- **`pnpm build`:** 4/4 tareas correctas.
+- **`pnpm audit --prod`:** sin vulnerabilidades conocidas.
+- **`git diff --check`:** limpio.
+- **Release dry-run:** no aplica (sin cambios de dependencias, lockfile, módulo
+  nativo ni empaquetado).
+- **Prueba manual:** no registrada; el cambio de UI es una retirada cubierta por
+  el test de componente.
 
 ## Review
 
-- **Estado:** pendiente | PASS | PASS WITH NOTES | BLOCKED
+- **Estado:** PASS WITH NOTES
 - **Informe:** `docs/10-slices/S140-review.md`
-- **Bloqueantes resueltos:** ...
+- **Bloqueantes / mayores:** ninguno.
+- **Nota 1 (menor) — `docs/13-api-contract.md` desactualizado:** resuelta en
+  esta etapa de docs, retirando `rawEstimatedInputTokens` de la lista del
+  manifiesto y aclarando que el denominador raw es interno.
+- **Nota 2 (menor) — equivalencia N3 sin el camino `counter === undefined`:**
+  resuelta en `cfb21e0` con el test de chunking sin contador.
+- **Nota 3 (conocida/diferida) — dependencias muertas del constructor N2:**
+  diferida por decisión del usuario (se conserva la aridad).
+- **Nits 4-5:** el probe redundante de `fits` y la monotonía de `countPrompt`
+  quedan aceptados/documentados, sin acción.
 
 ## Deferred
 
@@ -534,6 +608,15 @@ Si el RFC cambia, se explica aquí.
   send/continue/regenerate; N1 solo hace **requeridos sus métodos**, no obliga a
   inyectar el puerto. Un `TokenCalibrationPort` ausente sigue siendo legal (el
   compilador sin calibración no expone `lastUsage`).
+- **N3 — probe redundante de `fits`** (nit): cuando el bucle exponencial sale en
+  un `good + step` que no cabe, esa longitud se vuelve a evaluar dentro de la
+  búsqueda binaria. Es una llamada extra por chunk, sin impacto de corrección;
+  aceptada.
+- **N3 — monotonía de `countPrompt`** (documentada): la búsqueda asume que el
+  conteo crece con el prefijo; se cumple con el contador de producción y los
+  fakes, y queda registrada como supuesto en el RFC y el test plan.
+- **Resuelto, no diferido:** la cobertura de equivalencia de N3 para
+  `counter === undefined` se añadió en `cfb21e0`.
 - Cualquier nit nuevo que surja en el review y no bloquee se anotará aquí.
 
 ## Riesgos
@@ -549,4 +632,19 @@ Si el RFC cambia, se explica aquí.
 
 ## Commits
 
-1. `tipo(scope): ...` (pendiente)
+Rama `chore/S140-hardening`, base `b30b69c`.
+
+1. `10530c7` `docs(slice): add S140 RFC`
+2. `a4a1cc7` `docs(slice): approve S140 RFC and record decisions`
+3. `0d3e270` `docs(slice): record S140 N2 constructor decision`
+4. `40fea2d` `docs(slice): add S140 test plan`
+5. `e708bf6` `test(context): add S140 red tests and eval fixtures`
+6. `33337ec` `feat(context): harden tokenizer, summary and calibration contracts`
+7. `374c8bb` `feat(frontend): remove context badge test hook`
+8. `42905c2` `test(frontend): expect legacy toolTokens in the context estimate`
+9. `cfb21e0` `test(context): cover no-counter chunking equivalence`
+10. `173e11e` `docs(slice): add S140 review report`
+
+El commit de docs de este cierre (CHANGELOG, `docs/13-api-contract.md`,
+`S140-pr-body.md`) se añadirá después de esta lista. El push, la PR y el merge
+están pendientes de aprobación humana; todavía no hay hash de merge.
