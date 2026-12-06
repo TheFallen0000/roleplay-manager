@@ -5,10 +5,11 @@
 **Base:** `b30b69c`
 **Fecha:** 2026-12-06
 **Revisor:** `slice-release`
-**Veredicto:** **READY FOR PR** — todos los gates locales en verde, sin bump de
-versión, sin cambios de dependencias, lockfile, módulos nativos ni empaquetado.
-El push, la PR y el merge siguen pendientes de aprobación humana; no se ha
-creado release, tag ni commit de versión.
+**Veredicto de auditoría:** **READY FOR PR** — todos los gates locales en verde,
+sin bump de versión, sin cambios de dependencias, lockfile, módulos nativos ni
+empaquetado.
+**Estado final:** **MERGED** en `ad5c5d2` (PR #167) el 2026-12-06; CI verde en la
+PR y en `master`. No se creó release, tag ni commit de versión.
 
 ## Checklist
 
@@ -50,8 +51,8 @@ cual aparece en la tabla.
 - **Hook de test retirado.** `context-usage-badge.tsx` no contiene `sr-only`; el
   texto «estimated» vive solo en el `TooltipContent` legítimo y el `aria-label`
   de la badge sigue siendo el contrato accesible.
-- **Slice doc completo.** `docs/10-slices/S140-progress.md` tiene `Estado: En
-  progreso` (push/PR/merge aún pendientes) y las secciones `Decisiones`,
+- **Slice doc completo.** `docs/10-slices/S140-progress.md` está
+  `Completado` (merge `ad5c5d2`) y tiene las secciones `Decisiones`,
   `Verificación`, `Review`, `Deferred` y `Commits` completas. `S140-review.md`
   queda **PASS WITH NOTES**, sin bloqueantes ni mayores.
 
@@ -63,12 +64,11 @@ nativos ni el empaquetado, así que no se ejecuta el dry-run de
 --ref chore/S140-hardening -f publish=false`). No hay artefactos ni targets que
 validar en este slice.
 
-## Riesgos residuales y gates humanos pendientes
+## Riesgos residuales y gates humanos
 
-- **Gate humano — push.** La rama `chore/S140-hardening` todavía no se ha
-  empujado (sin upstream). Requiere aprobación explícita.
-- **Gate humano — PR y merge.** Abrir la PR contra `master` (squash) y esperar CI
-  verde antes del merge; también requiere aprobación explícita.
+- **Resuelto — push, PR y merge.** La rama `chore/S140-hardening` se empujó, la
+  PR #167 se abrió contra `master` y se mergeó con squash en `ad5c5d2`; CI verde
+  en la PR y en `master`.
 - **Sin release.** Este slice no crea tag ni publicación: las entradas viajan en
   el lote `chore(release): vX.Y.Z` que se prepare aparte. No se ha tocado la
   versión.
@@ -87,6 +87,7 @@ validar en este slice.
 Todos los checks locales de release pasan (`pnpm check`, tests backend/frontend,
 evals, `pnpm build`, `pnpm audit --prod` y `git diff --check`), no hay bump de
 versión ni cambios de dependencias/lockfile/nativos/empaquetado, y la
-documentación del slice y el contrato de API están al día. **Veredicto: READY
-FOR PR.** El push, la PR y el merge quedan como gates humanos; no se crea
-release ni tag en este slice.
+documentación del slice y el contrato de API están al día. **Veredicto de
+auditoría: READY FOR PR; estado final: MERGED** en `ad5c5d2` (PR #167), con CI
+verde en la PR y en `master`. El push, la PR y el merge quedaron cerrados; no se
+crea release ni tag en este slice.

@@ -1,8 +1,8 @@
 # S140 — Hardening de tokenizer, resumen y calibración de contexto
 
-**Estado:** En progreso
+**Estado:** Completado
 **Inicio:** 2026-12-06
-**Fin:** —
+**Fin:** 2026-12-06
 
 > `Draft` → `Aprobado` → `En progreso` → `Completado`.
 > Solo el usuario cambia `Draft` a `Aprobado`.
@@ -645,7 +645,9 @@ Rama `chore/S140-hardening`, base `b30b69c`.
 9. `cfb21e0` `test(context): cover no-counter chunking equivalence`
 10. `173e11e` `docs(slice): add S140 review report`
 11. `810ea4f` `docs(slice): complete S140 documentation`
+12. `f639a45` `docs(slice): add S140 release readiness report`
+13. `fb3747a` `docs(slice): align S140 test counts`
 
-El commit del informe de release (`S140-release.md`) se añadirá con su hash al
-preparar el PR. El push, la PR y el merge están pendientes de aprobación humana;
-todavía no hay hash de merge.
+El slice se mergeó con squash en `ad5c5d2` (PR #167) el 2026-12-06; CI verde en
+la PR y en `master`. Las entradas de `CHANGELOG` quedan bajo `[Unreleased]` para
+el próximo lote de release.
