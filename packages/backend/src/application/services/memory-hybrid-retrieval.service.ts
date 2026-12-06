@@ -18,6 +18,8 @@ export interface MemoryHybridRetrievalInput {
   embedding: EmbeddingRuntimeConfig | null
   /** Overrides the policy budget (e.g. the summary memory section). */
   budget?: number
+  /** Optional tokenizer for the rendered section; defaults to the S121 heuristic. */
+  countText?: (text: string) => number
 }
 
 export interface MemoryHybridRetrievalDeps {
@@ -48,6 +50,7 @@ export class MemoryHybridRetrievalService {
       mainActors: input.mainActors,
       ...(semanticScores ? { semanticScores } : {}),
       ...(input.budget !== undefined ? { budget: input.budget } : {}),
+      ...(input.countText ? { countText: input.countText } : {}),
     })
   }
 

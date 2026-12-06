@@ -25,6 +25,49 @@ export const estimateMessagesTokens = (
     0,
   )
 
+/**
+ * Conservative fallback for models without a known tokenizer. Latin, common
+ * punctuation and inherited marks keep the S121 baseline; emoji and complex
+ * scripts are counted per code point so CJK or Arabic text is never
+ * underestimated the way `chars / 3` does.
+ */
+const SIMPLE_SCRIPT_PATTERN =
+  /[\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u
+// Emoji are `Script=Common` in Unicode, so they must be detected first.
+const PICTOGRAPH_PATTERN =
+  /[\p{Extended_Pictographic}\p{Emoji_Presentation}]/u
+const CJK_PATTERN =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
+const EMOJI_TOKENS = 3
+// The approved starting weight was 1 (upgradeable to 1.5/2); cl100k counts the
+// CJK sample as 14 tokens, so 1.5 per character still undershoots.
+const CJK_TOKENS = 2
+const COMPLEX_SCRIPT_TOKENS = 1
+
+export const estimateScriptAwareTokens = (text: string): number => {
+  let simple = 0
+  let complex = 0
+
+  for (const character of text) {
+    if (PICTOGRAPH_PATTERN.test(character)) {
+      complex += EMOJI_TOKENS
+      continue
+    }
+    if (SIMPLE_SCRIPT_PATTERN.test(character)) {
+      simple += 1
+      continue
+    }
+    complex += CJK_PATTERN.test(character)
+      ? CJK_TOKENS
+      : COMPLEX_SCRIPT_TOKENS
+  }
+
+  return Math.ceil(
+    (simple * TOKENS_PER_CHAR_NUMERATOR) / TOKENS_PER_CHAR_DENOMINATOR +
+      complex,
+  )
+}
+
 export interface ContextTokenEstimate {
   systemTokens: number
   messageTokens: number
@@ -33,6 +76,8 @@ export interface ContextTokenEstimate {
   totalTokens: number
   contextWindow: number | null
   contextPercent: number | null
+  /** Tools plus chat template overhead; only a bound token counter can measure it. */
+  toolTokens?: number
 }
 
 export const estimateContextTokens = (params: {

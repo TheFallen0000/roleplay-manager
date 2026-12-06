@@ -17,6 +17,7 @@ import type { LorebookRepository } from "../../domain/ports/lorebook.repository"
 import type { PromptContextLorebook } from "../../domain/ports/prompt-context-builder"
 import type { PlayerCharacterRepository } from "../../domain/ports/player-character.repository"
 import type { SummaryRepository } from "../../domain/ports/summary.repository"
+import type { TokenCounterPort } from "../../domain/ports/token-counter.port"
 import {
   CharacterNotFoundError,
   CharacterVersionNotFoundError,
@@ -48,6 +49,8 @@ export interface ConversationContextLoaderDeps {
   memoryHybridRetrieval?: MemoryHybridRetrievalService
   embeddingRepository?: EmbeddingRepository
   resolveEmbeddingConfig?: () => Promise<EmbeddingRuntimeConfig | null>
+  /** Optional tokenizer for memory and lorebook budgets. */
+  tokenCounter?: TokenCounterPort
 }
 
 export interface ConversationContextLoadInput {
@@ -102,6 +105,16 @@ export class ConversationContextLoader {
     if (!conversation || conversation.id !== conversationId) {
       throw new ConversationNotFoundError(conversationId)
     }
+
+    const counter = this.deps.tokenCounter?.resolve({
+      conversationId: conversation.id,
+      provider: conversation.provider ?? "",
+      model: conversation.model,
+      instanceId: conversation.providerInstanceId,
+    })
+    const countText = counter
+      ? (text: string) => counter.countText(text)
+      : undefined
 
     // Conversations stay pinned to the version they were created with; editing
     // the character creates a new version without rewriting existing chats.
@@ -191,6 +204,7 @@ export class ConversationContextLoader {
           pendingMessage,
           mainActors,
           embedding: embeddingConfig,
+          ...(countText ? { countText } : {}),
         })
       : selectMemoriesForPrompt({
           conversation,
@@ -198,6 +212,7 @@ export class ConversationContextLoader {
           messages: memoryTurns,
           pendingMessage,
           mainActors,
+          ...(countText ? { countText } : {}),
         })
     const { memories: promptMemories, selection: memorySelection } = selected
 
@@ -206,7 +221,11 @@ export class ConversationContextLoader {
         ? await this.buildEmbeddingStatus(conversation.id, embeddingConfig)
         : undefined
 
-    const lorebook = await this.loadLorebook(characterVersion, messages)
+    const lorebook = await this.loadLorebook(
+      characterVersion,
+      messages,
+      countText,
+    )
 
     return {
       conversation,
@@ -252,6 +271,7 @@ export class ConversationContextLoader {
   private async loadLorebook(
     characterVersion: CharacterVersion,
     messages: Message[],
+    countText?: (text: string) => number,
   ): Promise<PromptContextLorebook | null> {
     const repository = this.deps.lorebookRepository
     if (!repository) return null
@@ -272,6 +292,7 @@ export class ConversationContextLoader {
       },
       entries: parseVersionEntries(version.entriesJson),
       messages,
+      ...(countText ? { countText } : {}),
     })
 
     return {

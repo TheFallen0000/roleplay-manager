@@ -373,4 +373,22 @@ describe("createCleanStream", () => {
     expect(yielded.join("")).toBe("Inicio.\n\n\n\nFin.")
     expect(fullContent).toBe("Inicio.\n\n" + SIMPLE_BLOCK + "\n\nFin.")
   })
+
+  it("S139-WRAP-1: reemits a usage-only chunk instead of dropping it", async () => {
+    const usage = { promptTokens: 120, completionTokens: 80 }
+    const stream = {
+      async *[Symbol.asyncIterator]() {
+        yield { content: "Hola" }
+        yield { usage }
+      },
+    }
+    const out: Array<{ content?: string; usage?: unknown }> = []
+    for await (const chunk of createCleanStream(stream as never, {
+      fullContent: "",
+    })) {
+      out.push(chunk as { content?: string; usage?: unknown })
+    }
+
+    expect(out).toEqual([{ content: "Hola" }, { usage }])
+  })
 })

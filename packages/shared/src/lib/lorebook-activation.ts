@@ -32,6 +32,8 @@ export interface LorebookActivationInput {
   scanText: string
   tokenBudget: number
   recursiveScanning?: boolean
+  /** Optional tokenizer used for the budget; defaults to the S121 heuristic. */
+  countText?: (text: string) => number
 }
 
 export interface LorebookActivationResult {
@@ -157,6 +159,7 @@ const compareBudgetPriority = (
 export function activateLorebookEntries(
   input: LorebookActivationInput,
 ): LorebookActivationResult {
+  const countText = input.countText ?? estimateTextTokens
   const eligible: LorebookActivationEntry[] = []
   let skipped = 0
 
@@ -205,7 +208,7 @@ export function activateLorebookEntries(
 
   if (input.tokenBudget > 0) {
     const total = activated.reduce(
-      (sum, entry) => sum + estimateTextTokens(injectedText(entry)),
+      (sum, entry) => sum + countText(injectedText(entry)),
       0,
     )
 
@@ -214,7 +217,7 @@ export function activateLorebookEntries(
       let used = 0
 
       for (const entry of [...activated].sort(compareBudgetPriority)) {
-        const cost = estimateTextTokens(injectedText(entry))
+        const cost = countText(injectedText(entry))
         if (used + cost <= input.tokenBudget) {
           kept.push(entry)
           used += cost

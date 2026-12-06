@@ -11,6 +11,11 @@ import { Memory } from "../../domain/entities/memory.entity"
 import { Message } from "../../domain/entities/message.entity"
 import { Summary } from "../../domain/entities/summary.entity"
 import type { PromptContextBuilder } from "../../domain/ports/prompt-context-builder"
+import { buildProposeMemoryChangesTool } from "../../lib/propose-memory-changes.tool"
+import {
+  createFakeBoundTokenCounter,
+  createFakeTokenCounter,
+} from "../../test-utils/tokenizer"
 import {
   ContextCompiler,
   type ContextCompileInput,
@@ -484,5 +489,72 @@ describe("ContextCompiler policy budget", () => {
       compactionThreshold: 80,
       compactionTarget: 60,
     })
+  })
+})
+
+describe("S139 ContextCompiler tokenizer metadata", () => {
+  const tool = buildProposeMemoryChangesTool()
+  const bound = createFakeBoundTokenCounter({
+    info: {
+      family: "o200k_base",
+      source: "exact",
+      model: "gpt-4o",
+      calibrationFactor: null,
+    },
+    countText: (text) => text.length,
+    messageOverhead: 4,
+    toolOverhead: 250,
+  })
+  const counter = createFakeTokenCounter(bound)
+  const lastUsage = {
+    promptTokens: 120,
+    completionTokens: 80,
+    source: "ollama" as const,
+    at: "2026-11-28T12:00:00.000Z",
+  }
+  const calibration = {
+    getRatio: () => null,
+    record: () => {},
+    getLastUsage: (conversationId: string) =>
+      conversationId === "conv-1" ? lastUsage : null,
+  }
+
+  it("S139-META-1: exposes tokenizer, toolTokens and never a preview usage", async () => {
+    const compiler = new ContextCompiler(
+      fakeBuilder,
+      counter as never,
+      calibration as never,
+    )
+    const { context, manifest } = await compiler.compile(
+      buildInput({ tools: [tool] } as never),
+    )
+    const metadata = manifest as unknown as {
+      tokenizer: unknown
+      toolTokens: number
+      lastUsage?: unknown
+      estimatedInputTokens: number
+      usage?: unknown
+    }
+
+    expect(metadata.tokenizer).toEqual(bound.info)
+    expect(metadata.toolTokens).toBe(250)
+    expect(metadata.estimatedInputTokens).toBe(
+      bound.countPrompt(context.systemPrompt, context.messages, [tool]),
+    )
+    // The preview must not carry the observed usage.
+    expect(metadata.usage).toBeUndefined()
+    expect(metadata.lastUsage).toEqual(lastUsage)
+  })
+
+  it("S139-META-1: reports toolTokens 0 without tools and no lastUsage without a response", async () => {
+    const compiler = new ContextCompiler(fakeBuilder, counter as never)
+    const { manifest } = await compiler.compile(buildInput())
+    const metadata = manifest as unknown as {
+      toolTokens: number
+      lastUsage?: unknown
+    }
+
+    expect(metadata.toolTokens).toBe(0)
+    expect(metadata.lastUsage).toBeUndefined()
   })
 })

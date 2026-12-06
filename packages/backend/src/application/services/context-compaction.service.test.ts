@@ -10,6 +10,11 @@ import { Message } from "../../domain/entities/message.entity"
 import { Summary } from "../../domain/entities/summary.entity"
 import type { PromptContextBuilder } from "../../domain/ports/prompt-context-builder"
 import type { Logger } from "../../domain/ports/logger.port"
+import {
+  createFakeBoundTokenCounter,
+  createFakeTokenCounter,
+  createLegacyBoundTokenCounter,
+} from "../../test-utils/tokenizer"
 
 const now = new Date("2026-10-28T12:00:00.000Z")
 
@@ -735,5 +740,105 @@ describe("ContextCompactionService context policy", () => {
       low.messages.map((message) => message.id),
     )
     expect(execute).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe("S139 ContextCompactionService counter injection", () => {
+  const counterMessages = (count: number): Message[] =>
+    Array.from({ length: count }, (_, index) =>
+      Message.create({
+        id: `msg-${index}`,
+        conversationId: "conv-1",
+        role: index % 2 === 0 ? "user" : "assistant",
+        content: `${index}:` + "x".repeat(88),
+        position: index,
+        alternatives: [],
+        alternativesCursor: 0,
+        createdAt: now,
+        editedAt: null,
+      }),
+    )
+
+  const counter = () =>
+    createFakeTokenCounter(
+      createFakeBoundTokenCounter({
+        countText: (text) => text.length,
+        messageOverhead: 4,
+        toolOverhead: 0,
+      }),
+    )
+
+  it("S139-COMP-1: compacts where the exact counter crosses the threshold and the heuristic does not", async () => {
+    const execute = vi.fn(async () => ({ summary: summaryDTO }))
+    const input = {
+      conversation: conversation(),
+      characterVersion: version,
+      messages: counterMessages(6),
+      memories: [],
+      latestSummary: null,
+      locale: "en" as const,
+    }
+
+    const legacy = new ContextCompactionService(
+      builder(),
+      { execute } as unknown as GenerateSummaryUseCase,
+      logger,
+    )
+    // Heuristic: 110 system + 6 * 37 = 332 < 800.
+    expect(await legacy.needsCompaction(input)).toBe(false)
+
+    const exact = new ContextCompactionService(
+      builder(),
+      { execute } as unknown as GenerateSummaryUseCase,
+      logger,
+      counter() as never,
+    )
+    // Exact: 300 system + 6 * (90 + 4) = 864 >= 800.
+    expect(await exact.needsCompaction(input)).toBe(true)
+
+    const result = await exact.compact(input)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.messages.length).toBeLessThan(input.messages.length)
+    // system (300) + summary (18) + kept messages + output reserve <= window.
+    const keptCharacters = result.messages.reduce(
+      (total, message) => total + message.content.length + 4,
+      0,
+    )
+    expect(300 + 18 + keptCharacters + result.outputTokens).toBeLessThanOrEqual(
+      1_000,
+    )
+  })
+
+  it("S139-COMP-2: a legacy counter reproduces today's compaction boundary", async () => {
+    const execute = vi.fn(async () => ({ summary: summaryDTO }))
+    const service = new ContextCompactionService(
+      builder(),
+      { execute } as unknown as GenerateSummaryUseCase,
+      logger,
+      createFakeTokenCounter(createLegacyBoundTokenCounter()) as never,
+    )
+
+    const result = await service.compact({
+      conversation: conversation({
+        contextWindow: 8_192,
+        workingWindow: 5_735,
+        maxTokens: 2_048,
+      }),
+      characterVersion: version,
+      messages: uniformMessages(40),
+      memories: [],
+      latestSummary: null,
+      locale: "en",
+    })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.outputTokens).toBe(2_048)
+    expect(execute).toHaveBeenCalledWith("conv-1", {
+      locale: "en",
+      upToMessageId: "msg-15",
+      maxTokens: 573,
+    })
   })
 })

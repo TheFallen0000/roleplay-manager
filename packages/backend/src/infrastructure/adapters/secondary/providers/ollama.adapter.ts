@@ -302,6 +302,8 @@ export class OllamaAdapter implements ProviderPort {
                 }>
               }
               done?: boolean
+              prompt_eval_count?: number
+              eval_count?: number
               error?: string
             }
 
@@ -333,14 +335,29 @@ export class OllamaAdapter implements ProviderPort {
                   tc.argumentsDelta !== undefined,
               )
 
+            // `prompt_eval_cached_count` is a subset of `prompt_eval_count`,
+            // so only the two totals are exposed.
+            const usage =
+              typeof parsed.prompt_eval_count === "number" &&
+              Number.isFinite(parsed.prompt_eval_count) &&
+              typeof parsed.eval_count === "number" &&
+              Number.isFinite(parsed.eval_count)
+                ? {
+                    promptTokens: parsed.prompt_eval_count,
+                    completionTokens: parsed.eval_count,
+                  }
+                : undefined
+
             if (
               content ||
-              (toolCalls && toolCalls.length > 0)
+              (toolCalls && toolCalls.length > 0) ||
+              usage
             ) {
               yield {
                 content,
                 toolCalls:
                   toolCalls && toolCalls.length > 0 ? toolCalls : undefined,
+                usage,
               }
             }
           } catch (error) {

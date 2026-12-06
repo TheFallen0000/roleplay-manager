@@ -23,6 +23,8 @@ import type { ProviderInstanceRepository } from "../../../domain/ports/provider-
 import type { SummaryRepository } from "../../../domain/ports/summary.repository"
 import type { ContextCompactionService } from "../../services/context-compaction.service"
 import type { GenerateConversationTitleUseCase } from "./generate-conversation-title.use-case"
+import { buildUsageChatEngine } from "../../../test-utils/chat-engine-usage-harness"
+import { FakeTokenCalibrationPort } from "../../../test-utils/tokenizer"
 
 const playerCharacterRepository = {
   findById: async () => null,
@@ -377,5 +379,63 @@ describe("ContinueConversationUseCase - tool calls", () => {
     expect(capturedPromptMessages.at(-1)?.content).toContain(
       "Continue the scene",
     )
+  })
+})
+
+describe("ContinueConversationUseCase — S139 calibration", () => {
+  it("S139-CAL-2: records the observed usage and emits it on the done event", async () => {
+    const calibration = new FakeTokenCalibrationPort()
+    const chatEngine = buildUsageChatEngine({
+      calibration,
+      promptTokens: 120,
+      completionTokens: 80,
+    })
+    const proposalRepo: MemoryChangeProposalRepository = {
+      create: async (p: any) => p,
+      createMany: async () => {},
+      findById: async () => null,
+      findPendingByConversationId: async () => [],
+      findByConversationId: async () => [],
+      update: async (p: any) => p,
+      markProcessed: async () => {},
+      discardPendingByConversationId: async () => {},
+    }
+    const useCase = new ContinueConversationUseCase(
+      buildConversationRepo(),
+      buildMessageRepo(),
+      buildMessageHistoryRepository(() => baseMessages),
+      buildCharacterRepo(),
+      buildMemoryRepo(),
+      proposalRepo,
+      buildPromptContextBuilder(),
+      playerCharacterRepository,
+      {} as ProviderRegistry,
+      buildLogger(),
+      buildDefaultProvider(),
+      providerInstanceRepository,
+      { execute: async () => [] } as unknown as ApplyAllMemoryChangesUseCase,
+      buildSummaryRepo(),
+      buildContextCompaction(),
+      buildGenerateConversationTitle(),
+      chatEngine,
+      calibration as never,
+    )
+
+    const events: Array<Record<string, unknown>> = []
+    for await (const event of useCase.execute({ conversationId: "conv-1" })) {
+      events.push(event as unknown as Record<string, unknown>)
+    }
+
+    expect(calibration.records).toHaveLength(1)
+    expect(calibration.records[0].observedPromptTokens).toBe(120)
+    expect(calibration.records[0].key).toContain("conv-1")
+    expect(calibration.records[0].key).toContain("ollama")
+    expect(calibration.records[0].key).toContain("llama3")
+
+    const done = events.find((event) => event.type === "done")
+    expect(done?.usage).toMatchObject({
+      promptTokens: 120,
+      completionTokens: 80,
+    })
   })
 })

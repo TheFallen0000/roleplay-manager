@@ -61,4 +61,9 @@ export interface ToolCall {
 export interface StreamChunk {
   content?: string
   toolCalls?: ToolCallDelta[]
+  /** Provider-reported usage for the completed request. */
+  usage?: {
+    promptTokens: number
+    completionTokens: number
+  }
 }

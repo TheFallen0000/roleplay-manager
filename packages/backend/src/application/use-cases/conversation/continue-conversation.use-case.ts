@@ -1,6 +1,7 @@
 import { v7 as randomUUIDv7 } from "uuid"
 
 import type { MessageDTO } from "@workspace/shared/types/message"
+import type { ObservedUsage } from "@workspace/shared/types/tokenizer"
 
 import { Message } from "../../../domain/entities/message.entity"
 import type { CharacterRepository } from "../../../domain/ports/character.repository"
@@ -30,6 +31,8 @@ import type { PlayerCharacterRepository } from "../../../domain/ports/player-cha
 import type { Logger } from "../../../domain/ports/logger.port"
 import type { ProviderRegistry } from "../../../domain/ports/provider.port"
 import type { ProviderInstanceRepository } from "../../../domain/ports/provider-instance.repository"
+import type { TokenCalibrationPort } from "../../../domain/ports/token-calibration.port"
+import { buildTokenCalibrationKey } from "../../../domain/value-objects/token-calibration-key"
 import type { GetDefaultProviderUseCase } from "../provider/get-default-provider.use-case"
 import type { ApplyAllMemoryChangesUseCase } from "../memory/apply-all-memory-changes.use-case"
 import { ConversationNotFoundError } from "../../../domain/errors"
@@ -53,6 +56,7 @@ export interface ContinueConversationInput {
 export interface StreamDoneEvent {
   type: "done"
   message: MessageDTO
+  usage?: ObservedUsage
 }
 
 export type ContinueConversationEvent =
@@ -85,6 +89,7 @@ export class ContinueConversationUseCase {
     private readonly contextCompaction: ContextCompactionService,
     private readonly generateConversationTitle: GenerateConversationTitleUseCase,
     chatEngine?: ChatEngine,
+    private readonly tokenCalibration?: TokenCalibrationPort,
   ) {
     this.chatEngine =
       chatEngine ??
@@ -182,6 +187,22 @@ export class ContinueConversationUseCase {
       return
     }
 
+    if (reply.usage && this.tokenCalibration) {
+      // Raw estimate: feeding the calibrated one would converge the ratio to √R.
+      this.tokenCalibration.record(
+        buildTokenCalibrationKey(
+          conversation.id,
+          conversation.provider ?? "",
+          conversation.providerInstanceId,
+          conversation.model,
+        ),
+        reply.usage.promptTokens,
+        prepared.manifest.rawEstimatedInputTokens ??
+          prepared.manifest.estimatedInputTokens,
+      )
+      this.tokenCalibration.recordUsage?.(conversation.id, reply.usage)
+    }
+
     const assistantMessage = Message.create({
       id: randomUUIDv7(),
       conversationId: input.conversationId,
@@ -200,7 +221,11 @@ export class ContinueConversationUseCase {
       reply.proposals,
     )
 
-    yield { type: "done", message: toMessageDTO(assistantMessage) }
+    yield {
+      type: "done",
+      message: toMessageDTO(assistantMessage),
+      ...(reply.usage ? { usage: reply.usage } : {}),
+    }
 
     if (prepared.compactionSummary) {
       const refreshedTitle = await this.chatEngine.refreshTitle(

@@ -48,6 +48,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   export/import, branches and settings templates, and History gets a selector
   while the context manifest shows the per-section breakdown with dismissible
   warnings.
+- **Context**: real per-provider token counting: exact local counts for the
+  OpenAI families via `gpt-tokenizer`, provider-reported usage from Ollama and
+  OpenAI-compatible responses, and a calibrated, conservative fallback for the
+  rest; the context preview shows the tokenizer source, the tools/format tokens
+  and the last provider usage.
+- **Context**: script-aware fallback for CJK, emoji, Arabic and other complex
+  scripts, plus an in-memory calibration cache keyed by conversation, provider,
+  instance and model.
 
 ### Changed
 
@@ -75,6 +83,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Context**: `80` remains the legacy default compaction threshold, so only a
   stored value other than `80` counts as an explicit override; `fast` and `deep`
   apply their own 70/90 defaults otherwise.
+- **Context**: compaction, summary chunking, lorebook and memory budgets, the
+  manifest and the preview use the resolved token counter instead of `chars/3`;
+  exact counts can compact earlier and change how many memories or lorebook
+  entries fit, while the S136/S137 selection rules and the S138 policies are
+  unchanged.
+- **Chat**: OpenAI-compatible requests ask for usage on a best-effort basis and
+  retry without `stream_options` when the server rejects it.
 
 ### Fixed
 
@@ -92,6 +107,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   includes the player character in `mainActors`, and normalizes the policy
   through the conversation entity while preserving `INVALID_CONTEXT_POLICY` for
   invalid values.
+- **Context**: calibration records the raw (uncalibrated) prompt estimate, so the
+  ratio converges to the observed/raw relation instead of its square root.
+- **Context**: tool schemas and chat-template overhead are counted, and the
+  multilingual fallback no longer underestimates CJK, emoji or Arabic text.
 
 ### Tests
 

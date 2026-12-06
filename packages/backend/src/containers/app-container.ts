@@ -170,6 +170,8 @@ import { ContextCompactionService } from "../application/services/context-compac
 import { ConversationContextLoader } from "../application/services/conversation-context-loader.service"
 import { ContextCompiler } from "../application/services/context-compiler.service"
 import { ChatEngine } from "../application/services/chat-engine.service"
+import { GptTokenizerCounter } from "../infrastructure/adapters/secondary/tokenizer/gpt-tokenizer-counter"
+import { TokenUsageCalibrationCache } from "../infrastructure/adapters/secondary/tokenizer/token-usage-calibration-cache"
 import { UpdateSummaryUseCase } from "../application/use-cases/summary/update-summary.use-case"
 import { DeleteSummaryUseCase } from "../application/use-cases/summary/delete-summary.use-case"
 import { ListProviderInstancesUseCase } from "../application/use-cases/provider/list-provider-instances.use-case"
@@ -418,6 +420,8 @@ export const buildContainer = ({
     new DrizzleMemoryChangeProposalRepository(database)
   const promptContextBuilder: PromptContextBuilder = new PromptContextBuilderImpl()
   const summaryRepository: SummaryRepository = new DrizzleSummaryRepository(database)
+  const tokenCalibration = new TokenUsageCalibrationCache()
+  const tokenCounter = new GptTokenizerCounter(tokenCalibration)
   const providerInstanceRepository: ProviderInstanceRepository =
     new DrizzleProviderInstanceRepository(database)
   const memoryEmbeddingService = new MemoryEmbeddingService({
@@ -463,8 +467,13 @@ export const buildContainer = ({
     memoryHybridRetrieval,
     embeddingRepository,
     resolveEmbeddingConfig: resolveEmbeddingTarget,
+    tokenCounter,
   })
-  const contextCompiler = new ContextCompiler(promptContextBuilder)
+  const contextCompiler = new ContextCompiler(
+    promptContextBuilder,
+    tokenCounter,
+    tokenCalibration,
+  )
 
   const tunnelController = new TailscaleServeAdapter({
     targetUrl: tunnelTargetUrl,
@@ -575,12 +584,14 @@ export const buildContainer = ({
       memoryHybridRetrieval,
       resolveEmbeddingConfig: resolveEmbeddingTarget,
     },
+    tokenCounter,
   )
 
   const contextCompaction = new ContextCompactionService(
     promptContextBuilder,
     generateSummary,
     logger,
+    tokenCounter,
   )
 
   const chatEngine = new ChatEngine({
@@ -601,6 +612,8 @@ export const buildContainer = ({
     applyAllMemoryChanges,
     generateConversationTitle,
     logger,
+    tokenCounter,
+    tokenCalibration,
   })
 
   const compactConversation = new CompactConversationUseCase(
@@ -627,6 +640,7 @@ export const buildContainer = ({
     generateConversationTitle,
     decayMemories,
     chatEngine,
+    tokenCalibration,
   )
 
   const regenerateReply = new RegenerateReplyUseCase(
@@ -647,6 +661,7 @@ export const buildContainer = ({
     contextCompaction,
     generateConversationTitle,
     chatEngine,
+    tokenCalibration,
   )
 
   const continueConversation = new ContinueConversationUseCase(
@@ -667,6 +682,7 @@ export const buildContainer = ({
     contextCompaction,
     generateConversationTitle,
     chatEngine,
+    tokenCalibration,
   )
 
   const updateConversationSettings = new UpdateConversationSettingsUseCase(
@@ -933,6 +949,8 @@ export const buildContainer = ({
       conversationContextLoader,
       contextCompiler,
       contextCompaction,
+      tokenCounter,
+      tokenCalibration,
     ),
     rewindConversation: new RewindConversationUseCase(
       conversationRepository,

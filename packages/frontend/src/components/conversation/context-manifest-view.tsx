@@ -8,6 +8,7 @@ import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 
 import { useTranslation } from "@/lib/hooks/use-translation"
+import { formatTokenCount } from "@/lib/format-token-count"
 import { memorySelectionReasonKey } from "@/lib/format-memory"
 
 const POLICY_LABEL_KEYS: Record<ContextPolicyId, TranslationKey> = {
@@ -21,11 +22,21 @@ export function ContextManifestView({
 }: {
   manifest: ContextManifestDTO
 }) {
-  const { t, tRaw } = useTranslation()
+  const { t, tRaw, locale } = useTranslation()
   const [warningDismissed, setWarningDismissed] = useState(false)
 
   const budget = manifest.budget
   const policyLabel = t(POLICY_LABEL_KEYS[manifest.contextPolicy])
+  const tokenizer = manifest.tokenizer
+  const tokenizerSourceLabel = !tokenizer
+    ? null
+    : tokenizer.source === "exact"
+      ? t("chat.previewTokensSourceExact")
+      : tokenizer.source === "calibrated"
+        ? t("chat.previewTokensSourceCalibrated", {
+            factor: tokenizer.calibrationFactor ?? 1,
+          })
+        : t("chat.previewTokensEstimated")
 
   const sectionCap = (sectionId: string): number | null => {
     if (sectionId === "memories") return budget.memory
@@ -63,6 +74,32 @@ export function ContextManifestView({
           })}
         </span>
       </div>
+
+      {tokenizerSourceLabel || manifest.lastUsage ? (
+        <div className="mt-1 space-y-0.5 text-[11px] text-muted-foreground">
+          {tokenizerSourceLabel ? (
+            <p className="tabular-nums">
+              {t("chat.contextManifestTokenizer", {
+                source: tokenizerSourceLabel,
+              })}
+            </p>
+          ) : null}
+          {manifest.lastUsage ? (
+            <p className="tabular-nums">
+              {t("chat.contextManifestLastUsage", {
+                prompt: formatTokenCount(
+                  manifest.lastUsage.promptTokens,
+                  locale,
+                ),
+                completion: formatTokenCount(
+                  manifest.lastUsage.completionTokens,
+                  locale,
+                ),
+              })}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="mt-2 border-t pt-2">
         <h5 className="text-[11px] font-semibold text-muted-foreground">

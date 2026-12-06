@@ -144,21 +144,38 @@ explica cómo se ensambló:
 
 - `version`, `model`, `contextWindow` y `outputReserve`.
 - `estimatedInputTokens` y `estimatedTotalTokens`.
+- `tokenizer`: `family`, `source` (`exact`, `calibrated` o `heuristic`), `model`
+  y `calibrationFactor`.
+- `toolTokens`: schema de tools y overhead de plantilla de chat; ya está incluido
+  en `estimatedInputTokens`, no es una sección aparte.
+- `rawEstimatedInputTokens`: entrada interna de calibración; no se persiste ni se
+  exporta y los clientes deben ignorarla.
+- `lastUsage` (opcional): `promptTokens`, `completionTokens`, `source` (`ollama`
+  u `openai-compatible`) y `at` (ISO) cuando hay una respuesta previa en la caché
+  en memoria.
 - `compaction`: `needed`, `applied` y `threshold`.
 - `summary`: `id`, rango (`firstMessageId`/`lastMessageId`) y `messagesAfter`.
 - `memories` y `messages`: totales, incluidas y excluidas.
 - `sections`: `id`, `source` (`system`, `history` o `pending`), `tokens` y
   `characters` estimados, `included`, `reason` e `itemCount` opcional.
 
-Los tokens son estimaciones heurísticas, no las cifras de un tokenizer real: sirven
-para comparar secciones y detectar problemas de presupuesto, no para facturar. La
-vista previa **nunca** aplica compactación; solo informa `compaction.needed` con
+El conteo depende del proveedor y del modelo. Las familias OpenAI usan un
+tokenizer local exacto (`gpt-tokenizer`, solo en el backend); Ollama aporta
+`prompt_eval_count`/`eval_count` después de cada respuesta; OpenAI-compatible usa
+`usage` cuando está disponible; y los modelos sin tokenizer conocido usan un
+fallback conservador consciente del script, calibrado con el uso observado.
+`tokenizer.source` indica qué tipo de cifra es: `exact`, `calibrated` o
+`heuristic`. `estimatedInputTokens` es el conteo de planificación; el `usage`
+observado (y `lastUsage`) se muestra por separado y nunca se suma a él. La vista
+previa **nunca** aplica compactación; solo informa `compaction.needed` con
 `applied: false`. Un envío real compacta primero y después compila, así que el
 manifiesto puede diferir del preview cuando `needed` es `true`.
 
 `/context/stats` sigue devolviendo solo metadatos: ventana, umbral de
 compactación, tokens estimados del sistema, mensajes, reserva de respuesta y
-porcentaje. No incluye `systemPrompt`, `messages` ni `manifest`.
+porcentaje. Incluye también la procedencia del tokenizer (`tokenizer` y
+`toolTokens`) y, si existe, `lastUsage`. No incluye `systemPrompt`, `messages` ni
+`manifest`.
 
 ## SSE del chat
 
@@ -198,9 +215,12 @@ title-generated?       (si cambió el título después)
 | `context-warning`   | `{ code, message }`                                                               | La compactación recortó mensajes, redujo la reserva de respuesta o descartó el resumen. |
 | `summary-generated` | `SummaryDTO`                                                                      | Se creó un resumen durante la compactación.                                             |
 | `chunk`             | `{ "content": "texto" }`                                                          | Fragmento de la respuesta. Concatenar en orden.                                         |
-| `done`              | `{ "message": MessageDTO, "title"?: string, "titleSource"?: "auto" \| "manual" }` | Respuesta completa. `title` solo aparece si se generó un título.                        |
+| `done`              | `{ "message": MessageDTO, "title"?: string, "titleSource"?: "auto" \| "manual", "usage"?: { "promptTokens": number, "completionTokens": number, "source": "ollama" \| "openai-compatible", "at": string } }` | Respuesta completa. `title` solo aparece si se generó un título.                        |
 | `title-generated`   | `{ "title": string, "titleSource": "auto" \| "manual" }`                          | Título actualizado después de `done`.                                                   |
 | `error`             | `{ "code": string, "message": string }`                                           | Error una vez abierto el stream. El HTTP sigue siendo 200.                              |
+
+`usage` es el uso reportado por el proveedor para esa respuesta y no se suma a los
+totales estimados del prompt.
 
 Códigos de `context-warning`: `SUMMARY_FAILED_TRIMMED`, `CONTEXT_TRIMMED`,
 `OUTPUT_REDUCED` y `SUMMARY_DROPPED`. El mensaje ya viene localizado; el cliente

@@ -25,6 +25,9 @@ import type {
 import type { ProviderInstanceRepository } from "../../domain/ports/provider-instance.repository"
 import type { PromptContext } from "../../domain/value-objects/prompt-context"
 import type { ContextManifestDTO } from "@workspace/shared/types/context"
+import type { ObservedUsage } from "@workspace/shared/types/tokenizer"
+import type { TokenCalibrationPort } from "../../domain/ports/token-calibration.port"
+import type { TokenCounterPort } from "../../domain/ports/token-counter.port"
 import {
   CharacterNotFoundError,
   CharacterVersionNotFoundError,
@@ -74,6 +77,9 @@ export interface ChatEngineDeps {
   applyAllMemoryChanges: ApplyAllMemoryChangesUseCase
   generateConversationTitle: GenerateConversationTitleUseCase
   logger: Logger
+  /** Optional S139 tokenizer/calibration deps (legacy behaviour without them). */
+  tokenCounter?: TokenCounterPort
+  tokenCalibration?: TokenCalibrationPort
 }
 
 export interface PrepareChatContextInput {
@@ -122,6 +128,8 @@ export interface ChatReply {
   ok: true
   content: string
   proposals: NormalizedProposal[]
+  /** Provider-reported usage for this reply; never added to the estimate. */
+  usage?: ObservedUsage
 }
 
 export type StreamChatReplyResult = ChatReply | ChatEngineFailure
@@ -181,6 +189,7 @@ export class ChatEngine {
       playerCharacter: loaded.playerCharacter,
       latestSummary,
       locale,
+      tools: [buildProposeMemoryChangesTool()],
     }
 
     const shouldCompact =
@@ -238,6 +247,7 @@ export class ChatEngine {
       lorebook: loaded.lorebook,
       locale,
       outputReserve: outputTokens,
+      tools: [buildProposeMemoryChangesTool()],
       compaction: {
         needed: shouldCompact,
         applied: shouldCompact && compactionApplied,
@@ -295,6 +305,9 @@ export class ChatEngine {
     const cleanState: CleanStreamState = { fullContent: "" }
     const toolCallState: ToolCallState = { deltas: [] }
     const tools = [buildProposeMemoryChangesTool()]
+    let observedUsage:
+      | { promptTokens: number; completionTokens: number }
+      | undefined
 
     try {
       for await (const chunk of createCleanStream(
@@ -313,7 +326,12 @@ export class ChatEngine {
         ),
         cleanState,
       )) {
-        yield { type: "chunk", content: chunk.content }
+        if (chunk.usage) {
+          observedUsage = chunk.usage
+        }
+        if (chunk.content !== undefined) {
+          yield { type: "chunk", content: chunk.content }
+        }
       }
     } catch (error) {
       this.deps.logger.error(
@@ -375,7 +393,21 @@ export class ChatEngine {
       )
     }
 
-    return { ok: true, content, proposals }
+    return {
+      ok: true,
+      content,
+      proposals,
+      ...(observedUsage
+        ? {
+            usage: {
+              promptTokens: observedUsage.promptTokens,
+              completionTokens: observedUsage.completionTokens,
+              source: provider.providerId,
+              at: new Date().toISOString(),
+            },
+          }
+        : {}),
+    }
   }
 
   async applyMemoryProposals(
@@ -446,7 +478,12 @@ export class ChatEngine {
   private async resolveProvider(
     conversation: Conversation,
   ): Promise<
-    | { ok: true; adapter: ProviderPort; model: string | undefined }
+    | {
+        ok: true
+        adapter: ProviderPort
+        model: string | undefined
+        providerId: ProviderId
+      }
     | ChatEngineFailure
   > {
     let providerId = conversation.provider as ProviderId | null
@@ -491,6 +528,7 @@ export class ChatEngine {
       ok: true,
       adapter,
       model: resolvedModel ?? undefined,
+      providerId,
     }
   }
 

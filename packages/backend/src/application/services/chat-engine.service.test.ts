@@ -428,4 +428,69 @@ describe("ChatEngine", () => {
       processedBy: "system",
     })
   })
+
+  it("S139-META-2: propagates the observed usage separately from the estimated prompt", async () => {
+    const adapter: ProviderPort = {
+      validateConnection: async () => "available",
+      listModels: async () => ({ models: [], manualEntryRequired: false }),
+      async *generateStreaming() {
+        yield { content: "Hello" }
+        yield {
+          usage: { promptTokens: 120, completionTokens: 80 },
+        }
+      },
+    }
+    const calibration = {
+      record: vi.fn(),
+      getRatio: () => null,
+      getLastUsage: () => null,
+    }
+    const engine = new ChatEngine({
+      ...buildDeps({
+        providerRegistry: {
+          listRegistered: () => ["ollama"],
+          getAdapter: async () => adapter,
+          createAdapter: () => adapter,
+        } as ProviderRegistry,
+      }),
+      tokenCalibration: calibration,
+      tokenCounter: {
+        resolve: () => ({
+          info: {
+            family: null,
+            source: "calibrated",
+            model: "llama3",
+            calibrationFactor: 1.6,
+          },
+          countText: (text: string) => text.length,
+          countMessage: (message: { content: string }) =>
+            message.content.length + 4,
+          countMessages: (items: readonly { content: string }[]) =>
+            items.reduce((total, item) => total + item.content.length + 4, 0),
+          countPrompt: (system: string) => system.length,
+        }),
+      },
+    } as never)
+
+    const { events, result } = await collect(
+      engine.streamReply({
+        conversation,
+        context: { systemPrompt: "System", messages: [] },
+        characterVersion: version,
+        memories: [],
+        operation: "send",
+      }),
+    )
+
+    expect(events.map((event) => event.content)).toEqual(["Hello"])
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    const usage = (result as unknown as { usage?: unknown }).usage
+    expect(usage).toMatchObject({
+      promptTokens: 120,
+      completionTokens: 80,
+      source: "ollama",
+    })
+    expect(typeof (usage as { at?: unknown }).at).toBe("string")
+  })
 })

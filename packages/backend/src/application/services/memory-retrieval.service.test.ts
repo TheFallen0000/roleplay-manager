@@ -736,3 +736,43 @@ describe("selectMemoriesForPrompt context policy budgets", () => {
     )
   })
 })
+
+describe("S139 selectMemoriesForPrompt countText injection", () => {
+  const conversation = mkConversation({ contextWindow: 8_000 })
+  const memories = Array.from({ length: 10 }, (_, index) =>
+    mkMemory(`mem-${String(index).padStart(2, "0")}`, {
+      actor: "Nadie",
+      title: `Recuerdo ${index}`,
+      description: "x".repeat(150),
+      priority: 9,
+    }),
+  )
+  const input = {
+    conversation,
+    memories,
+    messages: [],
+    pendingMessage: "",
+    mainActors: [],
+  }
+
+  it("S139-MEM-1: respects the injected countText without changing the S136 order or reasons", () => {
+    const legacy = selectMemoriesForPrompt(input)
+    const injected = selectMemoriesForPrompt({
+      ...input,
+      countText: (text: string) => text.length,
+    } as never)
+
+    // The 1-char counter is stricter than the 11/30 heuristic, so fewer fit.
+    expect(legacy.memories).toHaveLength(10)
+    expect(injected.memories.length).toBeLessThan(legacy.memories.length)
+    expect(injected.tokens).toBeLessThanOrEqual(injected.budget)
+    expect(injected.memories.map((memory) => memory.id)).toEqual(
+      legacy.memories.slice(0, injected.memories.length).map((memory) => memory.id),
+    )
+    for (const memory of injected.memories) {
+      expect(
+        injected.selection.find((entry) => entry.id === memory.id),
+      ).toMatchObject({ included: true, reason: "priority" })
+    }
+  })
+})

@@ -30,6 +30,8 @@ export interface SelectMemoriesInput {
   semanticScores?: ReadonlyMap<string, number>
   /** Overrides the policy budget (e.g. the summary memory section). */
   budget?: number
+  /** Optional tokenizer for the rendered section; defaults to the S121 heuristic. */
+  countText?: (text: string) => number
 }
 
 export interface SelectMemoriesResult {
@@ -142,7 +144,7 @@ export function selectMemoriesForPrompt(
   const budgetIds = new Set<string>()
   for (const entry of ordered) {
     const candidate = [...included, entry.memory]
-    if (renderMemoryTokens(candidate) <= budget) {
+    if (renderMemoryTokens(candidate, input.countText) <= budget) {
       included.push(entry.memory)
     } else {
       budgetIds.add(entry.memory.id)
@@ -173,7 +175,7 @@ export function selectMemoriesForPrompt(
   return {
     memories: included,
     selection,
-    tokens: renderMemoryTokens(included),
+    tokens: renderMemoryTokens(included, input.countText),
     budget,
   }
 }
@@ -237,11 +239,14 @@ export const resolveMemoryBudget = (conversation: Conversation): number =>
  * because the retrieval service does not receive a locale and the budget must
  * hold whichever one the caller uses.
  */
-const renderMemoryTokens = (memories: readonly Memory[]): number => {
+const renderMemoryTokens = (
+  memories: readonly Memory[],
+  countText: (text: string) => number = estimateTextTokens,
+): number => {
   if (memories.length === 0) return 0
   return Math.max(
     ...RENDER_LOCALES.map((locale) =>
-      estimateTextTokens(renderMemorySection(memories, locale)),
+      countText(renderMemorySection(memories, locale)),
     ),
   )
 }

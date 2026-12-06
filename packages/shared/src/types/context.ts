@@ -1,4 +1,5 @@
 import type { ContextPolicyId } from "../lib/context-policy"
+import type { ObservedUsage, TokenizerInfo } from "./tokenizer"
 
 export interface PromptContextMessageDTO {
   role: "system" | "user" | "assistant"
@@ -27,6 +28,12 @@ export interface PromptContextMetadataDTO {
   contextPercent: number | null
   /** Percentage that triggers automatic compaction on send. */
   compactionThreshold: number
+  /** Tokenizer provenance for the estimates above. */
+  tokenizer?: TokenizerInfo
+  /** Tools plus chat template overhead included in `inputTokens`. */
+  toolTokens?: number
+  /** Latest provider-reported usage for the conversation, when known. */
+  lastUsage?: ObservedUsage
 }
 
 export interface ContextManifestSectionDTO {
@@ -74,6 +81,17 @@ export interface ContextManifestDTO {
   outputReserve: number
   estimatedInputTokens: number
   estimatedTotalTokens: number
+  /**
+   * Internal calibration input: the same prompt count without the calibration
+   * factor. Never persisted or exported.
+   */
+  rawEstimatedInputTokens?: number
+  /** Tokenizer provenance for the estimates in this manifest. */
+  tokenizer?: TokenizerInfo
+  /** Tools plus chat template overhead included in `estimatedInputTokens`. */
+  toolTokens?: number
+  /** Latest provider-reported usage; absent from the pre-send preview. */
+  lastUsage?: ObservedUsage
   contextPolicy: ContextPolicyId
   budget: ContextBudgetDTO
   compaction: {

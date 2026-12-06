@@ -20,6 +20,10 @@ import type { ProviderPort } from "../../../domain/ports/provider.port"
 import type { ProviderInstanceRepository } from "../../../domain/ports/provider-instance.repository"
 import type { PlayerCharacterRepository } from "../../../domain/ports/player-character.repository"
 import type { Logger } from "../../../domain/ports/logger.port"
+import type {
+  BoundTokenCounter,
+  TokenCounterPort,
+} from "../../../domain/ports/token-counter.port"
 import type { GetDefaultProviderUseCase } from "../provider/get-default-provider.use-case"
 import type { DefaultProviderConfig, ProviderId } from "@workspace/shared/types/provider"
 import { Summary } from "../../../domain/entities/summary.entity"
@@ -84,6 +88,7 @@ export class GenerateSummaryUseCase {
     private readonly logger: Logger,
     private readonly playerCharacterRepository?: PlayerCharacterRepository | null,
     private readonly retrieval?: GenerateSummaryRetrievalDeps,
+    private readonly tokenCounter?: TokenCounterPort,
   ) {}
 
   async execute(
@@ -168,6 +173,12 @@ export class GenerateSummaryUseCase {
     }
 
     const model = resolvedModel ?? undefined
+    const counter = this.tokenCounter?.resolve({
+      conversationId,
+      provider: providerId,
+      model: resolvedModel,
+      instanceId: providerInstanceId,
+    })
     // The summary is a separate call against the raw model window: the chat
     // working window (already net of its reply) must not shrink it again.
     const plan = resolveContextBudget({
@@ -191,6 +202,7 @@ export class GenerateSummaryUseCase {
       characterResult.currentVersion.name,
       locale,
       transcriptBudget,
+      counter,
     )
 
     const playerCharacter =
@@ -210,6 +222,7 @@ export class GenerateSummaryUseCase {
       mainActors,
       pendingMessage: lastUserMessageContent(newMessages),
       budget: plan.summaryMemoryBudget,
+      ...(counter ? { countText: (text: string) => counter.countText(text) } : {}),
     })
     let summaryContent = latestSummary?.content
     for (const chunk of chunks) {
@@ -285,6 +298,7 @@ export class GenerateSummaryUseCase {
     mainActors: string[]
     pendingMessage: string
     budget: number
+    countText?: (text: string) => number
   }): Promise<Memory[]> {
     const input = {
       conversation: params.conversation,
@@ -293,6 +307,7 @@ export class GenerateSummaryUseCase {
       pendingMessage: params.pendingMessage,
       mainActors: params.mainActors,
       budget: params.budget,
+      ...(params.countText ? { countText: params.countText } : {}),
     }
 
     if (!this.retrieval) {
@@ -447,6 +462,7 @@ function splitIntoChunks(
   characterName: string,
   locale: Locale,
   budget: number,
+  counter?: BoundTokenCounter,
 ): Message[][] {
   const tr = (key: string, values?: TranslationParams) =>
     translate(locale, key, values)
@@ -459,8 +475,19 @@ function splitIntoChunks(
       message.role === "user"
         ? tr("summaryPrompt.userLabel")
         : tr("summaryPrompt.assistantLabel", { name: characterName })
-    const cost = estimateTextTokens(`[${role}]: ${message.content}`) + 2
-    if (current.length > 0 && currentTokens + cost > budget) {
+    const text = `[${role}]: ${message.content}`
+    const cost = (counter ? counter.countText(text) : estimateTextTokens(text)) + 2
+    const next = [...current, message]
+    // The summary prompt never sends tools; measure the whole chunk prompt so
+    // the chat template overhead is part of the transcript budget.
+    const promptOverBudget = counter
+      ? counter.countPrompt(
+          "",
+          next.map((item) => ({ role: item.role, content: item.content })),
+          undefined,
+        ) > budget
+      : false
+    if (current.length > 0 && (currentTokens + cost > budget || promptOverBudget)) {
       chunks.push(current)
       current = []
       currentTokens = 0

@@ -295,3 +295,72 @@ describe("OpenAICompatibleAdapter - resolveCapabilities", () => {
     ).toEqual([])
   })
 })
+
+describe("OpenAICompatibleAdapter - observed usage (S139)", () => {
+  beforeEach(() => {
+    createMock.mockReset()
+  })
+
+  const consume = async (adapter: ReturnType<typeof buildAdapter>) => {
+    const out: Array<{ content?: string; usage?: unknown }> = []
+    for await (const chunk of adapter.generateStreaming(baseContext, {
+      model: "gpt-4o-mini",
+    })) {
+      out.push(chunk)
+    }
+    return out
+  }
+
+  it("S139-PROV-2: asks for stream_options, retries without it and caches the capability", async () => {
+    createMock.mockRejectedValueOnce(
+      Object.assign(new Error("stream_options unsupported"), { status: 400 }),
+    )
+    createMock.mockReturnValueOnce(
+      makeStream([
+        { choices: [{ delta: { content: "Hola" } }] },
+        // Final usage-only chunk: no choices, no delta.
+        { usage: { prompt_tokens: 120, completion_tokens: 80 } },
+      ]),
+    )
+    createMock.mockReturnValueOnce(
+      makeStream([{ choices: [{ delta: { content: "Segunda" } }] }]),
+    )
+
+    const adapter = buildAdapter()
+    const first = await consume(adapter)
+    const second = await consume(adapter)
+
+    expect(createMock).toHaveBeenCalledTimes(3)
+    const firstArgs = createMock.mock.calls[0][0] as Record<string, unknown>
+    const retryArgs = createMock.mock.calls[1][0] as Record<string, unknown>
+    const cachedArgs = createMock.mock.calls[2][0] as Record<string, unknown>
+
+    expect(firstArgs.stream_options).toEqual({ include_usage: true })
+    expect(retryArgs.stream_options).toBeUndefined()
+    expect(cachedArgs.stream_options).toBeUndefined()
+
+    expect(first.at(-1)?.usage).toEqual({
+      promptTokens: 120,
+      completionTokens: 80,
+    })
+    expect(second.some((chunk) => chunk.usage !== undefined)).toBe(false)
+  })
+
+  it("S139-PROV-2: uses include_usage on the first attempt when the server accepts it", async () => {
+    createMock.mockReturnValueOnce(
+      makeStream([
+        { choices: [{ delta: { content: "Hola" } }] },
+        { usage: { prompt_tokens: 10, completion_tokens: 5 } },
+      ]),
+    )
+
+    const out = await consume(buildAdapter())
+
+    const args = createMock.mock.calls[0][0] as Record<string, unknown>
+    expect(args.stream_options).toEqual({ include_usage: true })
+    expect(out.at(-1)?.usage).toEqual({
+      promptTokens: 10,
+      completionTokens: 5,
+    })
+  })
+})
