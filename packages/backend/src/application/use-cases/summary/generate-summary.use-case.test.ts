@@ -905,6 +905,16 @@ describe("S140-N3 splitIntoChunks", () => {
     },
   )
 
+  it("S140-N3-EQ: the no-counter path keeps the greedy chunk boundaries", () => {
+    const corpus = buildChunkCorpus()
+
+    for (const budget of [512, 2_064, 4_000]) {
+      expect(splitIntoChunks(corpus, "TestChar", "es", budget)).toEqual(
+        localGreedySplitIntoChunks(corpus, "TestChar", "es", budget),
+      )
+    }
+  })
+
   it("S140-N3-EQ: keeps a single over-budget message as its own chunk", () => {
     const oversized = buildChunkMessage(0, "x".repeat(3_000))
 
