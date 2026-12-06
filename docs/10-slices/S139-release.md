@@ -6,9 +6,13 @@
 **Fecha:** 2026-11-28
 **Revisor:** `slice-release`
 **Veredicto:** **READY FOR PUSH** — todos los gates locales en verde, sin
-migración, sin cambio de export/import y sin bump de versión. Queda **pendiente**
-el dry-run de los cinco targets, que solo puede ejecutarse tras el push
-aprobado, antes del merge.
+migración, sin cambio de export/import y sin bump de versión.
+
+**Cierre (2026-12-06):** el dry-run `47690607681` sobre `feat/S139-tokenizer`
+quedó verde en los cinco targets (`win-x64`, `linux-x64`, `linux-arm64`,
+`mac-arm64`, `mac-x64`) con `publish=false`, y el slice se mergeó en `c597f4a`
+(PR #164). No hay release ni tag de S139: las entradas viajan en
+`chore(release): v1.59.0`.
 
 ## Checklist
 
@@ -94,28 +98,22 @@ Verificado contra `git diff master...HEAD --stat` (70 archivos) y los 13 commits
   `docs/13-api-contract.md`, `S139-test-plan.md` y `S139-release.md`. Estos
   cambios son docs-only y no invalidan los checks de esta auditoría.
 
-## Pendientes
+## Cierre
 
-1. **Push y aprobación del PR.** La rama no tiene upstream todavía. Hace falta
-   `git push -u origin feat/S139-tokenizer` y la aprobación explícita del usuario;
-   `slice-release` no empuja.
-2. **Dry-run de los cinco targets (bloqueante antes del merge, no del push).**
-   Obligatorio porque cambian `pnpm-lock.yaml` y el artefacto empaquetado. Tras el
-   push y con aprobación, ejecutar el orquestador (no `slice-release`):
-
-   ```sh
-   gh workflow run release.yml --repo TheFallen0000/roleplay-manager --ref feat/S139-tokenizer -f publish=false
-   gh run watch <run-id> --repo TheFallen0000/roleplay-manager
-   ```
-
-   Deben quedar en verde `win-x64`, `linux-x64`, `linux-arm64`, `mac-arm64` y
-   `mac-x64` (job `Package <target>`, que incluye `pnpm package:app` y
-   `node scripts/smoke-package.mjs`). El workflow no publica release ni crea tag
-   con `publish=false`.
-
-3. **Lote de release.** No se abre release en este slice: las entradas quedan en
-   `[Unreleased]` y viajarán en el próximo PR `chore(release): vX.Y.Z` (bump
-   **minor** por ser feature), que es el que dispara la publicación.
+1. **Push y PR.** La rama se empujó con aprobación y el PR #164 se abrió contra
+   `master`.
+2. **Dry-run de los cinco targets: PASS.** La ejecución
+   [`47690607681`](https://github.com/TheFallen0000/roleplay-manager/actions/runs/47690607681)
+   (`release.yml` sobre `feat/S139-tokenizer`, `publish=false`) terminó en verde
+   en `win-x64`, `linux-x64`, `linux-arm64`, `mac-arm64` y `mac-x64`. El job
+   «Publish the GitHub Release» quedó omitido, así que no se publicó release ni
+   se creó tag.
+3. **Merge.** El slice se mergeó con squash en `c597f4a`
+   (`feat(tokenizer): add real per-provider token counting (#164)`) el
+   2026-12-06.
+4. **Lote de release.** No se abre release ni tag en el slice: las entradas
+   quedaron en `[Unreleased]` y viajan en el PR `chore(release): v1.59.0` (bump
+   **minor** por ser feature). Ese PR es el que dispara la publicación.
 
 ## Riesgos y bloqueantes
 
@@ -142,7 +140,7 @@ Verificado contra `git diff master...HEAD --stat` (70 archivos) y los 13 commits
 
 ## Conclusión
 
-`READY FOR PUSH`. El slice está listo para publicarse como rama y abrir el PR. El
-merge no debe ocurrir hasta que el dry-run de los cinco targets quede en verde
-tras el push aprobado, y la publicación se hará en el lote `chore(release)`
-siguiente, sin tag ni release manuales.
+Slice cerrado. El dry-run `47690607681` de los cinco targets quedó verde, el
+slice se mergeó en `c597f4a` (PR #164) y no se creó release ni tag: la
+publicación viaja en el lote `chore(release): v1.59.0`, sin tag ni release
+manuales.
