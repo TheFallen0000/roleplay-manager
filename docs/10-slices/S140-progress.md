@@ -462,12 +462,43 @@ mejora:
 
 ## Red tests
 
-- **Comando:** `pnpm --filter @workspace/backend test -- --reporter=dot`
-  (`gpt-tokenizer-counter.test.ts`, `generate-summary.use-case.test.ts`,
-  `openai-compatible.adapter.test.ts`, use cases de send/continue/regenerate) y
-  `pnpm --filter @workspace/backend eval`.
-- **Fallo esperado:** pendiente de registrar en la etapa de tests (placeholder).
-- **Salida relevante:** pendiente.
+- **Comandos:**
+  - `pnpm --filter @workspace/backend typecheck`
+  - `pnpm --filter @workspace/backend test -- --reporter=dot`
+  - `pnpm --filter @workspace/frontend exec vitest run --reporter=dot`
+  - `pnpm --filter @workspace/backend eval`
+  - Pins dirigidos: `pnpm --filter @workspace/backend exec vitest run gpt-tokenizer-counter token-usage-calibration-cache`
+    y `pnpm --filter @workspace/backend exec vitest run --config vitest.eval.config.ts context-policy-tokenizer`.
+- **Fallo esperado:** typecheck rojo en los cambios de tipo/constructor
+  (M2, N1, N2, N7, N8, N9, N3); runtime rojo en M3, N3-EQ/PERF, N4-A, N7, N8 y
+  N9. M5, M6, N1-runtime y S140-CAL son pins verdes desde el primer día.
+- **Salida relevante (2026-12-06):**
+  - **Typecheck:** 11 errores, todos previstos: M2 `TS2741`
+    (`memory-proposal-extractor.test.ts:401`); N1 `TS2578`
+    (`token-usage-calibration-cache.test.ts:97`); N2 `TS2578` en send/continue/
+    regenerate; N7 `TS2578` (`context-compiler.service.test.ts:576`); N8
+    `TS2459`/`TS2724`/`TS2578` en `generate-summary.use-case.test.ts` y `TS2345`
+    en `context-policy.eval.test.ts:424`; N9 `TS2578`
+    (`chat-engine.service.test.ts:541`); N3 `TS2459`
+    (`splitIntoChunks` no exportado).
+  - **Backend:** 7 archivos / **13 tests fallidos** / 1322 pasados. Fallos:
+    N9 (chat-engine + send/continue/regenerate `S139-CAL-2`), N7 (legacy
+    `toolTokens`), N3 (4: dos de equivalencia, mensaje único y perf; los cuatro
+    fallan con `splitIntoChunks is not a function` porque aún no está exportado),
+    N4-A (`secondCall.stream_options` es `undefined`) y N8 (3 tests existentes de
+    generate-summary tratan el objeto de deps como `playerCharacterRepository`).
+  - **Frontend:** 1 archivo / **1 test fallido** / 533 pasados: M3
+    (`queryByText` encuentra el `sr-only`).
+  - **Eval:** 122 pasados / **1 fallido**: N8 (`playerCharacterRepository.findById
+    is not a function`); `context-policy-tokenizer` (S140-CAL) pasa con
+    10/21/32 y 459/932/1405 dentro de 480/960/1440.
+  - **Pins verdes:** `gpt-tokenizer-counter` + `token-usage-calibration-cache`
+    15/15 (M5/M6/N1 runtime) y S140-CAL 1/1.
+  - **Nota N3:** la exportación de `splitIntoChunks` es parte de la
+    implementación; tras exportarlo, el test de perf debe seguir rojo contra el
+    greedy actual (`sum ≈ 20.100 > 6.400`) antes de aplicar la búsqueda
+    exponencial + binaria. No se considera rojo definitivo hasta comprobar ese
+    paso.
 
 ## Decisiones
 

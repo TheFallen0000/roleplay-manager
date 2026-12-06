@@ -1,9 +1,20 @@
 import { describe, it, expect, vi } from "vitest"
 
 import { estimateTextTokens } from "@workspace/shared/lib/token-estimate"
+import {
+  translate,
+  type Locale,
+  type TranslationParams,
+} from "@workspace/shared/i18n"
 
-import { GenerateSummaryUseCase } from "./generate-summary.use-case"
-import type { GenerateSummaryRetrievalDeps } from "./generate-summary.use-case"
+import {
+  GenerateSummaryUseCase,
+  splitIntoChunks,
+} from "./generate-summary.use-case"
+import type {
+  GenerateSummaryDeps,
+  GenerateSummaryRetrievalDeps,
+} from "./generate-summary.use-case"
 import type { DefaultProviderConfig } from "@workspace/shared/types/provider"
 import type { ConversationRepository } from "../../../domain/ports/conversation.repository"
 import type { MessageRepository } from "../../../domain/ports/message.repository"
@@ -23,11 +34,14 @@ import {
 } from "../../../domain/entities/conversation.entity"
 import { Memory } from "../../../domain/entities/memory.entity"
 import { PlayerCharacter } from "../../../domain/entities/player-character.entity"
+import { Message } from "../../../domain/entities/message.entity"
 import { selectMemoriesForPrompt } from "../../services/memory-retrieval.service"
 import {
   createFakeBoundTokenCounter,
   createFakeTokenCounter,
+  createLegacyBoundTokenCounter,
 } from "../../../test-utils/tokenizer"
+import type { BoundTokenCounter } from "../../../domain/ports/token-counter.port"
 import type {
   MemoryHybridRetrievalInput,
   MemoryHybridRetrievalService,
@@ -288,6 +302,11 @@ const buildUseCase = (
   tokenCounter?: unknown,
 ): GenerateSummaryUseCase => {
   const messageRepo = buildMessageRepo(msgCount, contentLength)
+  const deps: GenerateSummaryDeps = {
+    playerCharacterRepository: playerCharacterRepo ?? buildPlayerCharacterRepo(null),
+    retrieval,
+    tokenCounter: tokenCounter as never,
+  }
   return new GenerateSummaryUseCase(
     buildConversationRepo(convExists, conversation),
     messageRepo,
@@ -305,9 +324,7 @@ const buildUseCase = (
     buildDefaultProvider(),
     buildProviderInstanceRepo(false),
     buildLogger(),
-    playerCharacterRepo ?? buildPlayerCharacterRepo(null),
-    retrieval,
-    tokenCounter as never,
+    deps,
   )
 }
 
@@ -774,3 +791,176 @@ describe("GenerateSummaryUseCase", () => {
     }
   })
 })
+
+const chunkMessageNow = new Date("2026-12-06T12:00:00.000Z")
+
+const buildChunkMessage = (
+  index: number,
+  content: string,
+): Message =>
+  Message.create({
+    id: `chunk-msg-${index}`,
+    conversationId: "conv-1",
+    role: index % 2 === 0 ? "user" : "assistant",
+    content,
+    position: index,
+    alternatives: [],
+    alternativesCursor: 0,
+    createdAt: chunkMessageNow,
+    editedAt: null,
+  })
+
+/** Short, ~2k Latin, CJK, emoji, code and one message over every budget. */
+const buildChunkCorpus = (): Message[] => {
+  const contents = [
+    "Hola.",
+    "Escena larga con detalles. ".repeat(75),
+    "龙在森林里飞翔。".repeat(55),
+    "😀🐉".repeat(120),
+    "const value = compute(42);\n".repeat(45),
+    "Fin.",
+    "x".repeat(3_000),
+  ]
+
+  return contents.map((content, index) => buildChunkMessage(index, content))
+}
+
+/**
+ * S140-N3: literal copy of the greedy implementation before the refactor. It is
+ * the reference for the equivalence test and must not be "improved": the same
+ * additive cost (`countText`/`estimateTextTokens` + 2) and the same
+ * single-message rule (an over-budget message is included anyway).
+ */
+const localGreedySplitIntoChunks = (
+  messages: Message[],
+  characterName: string,
+  locale: Locale,
+  budget: number,
+  counter?: BoundTokenCounter,
+): Message[][] => {
+  const tr = (key: string, values?: TranslationParams) =>
+    translate(locale, key, values)
+  const chunks: Message[][] = []
+  let current: Message[] = []
+  let currentTokens = 0
+
+  for (const message of messages) {
+    const role =
+      message.role === "user"
+        ? tr("summaryPrompt.userLabel")
+        : tr("summaryPrompt.assistantLabel", { name: characterName })
+    const text = `[${role}]: ${message.content}`
+    const cost = (counter ? counter.countText(text) : estimateTextTokens(text)) + 2
+    const next = [...current, message]
+    const promptOverBudget = counter
+      ? counter.countPrompt(
+          "",
+          next.map((item) => ({ role: item.role, content: item.content })),
+          undefined,
+        ) > budget
+      : false
+    if (current.length > 0 && (currentTokens + cost > budget || promptOverBudget)) {
+      chunks.push(current)
+      current = []
+      currentTokens = 0
+    }
+    current.push(message)
+    currentTokens += cost
+  }
+
+  if (current.length > 0) chunks.push(current)
+  return chunks
+}
+
+const exactChunkCounter = (): BoundTokenCounter =>
+  createFakeBoundTokenCounter({
+    countText: (text) => text.length,
+  }) as unknown as BoundTokenCounter
+
+const legacyChunkCounter = (): BoundTokenCounter =>
+  createLegacyBoundTokenCounter() as unknown as BoundTokenCounter
+
+describe("S140-N3 splitIntoChunks", () => {
+  it.each([
+    ["exact", exactChunkCounter],
+    ["legacy", legacyChunkCounter],
+  ] as const)(
+    "S140-N3-EQ: the %s counter keeps the greedy chunk boundaries",
+    (_name, makeCounter) => {
+      const corpus = buildChunkCorpus()
+
+      for (const budget of [512, 2_064, 4_000]) {
+        const counter = makeCounter()
+        const actual = splitIntoChunks(corpus, "TestChar", "es", budget, counter)
+        const expected = localGreedySplitIntoChunks(
+          corpus,
+          "TestChar",
+          "es",
+          budget,
+          counter,
+        )
+
+        expect(actual, `budget ${budget}`).toEqual(expected)
+      }
+    },
+  )
+
+  it("S140-N3-EQ: keeps a single over-budget message as its own chunk", () => {
+    const oversized = buildChunkMessage(0, "x".repeat(3_000))
+
+    for (const makeCounter of [exactChunkCounter, legacyChunkCounter]) {
+      const chunks = splitIntoChunks(
+        [oversized],
+        "TestChar",
+        "es",
+        512,
+        makeCounter(),
+      )
+
+      expect(chunks).toEqual([[oversized]])
+    }
+  })
+
+  it("S140-N3-PERF: accumulated countPrompt work stays inside O(n log n)", () => {
+    const messages = Array.from({ length: 200 }, (_, index) =>
+      buildChunkMessage(index, `Mensaje ${index}.`),
+    )
+    let accumulatedWork = 0
+    const counter = createFakeBoundTokenCounter({
+      countText: (text) => text.length,
+      countPrompt: (_systemPrompt, prefix) => {
+        // Work is measured in message units, not wall-clock time.
+        accumulatedWork += prefix.length
+        return prefix.length
+      },
+    }) as unknown as BoundTokenCounter
+
+    const chunks = splitIntoChunks(
+      messages,
+      "TestChar",
+      "es",
+      100_000_000,
+      counter,
+    )
+
+    expect(chunks).toHaveLength(1)
+    expect(accumulatedWork).toBeGreaterThan(0)
+    // The greedy baseline is ~n²/2 (20,100); the bound leaves room for the
+    // exponential + binary search while still rejecting quadratic work.
+    expect(accumulatedWork).toBeLessThan(
+      4 * messages.length * Math.ceil(Math.log2(messages.length)),
+    )
+  })
+})
+
+/**
+ * S140-N8: the optional tail moved into the `GenerateSummaryDeps` object, so
+ * the old positional 13th argument (tokenCounter) no longer exists.
+ */
+function assertOldThirteenthArgumentIsGone() {
+  // @ts-expect-error S140-N8: there is no positional 13th argument anymore
+  const oldTokenCounter: ConstructorParameters<typeof GenerateSummaryUseCase>[12] = undefined
+  return oldTokenCounter
+}
+
+void assertOldThirteenthArgumentIsGone

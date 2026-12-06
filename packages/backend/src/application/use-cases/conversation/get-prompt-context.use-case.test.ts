@@ -18,6 +18,10 @@ import { Character } from "../../../domain/entities/character.entity"
 import { CharacterVersion } from "../../../domain/entities/character-version.entity"
 import { Summary } from "../../../domain/entities/summary.entity"
 import { Memory } from "../../../domain/entities/memory.entity"
+import {
+  createFakeBoundTokenCounter,
+  createFakeTokenCounter,
+} from "../../../test-utils/tokenizer"
 
 const playerCharacterRepository = {
   findById: async () => null,
@@ -173,6 +177,7 @@ function buildUseCase(params: {
   messages?: Message[]
   memories?: Memory[]
   summary?: Summary | null
+  compilerCounter?: unknown
 }) {
   _capturedBuildParams = {}
   const messages = params.messages ?? buildMessages(12)
@@ -190,7 +195,7 @@ function buildUseCase(params: {
     summaryRepository: buildSummaryRepo(params.summary ?? null),
     playerCharacterRepository,
   })
-  const compiler = new ContextCompiler(builder)
+  const compiler = new ContextCompiler(builder, params.compilerCounter as never)
   const contextCompaction = {
     needsCompaction: async () => false,
   } as unknown as ContextCompactionService
@@ -279,5 +284,28 @@ describe("GetPromptContextUseCase", () => {
   it("lanza ConversationNotFoundError si no existe", async () => {
     const useCase = buildUseCase({ nonexistentIds: ["nonexistent"] })
     await expect(useCase.execute("nonexistent")).rejects.toThrow("Conversation with id 'nonexistent' not found.")
+  })
+
+  it("S140-N7: without a bound counter it keeps the manifest toolTokens", async () => {
+    const bound = createFakeBoundTokenCounter({
+      info: {
+        family: "o200k_base",
+        source: "exact",
+        model: "gpt-4o",
+        calibrationFactor: null,
+      },
+      countText: (text) => text.length,
+      messageOverhead: 4,
+      toolOverhead: 250,
+    })
+    const useCase = buildUseCase({
+      compilerCounter: createFakeTokenCounter(bound),
+    })
+
+    const result = await useCase.execute("conv-1")
+
+    // The legacy estimator emits toolTokens 0 but the compiler manifest still
+    // knows the real tool overhead; the metadata must not overwrite it with 0.
+    expect(result.metadata.toolTokens).toBe(250)
   })
 })
