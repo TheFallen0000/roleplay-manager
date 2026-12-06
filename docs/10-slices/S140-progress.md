@@ -1,6 +1,6 @@
 # S140 — Hardening de tokenizer, resumen y calibración de contexto
 
-**Estado:** Draft
+**Estado:** En progreso
 **Inicio:** 2026-12-06
 **Fin:** —
 
@@ -326,6 +326,33 @@ y **calibración → A**. Detalle:
     orden estable.
 
 **N6 no requiere acción**: se registra en Deferred como confirmado intencional.
+
+#### Decisiones confirmadas por el usuario (2026-12-06)
+
+Confirmadas al aprobar el RFC; priman sobre cualquier redacción genérica de
+arriba:
+
+1. **M2 → A (`content?: string`).**
+2. **N7 → A (solo `ContextTokenEstimate.toolTokens`).** Los DTOs
+   `PromptContextMetadataDTO`/`ContextManifestDTO` siguen con `toolTokens?`.
+3. **N9 → A (interno).** El campo vive en `CompiledContext` y
+   `PreparedChatContext`; sale de `ContextManifestDTO`.
+4. **N8 → A (`GenerateSummaryDeps`).**
+5. **N1 → A (métodos requeridos).** `tokenCalibration` sigue siendo una
+   dependencia opcional en los use cases.
+6. **S138 → A (mantener ratios + eval nuevo).** `fast`/`balanced`/`deep` no
+   cambian; el eval con tokenizer real va en
+   `context-policy-tokenizer.eval.test.ts` y reutiliza los fixtures 8k.
+7. **N2 → A (requerir `chatEngine`).** Se elimina el fallback y el wiring
+   duplicado.
+8. **N4 → A (cachear `false` solo tras reintento exitoso).** Se mantiene `404`
+   en la lista de rechazos.
+9. **N3 → A (exponencial + binaria).** Equivalencia 0 diffs con el greedy actual,
+   incluida la regla del mensaje único.
+10. **M3 → A (quitar `sr-only`).** El test aserta el `aria-label` existente.
+11. **Red tests de tipos.** N1/N2/N7/N8 se demuestran con `pnpm typecheck` en
+    rojo (tests que usan la nueva API/fakes) y regresión de comportamiento; no se
+    añaden guardas runtime extra. M3/M6/N3/N4/N9 llevan tests runtime rojos.
 
 ### Fuera de alcance
 
