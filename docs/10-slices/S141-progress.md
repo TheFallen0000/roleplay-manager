@@ -1,6 +1,6 @@
 # S141 — Limpieza de constructores de send/continue/regenerate
 
-**Estado:** Draft
+**Estado:** Aprobado
 **Inicio:** 2026-12-06
 **Fin:** —
 
@@ -236,6 +236,18 @@ Se eligen **D1 → B**, **D2 → A**, **D3 → A**, **D4 → A**.
 
 4. **D4 (interfaces independientes).** Sin base compartida; cada `XDeps` es
    independiente y declara solo lo que su use case lee.
+
+#### Decisiones confirmadas por el usuario (2026-12-06)
+
+Confirmadas al aprobar el RFC; priman sobre cualquier redacción genérica:
+
+1. **D1 → B** (objeto de dependencias tipado por use case).
+2. **D2 → A** (`tokenCalibration` sigue opcional).
+3. **D3 → A** (fix del probe redundante + test de conteo de probes).
+4. **D4 → A** (tres interfaces independientes, sin base compartida).
+5. **CHANGELOG:** entrada breve bajo `[Unreleased]` en la etapa de docs, sin
+   bump ni movimiento de `[Unreleased]` a una versión.
+6. **Alcance:** solo send/continue/regenerate; no se revisan otras aridades.
 
 **Garantía en tiempo de compilación.** Con el objeto de dependencias, los
 `@ts-expect-error` "withoutChatEngine" de S140
