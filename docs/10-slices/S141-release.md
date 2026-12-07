@@ -47,10 +47,10 @@ All commands were run on the branch HEAD with a clean tree. No command failed.
 
 ## Residual risks and human gates
 
-- **Push / PR / merge pending approval.** Nothing was pushed; the branch has no upstream and no PR exists yet. After push, CI (job **Checks**) must be green before squash-merge.
+- **Push / PR / merge completed.** The branch was pushed, PR #169 was opened and squash-merged in `2d2918b` on 2026-12-06; CI (job **Checks**) was green on the PR and on `master`.
 - **No tag / release / bump.** `[Unreleased]` stays open for the batched release flow.
 - **Review nits are informational:** (1) test-plan risk-5 understated the D3 call-count improvement (corrected in docs); (2) `assert*DepsContract` are type-only probes, deferred. Neither blocks.
-- **`S141-progress.md`** still has unchecked acceptance boxes and `Estado: En progreso`; the orchestrator may update them after this audit.
+- **`S141-progress.md`** resolved: `Estado: Completado`, acceptance criteria `[x]`.
 - Build artifacts are ignored; `packages/website/src/data/release.json` was not modified, so no generated-file restore is needed.
 - Behavioral risk is limited to the `splitIntoChunks` probe fix; `S140-N3-EQ` equivalence and the new `S141-N3-PROBE` cover it, and the documented `countPrompt` monotonicity remains the premise.
 
@@ -59,4 +59,4 @@ All commands were run on the branch HEAD with a clean tree. No command failed.
 **READY FOR PR; estado final: MERGED** en `2d2918b` (PR #169) el 2026-12-06, con
 CI verde. No se creó tag, release ni bump de versión.
 
-All nine checks pass on a clean tree: architecture 7/7, typecheck 5/5, lint 5/5, backend 188 files / 1337 tests, frontend 99 files / 534 tests, evals 6 files / 123 tests, build 4/4, `pnpm audit --prod` clean and `git diff --check` clean. No dependency, lockfile, packaging or version change, so the release dry-run does not apply. Remaining steps are the human-gated push, PR and merge after green CI.
+All nine checks pass on a clean tree: architecture 7/7, typecheck 5/5, lint 5/5, backend 188 files / 1337 tests, frontend 99 files / 534 tests, evals 6 files / 123 tests, build 4/4, `pnpm audit --prod` clean and `git diff --check` clean. No dependency, lockfile, packaging or version change, so the release dry-run does not apply. Push, PR #169 and merge `2d2918b` completed with green CI.
