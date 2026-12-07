@@ -248,6 +248,19 @@ describe("MemoryEmbeddingReindexService", () => {
     expect(readState()).toMatchObject({ status: "completed", indexed: 7 })
   })
 
+  it("runNow preserves the manual result when embeddings are disabled", async () => {
+    const execute = vi.fn(async () =>
+      result({ indexed: 0, missing: 6, failed: 0 }),
+    )
+    const { service, readState } = buildService({ execute, config: null })
+
+    const value = await service.runNow()
+
+    expect(value).toEqual(result({ indexed: 0, missing: 6, failed: 0 }))
+    expect(execute).toHaveBeenCalledTimes(1)
+    expect(readState()).toEqual(idleState)
+  })
+
   it("shares the result between two concurrent runNow calls", async () => {
     const first = deferred<ReindexEmbeddingsResultDTO>()
     const started = startedSignal()
@@ -520,6 +533,9 @@ describe("MemoryEmbeddingReindexService", () => {
     })
     expect(JSON.stringify(readState())).not.toContain(SENTINEL)
     expect(logger.error).toHaveBeenCalled()
+    // The raw error must not reach the logger: pino would serialize its
+    // message and stack, which may echo memory text.
+    expect(logger.error.mock.calls[0]?.[1]).toBeUndefined()
     const errorContexts = logger.error.mock.calls
       .map((call) => call[2] as Record<string, unknown> | undefined)
       .filter((context): context is Record<string, unknown> => Boolean(context))

@@ -72,10 +72,8 @@ interface ReindexFixture {
   errorCode: "interrupted" | "provider-unavailable" | "unknown" | null
 }
 
-// S142 extends EmbeddingConfigDTO with a required `reindex` field. The shared
-// type does not have it yet, so the fixture is an intersection: the extra
-// property reaches the component at runtime while the test keeps asserting the
-// new contract instead of weakening it to the old DTO.
+// The fixture mirrors the required reindex field with a local shape; the
+// intersection keeps the test explicit without weakening the shared DTO.
 type EmbeddingConfigWithReindex = EmbeddingConfigDTO & { reindex: ReindexFixture }
 
 const target: ReindexTarget = {

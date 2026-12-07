@@ -75,7 +75,7 @@ export class MemoryEmbeddingReindexService {
    */
   async runNow(): Promise<ReindexEmbeddingsResultDTO> {
     if (this.activeRun) return this.activeRun
-    return this.startLoop(null)
+    return this.startLoop(null, true)
   }
 
   /**
@@ -112,8 +112,9 @@ export class MemoryEmbeddingReindexService {
 
   private startLoop(
     initialErrorCode: EmbeddingReindexErrorCode | null,
+    manual = false,
   ): Promise<ReindexEmbeddingsResultDTO> {
-    const run = this.runLoop(initialErrorCode)
+    const run = this.runLoop(initialErrorCode, manual)
     this.activeRun = run
     void run.then(
       () => this.finishRun(run),
@@ -128,6 +129,7 @@ export class MemoryEmbeddingReindexService {
 
   private async runLoop(
     initialErrorCode: EmbeddingReindexErrorCode | null,
+    manual: boolean,
   ): Promise<ReindexEmbeddingsResultDTO> {
     let result: ReindexEmbeddingsResultDTO
     let errorCode = initialErrorCode
@@ -135,7 +137,7 @@ export class MemoryEmbeddingReindexService {
     do {
       this.rerunRequested = false
       this.stopRequested = false
-      result = await this.executeRun(errorCode)
+      result = await this.executeRun(errorCode, manual)
       errorCode = null
     } while (this.rerunRequested)
 
@@ -144,12 +146,15 @@ export class MemoryEmbeddingReindexService {
 
   private async executeRun(
     initialErrorCode: EmbeddingReindexErrorCode | null,
+    manual: boolean,
   ): Promise<ReindexEmbeddingsResultDTO> {
     const config = await this.deps.resolveConfig()
     const target = config ? this.toTarget(config) : null
     if (!config || !target) {
       await this.writeState(createIdleEmbeddingReindexState())
-      return EMPTY_RESULT
+      // A manual run keeps the S137 contract when embeddings are disabled:
+      // the use case reports how many memories have no vector.
+      return manual ? this.deps.reindex.execute() : EMPTY_RESULT
     }
 
     const startedAt = new Date().toISOString()
@@ -224,9 +229,11 @@ export class MemoryEmbeddingReindexService {
         missing: null,
         errorCode: "unknown",
       })
+      // Never pass the raw error: pino serializes its message and stack,
+      // which may echo memory text or provider payloads.
       this.deps.logger.error(
         "Memory embedding reindex failed",
-        error as Error,
+        undefined,
         {
           provider: target.provider,
           model: target.model,
