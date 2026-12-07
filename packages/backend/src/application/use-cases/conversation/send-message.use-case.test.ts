@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, vi } from "vitest"
 
 import { SendMessageUseCase } from "./send-message.use-case"
+import type { SendMessageDeps } from "./send-message.use-case"
 import type { ConversationRepository } from "../../../domain/ports/conversation.repository"
 import type {
   MessageHistoryRepository,
@@ -1466,32 +1467,29 @@ describe("SendMessageUseCase — S139 calibration", () => {
 })
 
 /**
- * S140-N2: `chatEngine` is required, so every construction site either passes
- * one explicitly or gets the real engine the removed fallback used to build.
+ * S140-N2 / S141: the use case only receives its real deps. The full wiring is
+ * still needed to build the real `ChatEngine`, so the helper keeps the
+ * positional signature and every call site stays unchanged.
  */
-type SendMessageBaseArgs = [
-  ConversationRepository,
-  MessageRepository,
-  MessageHistoryRepository,
-  CharacterRepository,
-  MemoryRepository,
-  MemoryChangeProposalRepository,
-  PromptContextBuilder,
-  PlayerCharacterRepository,
-  ProviderRegistry,
-  Logger,
-  GetDefaultProviderUseCase,
-  ProviderInstanceRepository,
-  ApplyAllMemoryChangesUseCase,
-  SummaryRepository,
-  ContextCompactionService,
-  GenerateConversationTitleUseCase,
-  DecayConversationMemoryUseCase,
-]
-
 function buildSendMessageUseCaseWithEngine(
   ...args: [
-    ...SendMessageBaseArgs,
+    ConversationRepository,
+    MessageRepository,
+    MessageHistoryRepository,
+    CharacterRepository,
+    MemoryRepository,
+    MemoryChangeProposalRepository,
+    PromptContextBuilder,
+    PlayerCharacterRepository,
+    ProviderRegistry,
+    Logger,
+    GetDefaultProviderUseCase,
+    ProviderInstanceRepository,
+    ApplyAllMemoryChangesUseCase,
+    SummaryRepository,
+    ContextCompactionService,
+    GenerateConversationTitleUseCase,
+    DecayConversationMemoryUseCase,
     chatEngine?: ChatEngine,
     tokenCalibration?: TokenCalibrationPort,
   ]
@@ -1539,51 +1537,54 @@ function buildSendMessageUseCaseWithEngine(
       logger,
     })
 
-  return new SendMessageUseCase(
+  return new SendMessageUseCase({
     conversationRepository,
     messageRepository,
     messageHistoryRepository,
-    characterRepository,
-    memoryRepository,
-    memoryChangeProposalRepository,
-    promptContextBuilder,
-    playerCharacterRepository,
-    providerRegistry,
     logger,
-    getDefaultProvider,
-    providerInstanceRepository,
-    applyAllMemoryChanges,
-    summaryRepository,
-    contextCompaction,
-    generateConversationTitle,
     decayMemories,
-    engine,
+    chatEngine: engine,
     tokenCalibration,
-  )
+  })
+}
+
+/**
+ * S141-T1/T3/T4: `SendMessageDeps` is exported, `tokenCalibration` is optional
+ * (the literal omits it) and dead deps are rejected as excess properties.
+ */
+function assertSendMessageDepsContract(): void {
+  const deps = {
+    conversationRepository: buildConversationRepo(),
+    messageRepository: buildMessageRepo(),
+    messageHistoryRepository: buildMessageHistoryRepository(
+      () => existingMessages,
+    ),
+    logger: buildLogger(),
+    decayMemories,
+    chatEngine: makeStubChatEngine(),
+  } satisfies SendMessageDeps
+
+  void new SendMessageUseCase(deps)
+
+  const characterRepository = buildCharacterRepo()
+  // @ts-expect-error S141-T4: characterRepository is not part of SendMessageDeps
+  const deadDeps: SendMessageDeps = { ...deps, characterRepository }
+  void deadDeps
 }
 
 function sendMessageUseCaseWithoutChatEngine(): SendMessageUseCase {
-  // @ts-expect-error S140-N2: chatEngine is required (the S129 fallback is gone)
-  return new SendMessageUseCase(
-    buildConversationRepo(),
-    buildMessageRepo(),
-    buildMessageHistoryRepository(() => existingMessages),
-    buildCharacterRepo(),
-    buildMemoryRepo(),
-    memoryChangeProposalRepository,
-    buildPromptContextBuilder(),
-    playerCharacterRepository,
-    buildProviderRegistry(),
-    buildLogger(),
-    buildDefaultProvider(),
-    providerInstanceRepository,
-    applyAllMemoryChanges,
-    buildSummaryRepo(),
-    buildContextCompaction(),
-    buildGenerateConversationTitle(),
+  // @ts-expect-error S141-T2: chatEngine is required in SendMessageDeps
+  return new SendMessageUseCase({
+    conversationRepository: buildConversationRepo(),
+    messageRepository: buildMessageRepo(),
+    messageHistoryRepository: buildMessageHistoryRepository(
+      () => existingMessages,
+    ),
+    logger: buildLogger(),
     decayMemories,
-  )
+  })
 }
 
-// Keep the type-only helper referenced so lint does not flag it as dead code.
+// Keep the type-only helpers referenced so lint does not flag them as dead code.
+void assertSendMessageDepsContract
 void sendMessageUseCaseWithoutChatEngine

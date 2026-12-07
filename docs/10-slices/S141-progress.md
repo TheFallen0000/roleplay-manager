@@ -344,23 +344,27 @@ contexto:
 
 ## Red tests
 
-*(Se completará en la etapa de tests; descripción del rojo esperado.)*
-
-- **Comando:**
+- **Comandos:**
   - `pnpm --filter @workspace/backend typecheck`
-  - `pnpm --filter @workspace/backend test -- --reporter=dot`
+  - `pnpm --filter @workspace/backend exec vitest run generate-summary --reporter=dot`
 - **Fallo esperado:**
-  - **Typecheck rojo:** tras declarar `XDeps` y cambiar la firma del
-    constructor, los sitios que todavía construyen con argumentos posicionales
-    (container + 6 helpers) fallan con `TS2554`/`TS2345` (número o forma de
-    argumentos) y las referencias `this.<dep>` pasan a `TS2339`; un objeto
-    `XDeps` sin `chatEngine` falla con `TS2741` (propiedad requerida ausente),
-    demostrando la garantía de compilación.
-  - **Runtime rojo (S141-N3-PROBE):** el test de conteo de `countPrompt` falla
-    porque el código actual (sin el fix D3) hace una llamada extra al probe
-    redundante; tras el fix pasa.
-- **Salida relevante:** *(pendiente; se anotará el resumen de typecheck y el
-  fallo del probe-count con los conteos "antes/después".)*
+  - **Typecheck rojo:** los tipos `SendMessageDeps`/`ContinueConversationDeps`/
+    `RegenerateReplyDeps` todavía no existen (`TS2724`) y los helpers/container
+    siguen usando constructores posicionales (`TS2554`). Los `@ts-expect-error`
+    de T2/T4 aparecen como `TS2578` (directiva sin usar) porque el tipo aún no
+    resuelve; deben quedar consumidos en verde por `TS2741`/`TS2353`.
+  - **Runtime rojo (`S141-N3-PROBE`):** el contador instrumentado recibe
+    `[1,2,2]` porque el código actual re-evalúa el probe fallido en la búsqueda
+    binaria; tras el fix D3 debe recibir `[1,2]`. Los `S140-N3-EQ` siguen
+    verdes (0 diffs de límites).
+- **Salida relevante (2026-12-06):**
+  - **Typecheck:** 12 errores, 4 por archivo de test: `TS2724` en la importación
+    del tipo, dos `TS2554` («Expected 17-18 arguments» / «18-19», got 1) en el
+    helper y el probe, y un `TS2578` en la línea del exceso de propiedad.
+  - **Vitest `generate-summary`:** 1 fallo / 27 pasados:
+    `AssertionError: expected [ 1, 2, 2 ] to deeply equal [ 1, 2 ]` en
+    `generate-summary.use-case.test.ts:947`; el resultado de chunks
+    `[[m0],[m1]]` ya coincide.
 
 ## Decisiones
 
