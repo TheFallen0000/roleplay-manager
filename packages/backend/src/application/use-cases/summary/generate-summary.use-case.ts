@@ -529,11 +529,13 @@ export function splitIntoChunks(
       step *= 2
     }
 
-    // The first prefix known not to fit is either the last probe or the end of
-    // the remaining messages; binary search inside (good, bad).
-    const bad = Math.min(remaining, good + step) + 1
+    // The search stopped either because the messages ran out or because the
+    // last probe (good + step) failed. A failed probe is already known not to
+    // fit, so it is excluded from the binary search; only when the messages ran
+    // out is `remaining` still a valid candidate.
+    const exhausted = good + step > remaining
     let low = good
-    let high = bad - 1
+    let high = exhausted ? remaining : good + step - 1
     while (low < high) {
       const mid = Math.ceil((low + high) / 2)
       if (fits(start, start + mid)) {
