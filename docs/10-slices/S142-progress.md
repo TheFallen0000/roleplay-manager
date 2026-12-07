@@ -374,14 +374,15 @@ Implementación cerrada contra el RFC aprobado, más los fixes de la review.
 ## Verificación
 
 - **Backend:** 190 archivos / **1389 tests** passed.
-- **Frontend:** **20/20** passed (`embedding-settings.test.tsx`).
+- **Frontend:** 99 archivos / **550 tests** passed (incluye
+  `embedding-settings.test.tsx` 20/20).
 - **Eval:** 6 archivos / **124 tests** passed.
-- **`pnpm check`:** **5/5** (`check:arch` + typecheck + lint).
+- **`pnpm check`:** arquitectura **7/7**; typecheck y lint **5/5** paquetes.
+- **`pnpm build`:** **4/4** tareas correctas.
+- **`pnpm audit --prod`:** sin vulnerabilidades conocidas.
 - **`git diff --check`:** limpio.
-- **`pnpm build`:** pendiente de release checks (`slice-release`).
-- **`pnpm audit --prod`:** pendiente de release checks (`slice-release`).
-- **Release dry-run:** no aplica (sin cambios de packaging, lockfile ni módulos
-  nativos).
+- **Release dry-run:** no aplica (sin cambios de packaging, lockfile, módulos
+  nativos ni workflows; ver `S142-release.md`).
 - **Prueba manual:** no realizada; la UI está cubierta por tests de componente.
 - **Alcance:** sin migración, sin dependencias nuevas, sin cambios en
   `package.json`/lockfile ni en `EXPORT_SCHEMA_VERSION`; umbrales de S136/S137
@@ -439,3 +440,5 @@ Implementación cerrada contra el RFC aprobado, más los fixes de la review.
 13. `ccbd3a6` `docs(slice): add S142 review report`
 14. `6fd1fa4` `fix(backend): cancel in-flight reindex when embeddings are disabled`
 15. `8ab54b3` `docs(slice): record S142 fix review and MN1`
+16. `1ab3e29` `docs(slice): update S142 docs and changelog`
+17. `1fd94ef` `docs(slice): add S142 release readiness`

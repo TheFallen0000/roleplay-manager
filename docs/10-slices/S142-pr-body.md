@@ -72,8 +72,9 @@ Contract: `docs/10-slices/S142-progress.md`. Test plan:
 
 ### Docs
 
-- `S142-progress.md`, `S142-test-plan.md`, `S142-review.md` and `CHANGELOG.md`
-  are updated. The changelog entries stay under `[Unreleased]`.
+- `S142-progress.md`, `S142-test-plan.md`, `S142-review.md`,
+  `S142-release.md` and `CHANGELOG.md` are updated. The changelog entries stay
+  under `[Unreleased]`.
 
 ## Contract and behavior notes
 
@@ -100,13 +101,14 @@ Contract: `docs/10-slices/S142-progress.md`. Test plan:
 ## Tests and verification
 
 - `pnpm --filter @workspace/backend test`: 190 files / **1389 tests** passed.
-- Frontend embedding settings suite: **20/20** passed
-  (`embedding-settings.test.tsx`).
+- Frontend: 99 files / **550 tests** passed, including the embedding settings
+  suite **20/20** (`embedding-settings.test.tsx`).
 - `pnpm --filter @workspace/backend eval`: 6 files / **124 tests** passed.
-- `pnpm check`: **5/5** (`check:arch` + typecheck + lint).
+- `pnpm check`: architecture **7/7**; typecheck and lint **5/5** packages.
+- `pnpm build`: **4/4** tasks succeeded.
+- `pnpm audit --prod`: no known vulnerabilities.
 - `git diff --check`: clean.
-- `pnpm build` and `pnpm audit --prod`: **pending release checks**, to be run by
-  `slice-release`.
+- Release readiness: `docs/10-slices/S142-release.md` (**READY WITH NOTES**).
 - No manual browser session is recorded; the UI is covered by component tests.
 
 ## Review
@@ -132,8 +134,10 @@ the event loop) and NN1 (manual-disabled path outside the scheduler's
 - [x] Tests added for aggregation, scheduler single-flight/resume/cancel, the
       create/edit race, privacy, UI states and target-change regression.
 - [x] Docs updated (`S142-progress.md`, `S142-test-plan.md`, `S142-review.md`,
-      `S142-pr-body.md`, `CHANGELOG.md`).
+      `S142-pr-body.md`, `S142-release.md`, `CHANGELOG.md`).
 - [x] Commits use the conventional style.
 - [x] No version bump, migration, new dependency or export/import change.
-- [ ] `pnpm build` and `pnpm audit --prod` as release checks.
+- [x] `pnpm build` and `pnpm audit --prod` pass as release checks.
+- [ ] CI Checks pending after opening the PR.
+- [ ] Human approval for push/merge.
 - [ ] Release published (this PR only leaves the entries under `[Unreleased]`).
