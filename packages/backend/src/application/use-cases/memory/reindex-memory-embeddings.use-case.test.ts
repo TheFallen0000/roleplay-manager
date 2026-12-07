@@ -55,13 +55,17 @@ const mkConversation = (id: string): Conversation =>
     updatedAt: now,
   })
 
-const mkMemory = (conversationId: string, index: number): Memory =>
+const mkMemory = (
+  conversationId: string,
+  index: number,
+  overrides: { title?: string; description?: string } = {},
+): Memory =>
   Memory.reconstruct({
     id: `${conversationId}-mem-${String(index).padStart(2, "0")}`,
     conversationId,
     actor: "Nadie",
-    title: `El dragón escupe fuego ${index}`,
-    description: ".",
+    title: overrides.title ?? `El dragón escupe fuego ${index}`,
+    description: overrides.description ?? ".",
     priority: 5,
     createdBy: "assistant",
     updatedBy: "system",
@@ -87,15 +91,25 @@ const buildConversationRepository = (
 
 const buildMemoryRepository = (
   byConversation: Map<string, Memory[]>,
-): MemoryRepository => ({
-  findById: vi.fn(async () => null),
-  findByConversationId: vi.fn(
-    async (conversationId) => byConversation.get(conversationId) ?? [],
-  ),
-  create: vi.fn(async (memory) => memory),
-  update: vi.fn(async (memory) => memory),
-  deleteById: vi.fn(async () => {}),
-})
+  current: Map<string, Memory>,
+) => {
+  const findByIds = vi.fn(async (ids: string[]) =>
+    ids
+      .map((id) => current.get(id))
+      .filter((memory): memory is Memory => memory !== undefined),
+  )
+  const repository = {
+    findById: vi.fn(async (id: string) => current.get(id) ?? null),
+    findByConversationId: vi.fn(
+      async (conversationId: string) => byConversation.get(conversationId) ?? [],
+    ),
+    findByIds,
+    create: vi.fn(async (memory: Memory) => memory),
+    update: vi.fn(async (memory: Memory) => memory),
+    deleteById: vi.fn(async () => {}),
+  } as unknown as MemoryRepository
+  return { repository, findByIds }
+}
 
 const buildFakeHash = (memory: Pick<Memory, "title" | "description">): string =>
   `${memory.title}\n${memory.description}`
@@ -144,40 +158,16 @@ const matchesTarget = (
   row.model === embeddingTarget.model &&
   row.dimension === embeddingTarget.dimension
 
+type FakeEmbeddingRepository = EmbeddingRepository & {
+  countStatusGlobal: ReturnType<typeof vi.fn>
+}
+
 const buildEmbeddingRepository = (
-  byConversation: Map<string, Memory[]>,
+  current: Map<string, Memory>,
   rows: MemoryEmbeddingRecord[],
-): EmbeddingRepository => ({
-  upsert: vi.fn(async (record) => {
-    const index = rows.findIndex((row) => row.memoryId === record.memoryId)
-    const next: MemoryEmbeddingRecord = {
-      ...record,
-      createdAt: now,
-      updatedAt: now,
-    }
-    if (index >= 0) rows[index] = next
-    else rows.push(next)
-  }),
-  findByMemoryIds: vi.fn(async (ids) =>
-    rows.filter((row) => ids.includes(row.memoryId)),
-  ),
-  deleteByMemoryId: vi.fn(async () => {}),
-  deleteByMemoryIds: vi.fn(async () => {}),
-  listMissingForConversation: vi.fn(
-    async (conversationId, embeddingTarget) =>
-      (byConversation.get(conversationId) ?? [])
-        .filter(
-          (memory) =>
-            !rows.some(
-              (row) =>
-                row.memoryId === memory.id &&
-                matchesTarget(row, embeddingTarget),
-            ),
-        )
-        .map((memory) => memory.id),
-  ),
-  countStatus: vi.fn(async (conversationId, embeddingTarget) => {
-    const memories = byConversation.get(conversationId) ?? []
+): FakeEmbeddingRepository => {
+  const countStatusGlobal = vi.fn(async (embeddingTarget: EmbeddingTarget) => {
+    const memories = [...current.values()]
     if (embeddingTarget.dimension === null) {
       return { indexed: 0, missing: memories.length }
     }
@@ -188,8 +178,46 @@ const buildEmbeddingRepository = (
       ),
     ).length
     return { indexed, missing: memories.length - indexed }
-  }),
-})
+  })
+  const countStatus = vi.fn(async () => ({ indexed: 0, missing: 0 }))
+  const repository = {
+    upsert: vi.fn(async (record) => {
+      const index = rows.findIndex((row) => row.memoryId === record.memoryId)
+      const next: MemoryEmbeddingRecord = {
+        ...record,
+        createdAt: now,
+        updatedAt: now,
+      }
+      if (index >= 0) rows[index] = next
+      else rows.push(next)
+    }),
+    findByMemoryIds: vi.fn(async (ids) =>
+      rows.filter((row) => ids.includes(row.memoryId)),
+    ),
+    deleteByMemoryId: vi.fn(async () => {}),
+    deleteByMemoryIds: vi.fn(async () => {}),
+    listMissingForConversation: vi.fn(
+      async (conversationId, embeddingTarget) => {
+        const memories = [...current.values()].filter(
+          (memory) => memory.conversationId === conversationId,
+        )
+        return memories
+          .filter(
+            (memory) =>
+              !rows.some(
+                (row) =>
+                  row.memoryId === memory.id &&
+                  matchesTarget(row, embeddingTarget),
+              ),
+          )
+          .map((memory) => memory.id)
+      },
+    ),
+    countStatus,
+    countStatusGlobal,
+  } as unknown as FakeEmbeddingRepository
+  return repository
+}
 
 const buildUseCase = (params: {
   conversations: Record<string, Memory[]>
@@ -200,13 +228,19 @@ const buildUseCase = (params: {
 }) => {
   const conversationIds = Object.keys(params.conversations)
   const byConversation = new Map(Object.entries(params.conversations))
+  const current = new Map(
+    Object.values(params.conversations)
+      .flat()
+      .map((memory) => [memory.id, memory]),
+  )
   const rows = params.rows ?? []
   const service = params.service ?? buildEmbeddingService()
   const { settings, values } = buildSettings(params.storedSettings)
-  const embeddingRepository = buildEmbeddingRepository(byConversation, rows)
+  const memoryRepository = buildMemoryRepository(byConversation, current)
+  const embeddingRepository = buildEmbeddingRepository(current, rows)
   const useCase = new ReindexMemoryEmbeddingsUseCase({
     conversationRepository: buildConversationRepository(conversationIds),
-    memoryRepository: buildMemoryRepository(byConversation),
+    memoryRepository: memoryRepository.repository,
     embeddingRepository,
     embeddingService: service as unknown as MemoryEmbeddingService,
     settings,
@@ -214,7 +248,16 @@ const buildUseCase = (params: {
       "config" in params ? params.config ?? null : runtimeConfig,
     ),
   })
-  return { useCase, service, embeddingRepository, settings, values, rows }
+  return {
+    useCase,
+    service,
+    embeddingRepository,
+    memoryRepository,
+    settings,
+    values,
+    rows,
+    current,
+  }
 }
 
 const validRow = (
@@ -265,31 +308,33 @@ describe("ReindexMemoryEmbeddingsUseCase", () => {
     ).toBe(true)
   })
 
-  it("aggregates the result across several conversations", async () => {
+  it("aggregates the final status once with countStatusGlobal instead of per conversation", async () => {
     const conv1 = "conv-1"
     const conv2 = "conv-2"
-    const { useCase, service, embeddingRepository } = buildUseCase({
+    const { useCase, service, embeddingRepository, current } = buildUseCase({
       conversations: {
         [conv1]: [mkMemory(conv1, 1), mkMemory(conv1, 2)],
         [conv2]: [mkMemory(conv2, 1), mkMemory(conv2, 2), mkMemory(conv2, 3)],
       },
     })
+    embeddingRepository.countStatusGlobal.mockResolvedValueOnce({
+      indexed: 4,
+      missing: 1,
+    })
 
     const result = await useCase.execute()
 
-    expect(result).toEqual({ indexed: 5, missing: 0, failed: 0 })
+    expect(result).toEqual({ indexed: 5, missing: 1, failed: 0 })
+    expect(current.size).toBe(5)
+    expect(embeddingRepository.countStatusGlobal).toHaveBeenCalledTimes(1)
+    expect(embeddingRepository.countStatusGlobal).toHaveBeenCalledWith(
+      expect.objectContaining({ dimension: DETERMINISTIC_EMBEDDING_DIMENSION }),
+    )
+    expect(embeddingRepository.countStatus).not.toHaveBeenCalled()
     const embeddedTexts = service.embedTexts.mock.calls.flatMap(
       (call) => call[0].texts,
     )
     expect(embeddedTexts).toHaveLength(5)
-    expect(embeddingRepository.countStatus).toHaveBeenCalledWith(
-      conv1,
-      expect.objectContaining({ dimension: DETERMINISTIC_EMBEDDING_DIMENSION }),
-    )
-    expect(embeddingRepository.countStatus).toHaveBeenCalledWith(
-      conv2,
-      expect.objectContaining({ dimension: DETERMINISTIC_EMBEDDING_DIMENSION }),
-    )
   })
 
   it("re-embeds only rows whose text hash is stale", async () => {
@@ -321,7 +366,7 @@ describe("ReindexMemoryEmbeddingsUseCase", () => {
     expect(result).toEqual({ indexed: 2, missing: 0, failed: 0 })
   })
 
-  it("keeps valid rows untouched", async () => {
+  it("keeps valid rows untouched and reports the global missing count", async () => {
     const conversationId = "conv-1"
     const memories = [mkMemory(conversationId, 1), mkMemory(conversationId, 2)]
     const rows = memories.map((memory) => validRow(memory))
@@ -334,6 +379,7 @@ describe("ReindexMemoryEmbeddingsUseCase", () => {
 
     expect(service.embedTexts).not.toHaveBeenCalled()
     expect(embeddingRepository.upsert).not.toHaveBeenCalled()
+    expect(embeddingRepository.countStatusGlobal).toHaveBeenCalledTimes(1)
     expect(result).toEqual({ indexed: 0, missing: 0, failed: 0 })
   })
 
@@ -422,6 +468,96 @@ describe("ReindexMemoryEmbeddingsUseCase", () => {
 
     expect(service.embedTexts).not.toHaveBeenCalled()
     expect(embeddingRepository.upsert).not.toHaveBeenCalled()
+    expect(embeddingRepository.countStatusGlobal).not.toHaveBeenCalled()
     expect(result).toEqual({ indexed: 0, missing: 3, failed: 0 })
+  })
+
+  it("reports cumulative progress after every batch", async () => {
+    const conversationId = "conv-1"
+    const memories = Array.from({ length: 34 }, (_, index) =>
+      mkMemory(conversationId, index),
+    )
+    const onProgress = vi.fn()
+    const { useCase } = buildUseCase({
+      conversations: { [conversationId]: memories },
+    })
+
+    await useCase.execute({ onProgress })
+
+    expect(onProgress.mock.calls.map((call) => call[0])).toEqual([
+      { indexed: 16, failed: 0 },
+      { indexed: 32, failed: 0 },
+      { indexed: 34, failed: 0 },
+    ])
+  })
+
+  it("stops between batches when shouldStop turns true", async () => {
+    const conversationId = "conv-1"
+    const memories = Array.from({ length: 34 }, (_, index) =>
+      mkMemory(conversationId, index),
+    )
+    const { useCase, service } = buildUseCase({
+      conversations: { [conversationId]: memories },
+    })
+    let batches = 0
+    const shouldStop = vi.fn(() => batches >= 1)
+    const onProgress = vi.fn(() => {
+      batches += 1
+    })
+
+    const result = await useCase.execute({ onProgress, shouldStop })
+
+    expect(service.embedTexts).toHaveBeenCalledTimes(1)
+    expect(shouldStop).toHaveBeenCalled()
+    expect(result).toEqual({ indexed: 16, missing: 18, failed: 0 })
+  })
+
+  it("re-reads the batch once and skips memories edited or deleted after the snapshot", async () => {
+    const conversationId = "conv-1"
+    const memories = [
+      mkMemory(conversationId, 1),
+      mkMemory(conversationId, 2),
+      mkMemory(conversationId, 3),
+    ]
+    const { useCase, service, memoryRepository, current, rows } = buildUseCase({
+      conversations: { [conversationId]: memories },
+    })
+    service.embedTexts.mockImplementationOnce(async (input) => {
+      const edited = current.get(memories[2]!.id)!
+      current.set(
+        memories[2]!.id,
+        edited.update({ title: "El wyrm exhala llamas" }, "user"),
+      )
+      current.delete(memories[1]!.id)
+      return {
+        vectors: input.texts.map((text) =>
+          Float32Array.from(embeddingVectorForText(text)),
+        ),
+        dimension: DETERMINISTIC_EMBEDDING_DIMENSION,
+      }
+    })
+
+    const result = await useCase.execute()
+
+    expect(memoryRepository.findByIds).toHaveBeenCalledTimes(1)
+    expect(memoryRepository.findByIds).toHaveBeenCalledWith(
+      memories.map((memory) => memory.id),
+    )
+    expect(rows.map((row) => row.memoryId)).toEqual([memories[0]!.id])
+    expect(result).toEqual({ indexed: 1, missing: 1, failed: 0 })
+  })
+
+  it("re-reads once per batch instead of once per memory", async () => {
+    const conversationId = "conv-1"
+    const memories = Array.from({ length: 34 }, (_, index) =>
+      mkMemory(conversationId, index),
+    )
+    const { useCase, memoryRepository } = buildUseCase({
+      conversations: { [conversationId]: memories },
+    })
+
+    await useCase.execute()
+
+    expect(memoryRepository.findByIds).toHaveBeenCalledTimes(3)
   })
 })

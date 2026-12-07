@@ -4,13 +4,15 @@ import { DeleteMemoryUseCase } from "./delete-memory.use-case"
 import type { MemoryRepository } from "../../../domain/ports/memory.repository"
 import { NotFoundError } from "../../../domain/errors"
 
-const buildRepo = (existing: boolean): MemoryRepository => ({
-  findById: async () => (existing ? ({ id: "mem-1" } as never) : null),
-  deleteById: async () => {},
-  findByConversationId: async () => [],
-  create: async (m) => m,
-  update: async (m) => m,
-})
+const buildRepo = (existing: boolean): MemoryRepository =>
+  ({
+    findById: async () => (existing ? ({ id: "mem-1" } as never) : null),
+    findByIds: async () => (existing ? [{ id: "mem-1" } as never] : []),
+    deleteById: async () => {},
+    findByConversationId: async () => [],
+    create: async (m) => m,
+    update: async (m) => m,
+  }) as MemoryRepository
 
 describe("DeleteMemoryUseCase", () => {
   it("deletes an existing memory", async () => {

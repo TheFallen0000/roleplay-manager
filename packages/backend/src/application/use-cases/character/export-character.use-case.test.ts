@@ -197,13 +197,15 @@ const buildMessageRepo = (): MessageRepository => ({
   clearAlternatives: async () => {},
 })
 
-const buildMemoryRepo = (): MemoryRepository => ({
-  findById: async () => memory,
-  findByConversationId: async () => [memory],
-  create: async (m) => m,
-  update: async (m) => m,
-  deleteById: async () => {},
-})
+const buildMemoryRepo = (): MemoryRepository =>
+  ({
+    findById: async () => memory,
+    findByIds: async () => [memory],
+    findByConversationId: async () => [memory],
+    create: async (m) => m,
+    update: async (m) => m,
+    deleteById: async () => {},
+  }) as MemoryRepository
 
 const buildSummaryRepo = (): SummaryRepository => ({
   findById: async () => summary,

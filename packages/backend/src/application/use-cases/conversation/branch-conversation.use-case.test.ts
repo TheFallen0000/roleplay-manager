@@ -154,13 +154,15 @@ const originMemory = Memory.create({
   updatedAt: new Date(now.getTime() + 2),
 })
 
-const buildMemoryRepo = (): MemoryRepository => ({
-  findById: async () => null,
-  findByConversationId: async () => [originMemory],
-  create: vi.fn(async (m) => m),
-  update: async (m) => m,
-  deleteById: async () => {},
-})
+const buildMemoryRepo = (): MemoryRepository =>
+  ({
+    findById: async () => null,
+    findByIds: async () => [originMemory],
+    findByConversationId: async () => [originMemory],
+    create: vi.fn(async (m) => m),
+    update: async (m) => m,
+    deleteById: async () => {},
+  }) as MemoryRepository
 
 const originSummary = Summary.create({
   id: "sum-1",

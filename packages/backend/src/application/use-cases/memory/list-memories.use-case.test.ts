@@ -6,13 +6,15 @@ import type { MessageHistoryRepository } from "../../../domain/ports/message.rep
 import type { MemoryDTO } from "@workspace/shared/types/memory"
 import { Memory } from "../../../domain/entities/memory.entity"
 
-const buildRepo = (memories: Memory[]): MemoryRepository => ({
-  findById: vi.fn(async () => null),
-  findByConversationId: vi.fn(async () => memories),
-  create: vi.fn(async (memory: Memory) => memory),
-  update: vi.fn(async (memory: Memory) => memory),
-  deleteById: vi.fn(async () => {}),
-})
+const buildRepo = (memories: Memory[]): MemoryRepository =>
+  ({
+    findById: vi.fn(async () => null),
+    findByIds: vi.fn(async () => memories),
+    findByConversationId: vi.fn(async () => memories),
+    create: vi.fn(async (memory: Memory) => memory),
+    update: vi.fn(async (memory: Memory) => memory),
+    deleteById: vi.fn(async () => {}),
+  }) as MemoryRepository
 
 const buildHistory = (times: Date[]): MessageHistoryRepository => ({
   findPageByConversationId: vi.fn(async () => ({ messages: [], hasMore: false })),

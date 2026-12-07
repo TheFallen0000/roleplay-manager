@@ -77,15 +77,16 @@ const buildRepos = ({
   messages: Message[]
 }) => {
   const deletedIds: string[] = []
-  const memoryRepo: MemoryRepository = {
+  const memoryRepo = {
     findById: async () => null,
+    findByIds: async () => memories,
     findByConversationId: async () => memories,
     create: async (m) => m,
     update: async (m) => m,
     deleteById: async (id) => {
       deletedIds.push(id)
     },
-  }
+  } as MemoryRepository
   const conversationRepo: ConversationRepository = {
     create: async (c) => c,
     findById: async () => conversation,

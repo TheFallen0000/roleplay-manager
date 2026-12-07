@@ -17,6 +17,7 @@ import { Summary } from "../../domain/entities/summary.entity"
 import type { PromptContextBuilder } from "../../domain/ports/prompt-context-builder"
 import type { ProviderPort, ProviderRegistry } from "../../domain/ports/provider.port"
 import type { Logger } from "../../domain/ports/logger.port"
+import type { MemoryRepository } from "../../domain/ports/memory.repository"
 
 const now = new Date("2026-10-28T12:00:00.000Z")
 
@@ -189,11 +190,12 @@ const buildDeps = (
   },
   memoryRepository: {
     findById: async () => null,
+    findByIds: async () => [],
     findByConversationId: async () => [],
     create: async (memory) => memory,
     update: async (memory) => memory,
     deleteById: async () => {},
-  },
+  } as MemoryRepository,
   memoryChangeProposalRepository: {
     create: async (proposal) => proposal,
     createMany: async () => {},

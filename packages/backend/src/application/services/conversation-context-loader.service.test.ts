@@ -229,13 +229,14 @@ const buildRepos = (overrides: {
     clearAlternatives: async () => {},
   }
 
-  const memoryRepository: MemoryRepository = {
+  const memoryRepository = {
     findById: async () => null,
+    findByIds: async () => [],
     findByConversationId: async () => overrides.memories ?? [],
     create: async (m) => m,
     update: async (m) => m,
     deleteById: async () => {},
-  }
+  } as MemoryRepository
 
   const summaryRepository: SummaryRepository = {
     findById: async () => overrides.summary ?? summary,

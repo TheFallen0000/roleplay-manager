@@ -6,13 +6,15 @@ import { CreateMemoryUseCase } from "./create-memory.use-case"
 import type { MemoryRepository } from "../../../domain/ports/memory.repository"
 import type { Memory } from "../../../domain/entities/memory.entity"
 
-const buildRepo = (): MemoryRepository => ({
-  findById: vi.fn(async () => null),
-  findByConversationId: vi.fn(async () => []),
-  create: vi.fn(async (memory: Memory) => memory),
-  update: vi.fn(async (memory: Memory) => memory),
-  deleteById: vi.fn(async () => {}),
-})
+const buildRepo = (): MemoryRepository =>
+  ({
+    findById: vi.fn(async () => null),
+    findByIds: vi.fn(async () => []),
+    findByConversationId: vi.fn(async () => []),
+    create: vi.fn(async (memory: Memory) => memory),
+    update: vi.fn(async (memory: Memory) => memory),
+    deleteById: vi.fn(async () => {}),
+  }) as MemoryRepository
 
 describe("CreateMemoryUseCase", () => {
   beforeEach(() => {

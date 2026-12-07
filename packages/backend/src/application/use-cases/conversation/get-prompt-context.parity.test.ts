@@ -172,11 +172,12 @@ const buildRepos = (
     },
     memoryRepository: {
       findById: async () => null,
+      findByIds: async () => [],
       findByConversationId: async () => [],
       create: async (m) => m,
       update: async (m) => m,
       deleteById: async () => {},
-    },
+    } as MemoryRepository,
     summaryRepository: {
       findById: async () => null,
       findByConversationId: async () => [],
