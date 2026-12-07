@@ -1,8 +1,8 @@
 # S142 — Fiabilidad de embeddings
 
-**Estado:** En progreso
+**Estado:** Completado
 **Inicio:** 2026-12-06
-**Fin:** —
+**Fin:** 2026-12-06
 
 > `Draft` → `Aprobado` → `En progreso` → `Completado`.
 > Solo el usuario cambia `Draft` a `Aprobado`.
@@ -381,6 +381,7 @@ Implementación cerrada contra el RFC aprobado, más los fixes de la review.
 - **`pnpm build`:** **4/4** tareas correctas.
 - **`pnpm audit --prod`:** sin vulnerabilidades conocidas.
 - **`git diff --check`:** limpio.
+- **CI:** `Checks` verde en el PR #172 (2m23s).
 - **Release dry-run:** no aplica (sin cambios de packaging, lockfile, módulos
   nativos ni workflows; ver `S142-release.md`).
 - **Prueba manual:** no realizada; la UI está cubierta por tests de componente.
@@ -442,3 +443,5 @@ Implementación cerrada contra el RFC aprobado, más los fixes de la review.
 15. `8ab54b3` `docs(slice): record S142 fix review and MN1`
 16. `1ab3e29` `docs(slice): update S142 docs and changelog`
 17. `1fd94ef` `docs(slice): add S142 release readiness`
+18. `1ada654` `docs(slice): refresh S142 release verification`
+19. `5393193` `feat(embeddings): automate reindex and harden embedding writes (#172)` (squash merge)
