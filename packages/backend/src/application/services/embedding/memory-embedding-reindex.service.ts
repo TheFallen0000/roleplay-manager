@@ -44,6 +44,7 @@ export class MemoryEmbeddingReindexService {
   private activeRun: Promise<ReindexEmbeddingsResultDTO> | null = null
   private rerunRequested = false
   private stopRequested = false
+  private cancelled = false
 
   constructor(
     private readonly deps: MemoryEmbeddingReindexServiceDeps,
@@ -57,6 +58,14 @@ export class MemoryEmbeddingReindexService {
       return
     }
     void this.startLoop(null).catch(() => {})
+  }
+
+  /** Stops an in-flight run and leaves the persisted state idle. */
+  cancel(): void {
+    this.cancelled = true
+    this.stopRequested = true
+    this.rerunRequested = false
+    void this.writeState(createIdleEmbeddingReindexState())
   }
 
   /** Resolves when there is no active run and no pending rerun. */
@@ -114,6 +123,7 @@ export class MemoryEmbeddingReindexService {
     initialErrorCode: EmbeddingReindexErrorCode | null,
     manual = false,
   ): Promise<ReindexEmbeddingsResultDTO> {
+    this.cancelled = false
     const run = this.runLoop(initialErrorCode, manual)
     this.activeRun = run
     void run.then(
@@ -139,6 +149,7 @@ export class MemoryEmbeddingReindexService {
       this.stopRequested = false
       result = await this.executeRun(errorCode, manual)
       errorCode = null
+      if (this.cancelled) break
     } while (this.rerunRequested)
 
     return result
@@ -192,6 +203,17 @@ export class MemoryEmbeddingReindexService {
       })
       await progressWrites
 
+      if (this.cancelled) {
+        await this.writeState(createIdleEmbeddingReindexState())
+        this.deps.logger.info("Memory embedding reindex cancelled", {
+          provider: target.provider,
+          model: target.model,
+          indexed: result.indexed,
+          failed: result.failed,
+        })
+        return result
+      }
+
       const errorCode =
         result.indexed === 0 && result.failed > 0
           ? "provider-unavailable"
@@ -218,6 +240,10 @@ export class MemoryEmbeddingReindexService {
       return result
     } catch (error) {
       await progressWrites
+      if (this.cancelled) {
+        await this.writeState(createIdleEmbeddingReindexState())
+        return EMPTY_RESULT
+      }
       const finishedAt = new Date().toISOString()
       await this.writeState({
         status: "failed",

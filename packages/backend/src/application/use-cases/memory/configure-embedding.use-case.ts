@@ -27,6 +27,8 @@ export interface EmbeddingTargetChange {
 export interface ConfigureEmbeddingOptions {
   /** Called after a new active target has been persisted. */
   onTargetChanged?: (target: EmbeddingTargetChange) => void
+  /** Called when the target is cleared so an in-flight run stops. */
+  onTargetCleared?: () => void
 }
 
 /**
@@ -118,6 +120,7 @@ export class ConfigureEmbeddingUseCase {
 
     await this.settings.setMany(entries)
     if (pendingTarget) this.options.onTargetChanged?.(pendingTarget)
+    else if (disabledTarget) this.options.onTargetCleared?.()
   }
 }
 

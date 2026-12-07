@@ -66,10 +66,12 @@ const buildUseCase = (
       providerInstanceId: string | null
       model: string
     }) => void
+    onTargetCleared?: () => void
   } = {},
 ) =>
   new ConfigureEmbeddingUseCase(settings, instanceRepository, {
     onTargetChanged: options.onTargetChanged,
+    onTargetCleared: options.onTargetCleared,
   })
 
 const dimensionWasCleared = (settings: SettingsRepository): boolean => {
@@ -216,8 +218,10 @@ describe("ConfigureEmbeddingUseCase", () => {
     })
     const instanceRepository = buildInstanceRepository()
     const onTargetChanged = vi.fn()
+    const onTargetCleared = vi.fn()
     const useCase = buildUseCase(settings, instanceRepository, {
       onTargetChanged,
+      onTargetCleared,
     })
 
     await useCase.execute({
@@ -238,6 +242,7 @@ describe("ConfigureEmbeddingUseCase", () => {
     expect(dimensionWasCleared(settings)).toBe(true)
     expect(reindexStateWritten(settings)).toEqual(IDLE_STATE)
     expect(onTargetChanged).not.toHaveBeenCalled()
+    expect(onTargetCleared).toHaveBeenCalledTimes(1)
   })
 
   it("keeps the active dimension and stays idle when the configuration does not change", async () => {
@@ -248,7 +253,11 @@ describe("ConfigureEmbeddingUseCase", () => {
       embeddings_dimension: "768",
     })
     const onTargetChanged = vi.fn()
-    const useCase = buildUseCase(settings, undefined, { onTargetChanged })
+    const onTargetCleared = vi.fn()
+    const useCase = buildUseCase(settings, undefined, {
+      onTargetChanged,
+      onTargetCleared,
+    })
 
     await useCase.execute({
       provider: "ollama",
@@ -260,6 +269,7 @@ describe("ConfigureEmbeddingUseCase", () => {
     const state = reindexStateWritten(settings)
     if (state) expect(state).toEqual(IDLE_STATE)
     expect(onTargetChanged).not.toHaveBeenCalled()
+    expect(onTargetCleared).not.toHaveBeenCalled()
   })
 
   it("does not reindex when only an inactive model slot changes", async () => {
@@ -271,7 +281,11 @@ describe("ConfigureEmbeddingUseCase", () => {
       embeddings_dimension: "768",
     })
     const onTargetChanged = vi.fn()
-    const useCase = buildUseCase(settings, undefined, { onTargetChanged })
+    const onTargetCleared = vi.fn()
+    const useCase = buildUseCase(settings, undefined, {
+      onTargetChanged,
+      onTargetCleared,
+    })
 
     await useCase.execute({
       provider: "ollama",
@@ -285,6 +299,7 @@ describe("ConfigureEmbeddingUseCase", () => {
     const state = reindexStateWritten(settings)
     if (state) expect(state).toEqual(IDLE_STATE)
     expect(onTargetChanged).not.toHaveBeenCalled()
+    expect(onTargetCleared).not.toHaveBeenCalled()
   })
 
   it("stays idle and does not schedule when the active model is empty", async () => {
@@ -294,7 +309,11 @@ describe("ConfigureEmbeddingUseCase", () => {
       embeddings_dimension: "768",
     })
     const onTargetChanged = vi.fn()
-    const useCase = buildUseCase(settings, undefined, { onTargetChanged })
+    const onTargetCleared = vi.fn()
+    const useCase = buildUseCase(settings, undefined, {
+      onTargetChanged,
+      onTargetCleared,
+    })
 
     await useCase.execute({
       provider: "ollama",
@@ -304,6 +323,7 @@ describe("ConfigureEmbeddingUseCase", () => {
 
     expect(reindexStateWritten(settings)).toEqual(IDLE_STATE)
     expect(onTargetChanged).not.toHaveBeenCalled()
+    expect(onTargetCleared).toHaveBeenCalledTimes(1)
   })
 
   it("accepts an instance whose kind matches the provider", async () => {

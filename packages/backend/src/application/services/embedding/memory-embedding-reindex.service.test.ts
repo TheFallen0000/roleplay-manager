@@ -261,6 +261,32 @@ describe("MemoryEmbeddingReindexService", () => {
     expect(readState()).toEqual(idleState)
   })
 
+  it("cancels an in-flight run and leaves the state idle", async () => {
+    const first = deferred<ReindexEmbeddingsResultDTO>()
+    const started = startedSignal()
+    let options: { shouldStop?: () => boolean } | undefined
+    const execute = vi.fn(
+      async (received?: { shouldStop?: () => boolean }) => {
+        options = received
+        started.signal()
+        return await first.promise
+      },
+    )
+    const { service, readState } = buildService({ execute })
+
+    service.schedule()
+    await started.promise
+    service.cancel()
+
+    expect(options?.shouldStop?.()).toBe(true)
+
+    first.resolve(result({ indexed: 4, missing: 2, failed: 0 }))
+    await service.whenIdle()
+
+    expect(readState()).toEqual(idleState)
+    expect(execute).toHaveBeenCalledTimes(1)
+  })
+
   it("shares the result between two concurrent runNow calls", async () => {
     const first = deferred<ReindexEmbeddingsResultDTO>()
     const started = startedSignal()

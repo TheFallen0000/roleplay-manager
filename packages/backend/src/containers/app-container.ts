@@ -462,6 +462,9 @@ export const buildContainer = ({
       onTargetChanged: () => {
         memoryEmbeddingReindex.schedule()
       },
+      onTargetCleared: () => {
+        memoryEmbeddingReindex.cancel()
+      },
     },
   )
   // Fire-and-forget: a provider failure never blocks or fails the save.
