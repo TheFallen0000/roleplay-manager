@@ -49,4 +49,9 @@ export interface EmbeddingRepository {
     conversationId: string,
     target: EmbeddingTarget,
   ): Promise<EmbeddingStatus>
+  /**
+   * Aggregates every conversation in a single query. Used by the settings
+   * screen and at the end of a global reindex.
+   */
+  countStatusGlobal(target: EmbeddingTarget): Promise<EmbeddingStatus>
 }

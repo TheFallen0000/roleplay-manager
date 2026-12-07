@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm"
+import { eq, inArray } from "drizzle-orm"
 
 import { Memory } from "../../../../../domain/entities/memory.entity"
 import type { MemoryRepository } from "../../../../../domain/ports/memory.repository"
@@ -34,6 +34,16 @@ export class DrizzleMemoryRepository implements MemoryRepository {
 
     if (rows.length === 0) return null
     return toMemory(rows[0])
+  }
+
+  async findByIds(ids: string[]): Promise<Memory[]> {
+    if (ids.length === 0) return []
+    const rows = await this.db
+      .select()
+      .from(memories)
+      .where(inArray(memories.id, ids))
+
+    return rows.map(toMemory)
   }
 
   async findByConversationId(

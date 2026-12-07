@@ -153,7 +153,7 @@ export const buildServer = ({
     buildSettingsEmbeddingRouter({
       getEmbeddingConfig: container.getEmbeddingConfig,
       configureEmbedding: container.configureEmbedding,
-      reindexMemoryEmbeddings: container.reindexMemoryEmbeddings,
+      embeddingReindex: container.memoryEmbeddingReindex,
     }),
   )
   app.use("/api", buildProviderInstanceRouter(container))
