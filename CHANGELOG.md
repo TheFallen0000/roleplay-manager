@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Memory**: changing the embedding target (provider, instance or active model)
+  now queues a single background reindex with persisted progress in `settings`,
+  restart recovery, per-memory failure counts and the S137 result contract; the
+  Embeddings section shows the reindex status, counters and a bounded polling
+  loop, and the embedding config DTO exposes the reindex state without memory
+  text, vectors or API keys. No migration, no new dependencies, and the S136/S137
+  thresholds are unchanged.
+
 ### Changed
 
 - **Context**: context and tokenizer contracts are stricter:
@@ -20,6 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   dependencies as typed per-use-case objects (`SendMessageDeps`,
   `ContinueConversationDeps`, `RegenerateReplyDeps`), and the constructor wiring
   left unread after S140 is removed; no behavior change.
+- **Memory**: embedding index status is aggregated in one query for the global
+  configuration and per-conversation status also uses one query; the manual
+  reindex is single-flight and reuses an in-flight run, and disabling embeddings
+  cancels a running reindex and leaves the state idle.
 
 ### Fixed
 
@@ -30,6 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Context**: summary chunking no longer repeats a token-count probe at a
   chunk boundary already known not to fit; chunk boundaries and token budget
   are unchanged.
+- **Memory**: an edit made while an embedding is being computed no longer
+  persists a vector for the stale text, in the eager path and in the reindex;
+  reindex logs no longer include raw error messages or stacks, and a corrupt
+  persisted reindex state falls back to idle.
 
 ### Removed
 

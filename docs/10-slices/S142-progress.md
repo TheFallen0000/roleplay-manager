@@ -1,6 +1,6 @@
 # S142 — Fiabilidad de embeddings
 
-**Estado:** Aprobado
+**Estado:** En progreso
 **Inicio:** 2026-12-06
 **Fin:** —
 
@@ -315,26 +315,104 @@ Obligatorio: toca el comportamiento de retrieval durante el cambio de target.
 
 ## Decisiones
 
-Pendiente (se rellenan durante la implementación; si cambia el RFC, se explica
-aquí).
+Implementación cerrada contra el RFC aprobado, más los fixes de la review.
+
+- **Agregación en una consulta.** `EmbeddingRepository.countStatusGlobal(target)`
+  y `countStatus(conversationId, target)` comparten `countByScope` en Drizzle:
+  una sola consulta con `LEFT JOIN` 1:1 y `SUM CASE`; con `dimension === null`,
+  un `count(*)` sin join. `GetEmbeddingConfigUseCase` deja de recibir
+  `ConversationRepository` y llama `countStatusGlobal` una vez.
+  `ReindexMemoryEmbeddingsUseCase` sustituye el `countStatus` por conversación
+  del final por un único `countStatusGlobal`. El manifiesto del send conserva
+  `countStatus` per-conversación (es su scope).
+- **Scheduler single-flight.** `MemoryEmbeddingReindexService` expone
+  `schedule(): void` (fire-and-forget, coalesce y rerun), `runNow()` (manual,
+  comparte el run activo, espera el rerun y devuelve el resultado final),
+  `whenIdle()` (tests y espera sin timers) y `resumeOnStartup()` (solo programa).
+  Un run nunca se solapa con otro; la cancelación se consulta entre lotes.
+  El estado vive como JSON en `settings` (`embeddings_reindex_state`), lotes de
+  16, `pending` escrito por el PUT en el mismo `setMany` y `running` por el
+  scheduler. Reanudar un state `pending`/`running` escribe `interrupted` antes de
+  continuar y lo limpia al terminar. El run termina `completed` con
+  `errorCode: "provider-unavailable"` si `indexed === 0 && failed > 0`; los
+  fallos parciales dejan `failed > 0` con `errorCode: null`. `resumeOnStartup()`
+  corre en dev y empaquetado, sin gate `packaged`, y no escanea la BD en
+  `idle`/`completed`.
+- **Race create/edit por `text_hash` + escritura condicional.** El eager relee
+  `findById` antes del `upsert` y descarta el vector si el texto cambió o la
+  memoria se borró. El reindex relee una vez por lote con `findByIds` (sin N+1),
+  descarta superseded/deleted sin sumar `failed` y mantiene el `text_hash` del
+  retrieval como última defensa. `textHash` excluye `actor` a propósito.
+- **DTO/state exacto.** `EmbeddingReindexStateDTO` con `status`, `target`,
+  `startedAt`, `finishedAt`, `indexed`, `failed`, `missing`, `errorCode`;
+  `serializeEmbeddingReindexState` emite solo esas claves. `completed` significa
+  que el bucle terminó aunque haya fallos por memoria; `failed` es un aborto
+  inesperado o una interrupción. `missing` conserva la semántica S137: una fila
+  stale con provider/model/dimension válidos cuenta `indexed` (el hash lo cubre
+  el reindex y el retrieval la ignora). JSON corrupto → `idle`.
+- **M1 (resuelto):** `logger.error` ya no recibe el objeto `Error`; solo
+  `errorClass` en el contexto, porque pino serializa `message`/`stack` y podrían
+  arrastrar texto. El test de privacidad aserta sobre el segundo argumento y el
+  sentinel.
+- **M2 (resuelto):** `runNow()` con embeddings desactivados delega en el use
+  case (`manual = true`) y preserva el contrato S137
+  `{indexed: 0, missing: total, failed: 0}`; `schedule()` y `resumeOnStartup()`
+  siguen sin ejecutar en ese caso.
+- **MN1 (resuelto):** `ConfigureEmbeddingOptions` gana `onTargetCleared` y el
+  scheduler `cancel()`. Desactivar embeddings cancela el run en vuelo, deja
+  `idle` y no encadena rerun; el container conecta ambos.
+- **N2:** el tope de polling es de 4 min, fijado por el test; el RFC decía
+  «p. ej. 5 min». Se documenta la desviación.
+- **M3:** la garantía de que el PUT responde `pending` depende del intercalado
+  de microtasks (resolver config antes de escribir `running`); queda como deuda.
+  La UI trata `pending` y `running` igual, así que un `running` inmediato también
+  sería válido.
+- **N1/N4/NN1:** documentados como deuda/NIT en `Deferred` (etiqueta
+  `interrupted` también para un `pending` no iniciado, race de `finishRun` no
+  real en el event loop y camino manual-desactivado fuera del `try/catch`).
 
 ## Verificación
 
-- Tests: pendiente
-- `pnpm check`: pendiente
-- `pnpm build`: pendiente
-- `pnpm audit --prod`: pendiente
-- Release dry-run: pendiente
-- Prueba manual: pendiente
+- **Backend:** 190 archivos / **1389 tests** passed.
+- **Frontend:** **20/20** passed (`embedding-settings.test.tsx`).
+- **Eval:** 6 archivos / **124 tests** passed.
+- **`pnpm check`:** **5/5** (`check:arch` + typecheck + lint).
+- **`git diff --check`:** limpio.
+- **`pnpm build`:** pendiente de release checks (`slice-release`).
+- **`pnpm audit --prod`:** pendiente de release checks (`slice-release`).
+- **Release dry-run:** no aplica (sin cambios de packaging, lockfile ni módulos
+  nativos).
+- **Prueba manual:** no realizada; la UI está cubierta por tests de componente.
+- **Alcance:** sin migración, sin dependencias nuevas, sin cambios en
+  `package.json`/lockfile ni en `EXPORT_SCHEMA_VERSION`; umbrales de S136/S137
+  intactos.
 
 ## Review
 
-- **Estado:** pendiente
-- **Informe:** `docs/10-slices/S142-review.md`
-- **Bloqueantes resueltos:** —
+- **Estado:** PASS WITH NOTES
+- **Informe:** `docs/10-slices/S142-review.md` (primera review y segunda review de
+  fixes, ambas PASS WITH NOTES).
+- **Resueltos:** M1 (logs sin `message`/`stack`), M2 (POST manual desactivado
+  conserva el contrato S137), M4 (comentario obsoleto del test de frontend) y
+  MN1 (desactivar cancela el run en vuelo).
+- **Deuda:** M3 (garantía `pending` por microtasks, sin test de integración),
+  N1–N4 y NN1. Detalle en `Deferred`.
 
 ## Deferred
 
+- **M3:** la garantía `pending` del PUT descansa en el intercalado de
+  microtasks; considerar `setImmediate`/`queueMicrotask` explícito y un test de
+  integración con los repos reales. La UI ya acepta `running` inmediato.
+- **N1:** `resumeOnStartup()` etiqueta `interrupted` también a un `pending` que
+  nunca arrancó; sin impacto funcional.
+- **N2:** tope de polling de 4 min frente al «p. ej. 5 min» del RFC; aceptado y
+  fijado por test.
+- **N3:** el JSON corrupto se parsea en silencio en el GET (warn solo en
+  `resumeOnStartup`) para no generar ruido por petición.
+- **N4:** la race de `finishRun` no es real en el event loop; si se quiere
+  blindaje explícito, mover `activeRun = null` a un `finally` de `runLoop`.
+- **NN1:** el camino manual-desactivado queda fuera del `try/catch` del
+  scheduler; mismo comportamiento de error que S137, sin regresión.
 - Reintentos automáticos con backoff por proveedor (coherente con §06; hoy
   fallos por memoria se cuentan y reintentan con el botón manual).
 - Límite de coste/ventana del reindex remoto (volumen pequeño, timeout por
@@ -346,4 +424,18 @@ aquí).
 
 ## Commits
 
-1. `docs(slice): add S142 RFC`
+1. `a46344f` `docs(slice): add S142 RFC`
+2. `7ef39a4` `docs(slice): approve S142 RFC`
+3. `6ebcd66` `docs(slice): add S142 test plan`
+4. `67edf8c` `test(backend): add S142 red tests for embedding reliability`
+5. `0ea544e` `test(eval): add S142 target change regression`
+6. `3a47d46` `test(frontend): add S142 reindex status tests`
+7. `61f96a3` `docs(slice): record S142 red tests`
+8. `880eab5` `feat(shared): add embedding reindex state DTO`
+9. `6b23dbc` `feat(backend): add automatic embedding reindex and conditional writes`
+10. `ccc58bd` `feat(frontend): show embedding reindex progress`
+11. `36bff3b` `test(eval): align S142 mocks with the reindex contract`
+12. `751dd65` `fix(backend): harden reindex logging and disabled manual runs`
+13. `ccbd3a6` `docs(slice): add S142 review report`
+14. `6fd1fa4` `fix(backend): cancel in-flight reindex when embeddings are disabled`
+15. `8ab54b3` `docs(slice): record S142 fix review and MN1`
