@@ -272,9 +272,46 @@ Obligatorio: toca el comportamiento de retrieval durante el cambio de target.
 
 ## Red tests
 
-- **Comando:** pendiente
-- **Fallo esperado:** pendiente
-- **Salida relevante:** pendiente
+- **Backend:** `pnpm --filter @workspace/backend test --reporter=dot` →
+  **8 archivos / 29 tests rojos** de 190 archivos / 1354 tests. Fallan
+  exactamente los 8 archivos de S142:
+  - `embedding-reindex-state.test.ts` y
+    `memory-embedding-reindex.service.test.ts`: import-red
+    (`Cannot find module`).
+  - `get-embedding-config.use-case.test.ts`: `TS2554` (3 args vs 4),
+    `Cannot read properties of undefined (reading 'list')` y `reindex` ausente.
+  - `configure-embedding.use-case.test.ts`: `TS2554` (2 vs 3),
+    `embeddings_reindex_state` no escrito.
+  - `reindex-memory-embeddings.use-case.test.ts`: `execute(options?)` no acepta
+    argumentos, `countStatusGlobal`/`findByIds` a 0, `onProgress`/`shouldStop`
+    ignorados.
+  - `memory-embedding.service.test.ts`: `memoryRepository` no existe en deps;
+    `findById` no se llama y se hace `upsert` tras editar/borrar.
+  - `drizzle-memory-embedding.repository.test.ts`:
+    `repository.countStatusGlobal is not a function`.
+  - `settings-embedding.routes.test.ts`: `reindex` no existe en el DTO; POST
+    devuelve 500 con la dep antigua.
+- **Frontend:**
+  `pnpm --filter @workspace/frontend exec vitest run src/components/provider/embedding-settings.test.tsx`
+  → **16 failed / 4 passed**. Fallos por claves i18n ausentes
+  (`embeddingReindexPending`/`Completed`), componente que ignora
+  `config.reindex` y ausencia de polling; sin `Cannot find module` ni mocks
+  desalineados.
+- **Typecheck backend:** `pnpm --filter @workspace/backend exec tsc --noEmit` →
+  type-red por `EmbeddingReindexStateDTO`, `countStatusGlobal`, `findByIds`,
+  `memoryRepository`, `execute(options?)`, aridad de constructores y `reindex`.
+- **Eval:** `pnpm --filter @workspace/backend eval` → **6 archivos / 124 tests
+  verdes**. El escenario nuevo de cambio de target es un guard de regresión
+  (A indexado → semántico; B sin reindexar → léxico bit-igual; B reindexado →
+  semántico), no un test rojo: el comportamiento de invalidación por target ya
+  existe; lo nuevo es el disparo automático, cubierto en unit tests. No se
+  tocaron umbrales.
+- **Verificación del rojo:** los fallos son por símbolo/API inexistente o
+  aserción de comportamiento nuevo, no por mocks mal tipados. Pasan como guardas
+  los casos de «sin cambio»/«slot inactivo», los tests antiguos de reindex y los
+  casos preexistentes de GET/repo.
+- **Lint/diff:** `pnpm --filter @workspace/backend lint`,
+  `pnpm --filter @workspace/frontend lint` y `git diff --check` limpios.
 
 ## Decisiones
 
