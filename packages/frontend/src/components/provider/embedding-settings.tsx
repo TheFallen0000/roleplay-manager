@@ -39,6 +39,9 @@ import {
 import { formatApiError } from "@/lib/format-api-error"
 import { useTranslation } from "@/lib/hooks/use-translation"
 
+import { EmbeddingReindexStatus } from "./embedding-reindex-status"
+import { useEmbeddingReindexPolling } from "./use-embedding-reindex-polling"
+
 const DISABLED_PROVIDER = "disabled"
 
 const PROVIDER_LABELS: Record<ProviderId, string> = {
@@ -91,12 +94,14 @@ export function EmbeddingSettings() {
     }
   }, [applyConfig])
 
-  const refreshConfig = useCallback(async () => {
+  const refreshConfig = useCallback(async (): Promise<boolean> => {
     try {
       applyConfig(await getEmbeddingConfig())
       setLoadError(null)
+      return true
     } catch (error) {
       setLoadError(error as Error)
+      return false
     }
   }, [applyConfig])
 
@@ -122,6 +127,13 @@ export function EmbeddingSettings() {
   const activeModel = provider
     ? (models[modelSlot(provider)] ?? "")
     : ""
+
+  const reindexStatus = config?.reindex.status
+  const { restart: restartReindexPolling } = useEmbeddingReindexPolling({
+    status: reindexStatus,
+    refresh: refreshConfig,
+  })
+  const reindexInProgress = reindexing || reindexStatus === "running"
 
   const handleProviderChange = (next: string | null) => {
     setSaveError(null)
@@ -166,6 +178,7 @@ export function EmbeddingSettings() {
     try {
       await reindexMemoryEmbeddings()
       await refreshConfig()
+      restartReindexPolling()
       setReindexDone(true)
     } catch (error) {
       setReindexError(error as Error)
@@ -316,6 +329,10 @@ export function EmbeddingSettings() {
               ) : null}
             </div>
 
+            {config ? (
+              <EmbeddingReindexStatus reindex={config.reindex} />
+            ) : null}
+
             {saveError ? (
               <Alert variant="destructive">
                 <ShieldAlertIcon />
@@ -329,7 +346,9 @@ export function EmbeddingSettings() {
             {reindexError ? (
               <Alert variant="destructive">
                 <ShieldAlertIcon />
-                <AlertTitle>{t("providers.embeddingReindexFailed")}</AlertTitle>
+                <AlertTitle>
+                  {t("providers.embeddingReindexRequestFailed")}
+                </AlertTitle>
                 <AlertDescription>
                   {formatApiError(reindexError, t("common.unknownError"))}
                 </AlertDescription>
@@ -342,14 +361,14 @@ export function EmbeddingSettings() {
                 variant="outline"
                 size="sm"
                 onClick={() => void handleReindex()}
-                disabled={reindexing || !config?.enabled}
+                disabled={reindexInProgress || !config?.enabled}
               >
-                {reindexing ? (
+                {reindexInProgress ? (
                   <Spinner />
                 ) : (
                   <RefreshCwIcon className="size-3.5" />
                 )}
-                {reindexing
+                {reindexInProgress
                   ? t("providers.embeddingReindexRunning")
                   : t("providers.embeddingReindex")}
               </Button>
