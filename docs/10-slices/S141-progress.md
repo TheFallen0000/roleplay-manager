@@ -111,8 +111,9 @@ exponencial sale porque `fits(start, start + good + step)` es `false` con
 transcripción), esa misma longitud `good + step` se vuelve a evaluar en la
 primera iteración de la búsqueda binaria (`bad = min(remaining, good + step) + 1`
 ⇒ `high = good + step`, y el primer `mid` es `ceil((good + high) / 2)`). Es una
-llamada extra a `countPrompt` por chunk, sin impacto de corrección (aceptado en
-`S140-review.md` nit 4 y `S140-progress.md:611-614`).
+llamada extra a `countPrompt` en ese subcaso (`step === 1`), no en todos los
+chunks, sin impacto de corrección (aceptado en `S140-review.md` nit 4 y
+`S140-progress.md:611-614`).
 
 ### Restricciones
 
