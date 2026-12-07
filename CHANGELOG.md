@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `GenerateSummaryDeps`.
 - **Context**: summary chunking is no longer quadratic; the chunk boundaries and
   token budget are unchanged.
+- **Backend**: the send, continue and regenerate reply use cases take their
+  dependencies as typed per-use-case objects (`SendMessageDeps`,
+  `ContinueConversationDeps`, `RegenerateReplyDeps`), and the constructor wiring
+  left unread after S140 is removed; no behavior change.
 
 ### Fixed
 
@@ -23,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   after a 404 (for example a wrong base URL), usage-only chunks are typed
   correctly, and the context usage badge no longer relies on a hidden test-only
   node.
+- **Context**: summary chunking no longer repeats a token-count probe at a
+  chunk boundary already known not to fit; chunk boundaries and token budget
+  are unchanged.
 
 ### Removed
 

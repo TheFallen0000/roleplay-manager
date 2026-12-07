@@ -116,8 +116,9 @@ pnpm check:arch && pnpm check && pnpm build
    o el budget cambiara, el trace cambia — mantener `budget=150` y `countText: () => 0` fijos (aditivo 4 ≤ 150).
 4. **Sobre-refactor de helpers.** Cambiar solo el núcleo de construcción (`build*UseCaseWithEngine` + probes);
    conservar los wrappers finos. No arrastrar dependencias muertas al objeto `XDeps` (T4 lo detecta).
-5. **Corrección al RFC:** «una llamada extra por chunk» (RFC :114) es impreciso — el probe redundante solo ocurre en el
-   sub-caso `step === 1` (primer prefijo cabe, el segundo no). Para `step ≥ 2` (potencias de 2) el primer `mid =
-   good + ceil(step/2)` es un probe **nuevo** y el fix es no-op en límites **y** en nº de llamadas. El fix D3
-   (`high = exhausted ? remaining : good + step - 1`) es exactamente equivalente al `bad`/`high` anterior en límites;
-   S140-N3-EQ con 0 diffs es la prueba de que no cambió ningún borde.
+5. **Corrección al RFC:** «una llamada extra por chunk» (RFC :114) es impreciso — la repetición inmediata del probe
+   solo ocurre en el sub-caso `step === 1` (primer prefijo cabe, el segundo no). Para `step ≥ 2` (potencias de 2) el
+   primer `mid` binario sigue siendo `good + ceil(step/2)`; cuando el prefijo máximo es exactamente `good + step - 1`,
+   el código anterior volvía a sondear `good + step` al final y el nuevo lo evita, así que el conteo de llamadas es
+   igual o menor y los límites no cambian. El fix D3 (`high = exhausted ? remaining : good + step - 1`) es
+   equivalente al `bad`/`high` anterior en límites; S140-N3-EQ con 0 diffs es la prueba de que no cambió ningún borde.

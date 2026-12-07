@@ -1,8 +1,8 @@
 # S141 — Limpieza de constructores de send/continue/regenerate
 
-**Estado:** Aprobado
+**Estado:** En progreso
 **Inicio:** 2026-12-06
-**Fin:** —
+**Fin:** — (pendiente de merge; hash por confirmar)
 
 > `Draft` → `Aprobado` → `En progreso` → `Completado`.
 > Solo el usuario cambia `Draft` a `Aprobado`.
@@ -368,31 +368,91 @@ contexto:
 
 ## Decisiones
 
-*(pendiente — se completará en la etapa de implementación; el RFC no cambia salvo
-que se indique aquí.)*
+Se implementan las cuatro decisiones aprobadas en el RFC, sin reabrirlas:
+
+- **D1-B — objeto de dependencias tipado.** Los tres use cases declaran y
+  exportan su propia interfaz (`SendMessageDeps` con 7 claves,
+  `ContinueConversationDeps` con 5, `RegenerateReplyDeps` con 4) y el constructor
+  pasa a `constructor(private readonly deps: XDeps) {}`, con todas las lecturas
+  internas en `this.deps.<x>`. No quedan parámetros posicionales. Las claves
+  declaradas coinciden exactamente con las que cada use case lee: send conserva
+  `messageHistoryRepository`, `logger` y `decayMemories`; continue conserva
+  `messageHistoryRepository`; regenerate no lleva `messageHistoryRepository`.
+- **D4-A — interfaces independientes.** Sin base compartida; cada `XDeps`
+  declara solo lo que su use case lee (send ⊃ continue no es una cadena limpia
+  respecto a regenerate, así que no se fuerza jerarquía).
+- **D2-A — `tokenCalibration?` sigue opcional.** No se hizo requerido: S140 N1
+  solo exigió los **métodos** del puerto, no la inyección, y el guard
+  `if (reply.usage && this.deps.tokenCalibration)` ya era correcto. El container
+  sigue inyectándolo en los tres sitios.
+- **D3-A — fix del probe redundante en `splitIntoChunks`.**
+  `generate-summary.use-case.ts` sustituye `bad`/`high` por
+  `const exhausted = good + step > remaining` y
+  `high = exhausted ? remaining : good + step - 1`. Además de eliminar la
+  repetición inmediata del probe fallido en el subcaso `step === 1`, el fix
+  también evita el re-probe terminal de `good + step` cuando el prefijo máximo
+  es exactamente `good + step - 1` (review nit 1): el conteo de llamadas es igual
+  o menor y los límites no cambian bajo la monotonía documentada de
+  `countPrompt`. `low = good`, la regla de mensaje único y el chequeo aditivo
+  quedan intactos.
+
+Decisiones de implementación aprendidas:
+
+- **Container.** `app-container.ts` pasa los tres objetos de dependencias;
+  send/continue mantienen `messageHistoryRepository: messageRepository` y
+  regenerate lo omite. Sigue siendo el único punto de wiring de producción.
+- **Helpers de test.** `build*UseCaseWithEngine` conservan la **firma posicional
+  de engine-wiring** porque `buildRealChatEngine` sigue necesitando el wiring
+  completo para construir el `ChatEngine` real; lo único que cambia es el objeto
+  que recibe el use case. Así los call sites de los tests no se reescriben.
+- **Contratos T1–T4 type-only.** Los helpers `assert*DepsContract` son
+  intencionadamente de solo tipo: se referencian con `void fn` y nunca se
+  ejecutan, cubriendo `satisfies XDeps`, `tokenCalibration` opcional y el exceso
+  de propiedad con `@ts-expect-error`. Los antiguos probes posicionales de S140
+  y los `*BaseArgs` se retiraron.
+- **Sin cambio de comportamiento.** Eventos SSE, errores, títulos, resúmenes,
+  tool calls, decay sweep, calibración y orden de operaciones son idénticos; el
+  cambio es de forma del constructor y del conteo de probes, no de resultados.
 
 ## Verificación
 
-*(pendiente)*
+Ejecutada por el orquestador el 2026-12-06 sobre el HEAD de la rama:
 
-- Tests: ...
-- `pnpm check`: ...
-- `pnpm build`: ...
-- `pnpm audit --prod`: ...
-- Release dry-run: no aplica (sin cambios de dependencias/lockfile/nativos).
-- Prueba manual: no aplica (sin cambios de UI ni de comportamiento observable).
+- `pnpm --filter @workspace/backend typecheck`: **verde**.
+- `pnpm --filter @workspace/backend exec vitest run generate-summary
+  send-message continue-conversation regenerate-reply`: **4 archivos / 53 tests
+  en verde**, incluido `S141-N3-PROBE` con `[1, 2]` (antes `[1, 2, 2]`) y todos
+  los `S140-N3-EQ` con 0 diffs.
+- `pnpm --filter @workspace/backend test -- --reporter=dot`: **188 archivos /
+  1337 tests en verde**.
+- `pnpm check`: **arch 7/7, typecheck 5/5, lint 5/5**.
+- `git diff --check`: **limpio** (sin salida).
+- `pnpm build`, `pnpm audit --prod` y `pnpm --filter @workspace/backend eval`:
+  **pendientes** para la etapa de release.
+- Release dry-run de empaquetado: **no aplica** (sin cambios de dependencias,
+  lockfile, módulos nativos ni empaquetado).
+- Prueba manual de UI: **no aplica** (sin cambios de UI ni de comportamiento
+  observable).
 
 ## Review
 
-- **Estado:** pendiente
+- **Estado:** PASS
 - **Informe:** `docs/10-slices/S141-review.md`
-- **Bloqueantes resueltos:** ...
+- **Bloqueantes resueltos:** ninguno; no hubo blockers ni majors.
+- **Nit 1** (el test plan infravaloraba el alcance del fix D3): resuelto en esta
+  etapa de docs, corrigiendo el riesgo 5 de `S141-test-plan.md`.
+- **Nit 2** (los helpers de contrato son type-only y no detectan una dependencia
+  declarada pero no leída): informativo, diferido en `Deferred`.
 
 ## Deferred
 
-- *(se anotarán aquí los nits que surjan en el review y no bloqueen.)*
-- N3 — monotonía de `countPrompt`: supuesto ya documentado en S140; se mantiene
-  como premisa del fix D3.
+- **Nit 2 del review.** Los helpers `assert*DepsContract` solo comprueban el
+  contrato en tiempo de compilación; una futura dependencia declarada pero no
+  leída no la detectarían. La cubren `check:arch`/review. Sin acción ahora.
+- **Monotonía de `countPrompt`.** Supuesto documentado desde S140 y premisa del
+  fix D3; si una implementación dejara de ser monótona, los límites de chunk
+  podrían cambiar. Fakes y `gpt-tokenizer` son monótonos y el factor de
+  calibración está clampado a `[0.5, 2.0]`.
 
 ## Riesgos
 
@@ -407,9 +467,15 @@ que se indique aquí.)*
 
 ## Commits
 
-Secuencia recomendada (no se crean aquí; los crea el orquestador/implementador):
+En la rama `chore/S141-constructor-cleanup`:
 
-1. `docs(slice): add S141 RFC`
-2. `test(conversation): add S141 red tests for typed deps and fits probe`
-3. `refactor(conversation): switch send/continue/regenerate to typed deps`
-4. `docs(slice): complete S141 documentation`
+1. `7d32a7a` `docs(slice): add S141 RFC`
+2. `f89711c` `docs(slice): approve S141 RFC and record decisions`
+3. `9889325` `docs(slice): add S141 test plan`
+4. `566b844` `test(conversation): add S141 red tests for typed deps and fits probe`
+5. `62e3811` `refactor(conversation): switch reply use cases to typed deps`
+6. `5d91c51` `fix(summary): avoid redundant chunk probe`
+7. `4e8260f` `docs(slice): add S141 review report`
+8. `docs(slice): complete S141 documentation` — **hash pendiente** (este cambio)
+9. `docs(slice): record S141 release readiness` — **hash pendiente** (etapa de
+   release)
