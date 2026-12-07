@@ -313,33 +313,33 @@ contexto:
 
 ## Criterios de aceptación
 
-- [ ] `SendMessageDeps`, `ContinueConversationDeps` y `RegenerateReplyDeps`
+- [x] `SendMessageDeps`, `ContinueConversationDeps` y `RegenerateReplyDeps`
       declarados (interfaces independientes, sin base compartida) junto a sus
       use cases; cada uno lista solo las dependencias que su use case lee.
-- [ ] Los tres constructores pasan a `constructor(private readonly deps: XDeps)`
+- [x] Los tres constructores pasan a `constructor(private readonly deps: XDeps)`
       y todas las referencias internas son `this.deps.<x>`; no queda ningún
       parámetro posicional.
-- [ ] Dependencias muertas eliminadas de los tres constructores:
+- [x] Dependencias muertas eliminadas de los tres constructores:
       send (12), continue (13), regenerate (14), según la lista verificada;
       `logger`/`decayMemories` permanecen en send y `messageHistoryRepository`
       en send/continue.
-- [ ] `chatEngine` es **requerido en tiempo de compilación** en los tres `XDeps`
+- [x] `chatEngine` es **requerido en tiempo de compilación** en los tres `XDeps`
       (un objeto sin `chatEngine` no compila); los `@ts-expect-error` de S140 N2
       se reescriben contra el objeto `XDeps` y no contra posiciones.
-- [ ] `tokenCalibration` sigue **opcional** en los tres `XDeps` y el guard
+- [x] `tokenCalibration` sigue **opcional** en los tres `XDeps` y el guard
       `if (reply.usage && this.deps.tokenCalibration)` se conserva.
-- [ ] `splitIntoChunks` aplica el fix D3 (`exhausted` + `high` ajustado) y los
+- [x] `splitIntoChunks` aplica el fix D3 (`exhausted` + `high` ajustado) y los
       tests `S140-N3-EQ` siguen en verde con 0 diffs; el nuevo test
       `S141-N3-PROBE` fija el conteo mínimo de `countPrompt`.
-- [ ] Container (`app-container.ts:626-688`) actualizado a los tres objetos de
-      dependencias; los 6 helpers de test actualizados y sin plomear deps
+- [x] Container (`app-container.ts:626-688`) actualizado a los tres objetos de
+      dependencias; los 6 helpers de test actualizados y sin arrastrar deps
       muertas en el use case.
-- [ ] Sin cambios en `context-policy.ts` (S138), ni en `TokenCounterPort`/
+- [x] Sin cambios en `context-policy.ts` (S138), ni en `TokenCounterPort`/
       `TokenCalibrationPort`/`BoundTokenCounter`/golden (S139), ni en RAG.
-- [ ] Tests backend/frontend, `pnpm --filter @workspace/backend eval`,
+- [x] Tests backend/frontend, `pnpm --filter @workspace/backend eval`,
       `pnpm check`, `pnpm build`, `pnpm audit --prod` y `git diff --check` en
       verde; **0 diffs** de comportamiento.
-- [ ] Sin version bump ni movimiento de `[Unreleased]` a una versión; la
+- [x] Sin version bump ni movimiento de `[Unreleased]` a una versión; la
       limpieza queda documentada bajo `[Unreleased]`.
 
 ## Red tests
@@ -427,8 +427,12 @@ Ejecutada por el orquestador el 2026-12-06 sobre el HEAD de la rama:
   1337 tests en verde**.
 - `pnpm check`: **arch 7/7, typecheck 5/5, lint 5/5**.
 - `git diff --check`: **limpio** (sin salida).
-- `pnpm build`, `pnpm audit --prod` y `pnpm --filter @workspace/backend eval`:
-  **pendientes** para la etapa de release.
+- `pnpm --filter @workspace/frontend exec vitest run`: **99 archivos / 534 tests
+  en verde** (etapa de release).
+- `pnpm --filter @workspace/backend eval`: **6 archivos / 123 tests en verde**
+  (etapa de release).
+- `pnpm build`: **4/4 tareas** correctas (etapa de release).
+- `pnpm audit --prod`: **sin vulnerabilidades conocidas** (etapa de release).
 - Release dry-run de empaquetado: **no aplica** (sin cambios de dependencias,
   lockfile, módulos nativos ni empaquetado).
 - Prueba manual de UI: **no aplica** (sin cambios de UI ni de comportamiento
@@ -476,6 +480,6 @@ En la rama `chore/S141-constructor-cleanup`:
 5. `62e3811` `refactor(conversation): switch reply use cases to typed deps`
 6. `5d91c51` `fix(summary): avoid redundant chunk probe`
 7. `4e8260f` `docs(slice): add S141 review report`
-8. `docs(slice): complete S141 documentation` — **hash pendiente** (este cambio)
-9. `docs(slice): record S141 release readiness` — **hash pendiente** (etapa de
-   release)
+8. `6098d99` `docs(slice): complete S141 documentation`
+9. `docs(slice): record S141 release readiness` — **hash pendiente** (este
+   cambio)

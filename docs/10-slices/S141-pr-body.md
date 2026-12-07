@@ -61,9 +61,12 @@ Run on the branch HEAD (base `9a62e01`, `master`):
   tests pass.
 - `pnpm check`: pass (`check:arch` 7/7, typecheck 5/5, lint 5/5).
 - `git diff --check`: clean.
-- `pnpm build`, `pnpm audit --prod` and the backend eval run in the release
-  stage; release dry-run is not applicable (no dependency, lockfile, native
-  module or packaging change).
+- `pnpm --filter @workspace/frontend exec vitest run`: 99 files / 534 tests
+  pass.
+- `pnpm --filter @workspace/backend eval`: 6 files / 123 tests pass.
+- `pnpm build`: 4/4 tasks pass; `pnpm audit --prod`: no known vulnerabilities.
+- Release dry-run is not applicable (no dependency, lockfile, native module or
+  packaging change).
 
 ## Checklist
 
