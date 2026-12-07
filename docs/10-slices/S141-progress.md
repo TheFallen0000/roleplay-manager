@@ -1,8 +1,8 @@
 # S141 — Limpieza de constructores de send/continue/regenerate
 
-**Estado:** En progreso
+**Estado:** Completado
 **Inicio:** 2026-12-06
-**Fin:** — (pendiente de merge; hash por confirmar)
+**Fin:** 2026-12-06 (pendiente de merge; hash por confirmar)
 
 > `Draft` → `Aprobado` → `En progreso` → `Completado`.
 > Solo el usuario cambia `Draft` a `Aprobado`.
@@ -481,5 +481,10 @@ En la rama `chore/S141-constructor-cleanup`:
 6. `5d91c51` `fix(summary): avoid redundant chunk probe`
 7. `4e8260f` `docs(slice): add S141 review report`
 8. `6098d99` `docs(slice): complete S141 documentation`
-9. `docs(slice): record S141 release readiness` — **hash pendiente** (este
-   cambio)
+9. `d00cdf5` `docs(slice): record S141 release readiness`
+10. `docs(slice): mark S141 complete after merge` — **hash pendiente** (este
+    cambio)
+
+El slice se mergeó con squash en `2d2918b` (PR #169) el 2026-12-06; CI verde en
+la PR y en `master`. Las entradas de `CHANGELOG` quedan bajo `[Unreleased]` para
+el próximo lote de release.
