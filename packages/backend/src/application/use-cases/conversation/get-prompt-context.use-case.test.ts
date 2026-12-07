@@ -121,13 +121,15 @@ const buildCharacterRepo = (): CharacterRepository => ({
   updateProfileImageAssetId: async () => {},
 })
 
-const buildMemoryRepo = (memories: Memory[]): MemoryRepository => ({
-  findById: async () => null,
-  findByConversationId: async () => memories,
-  create: async (m) => m,
-  update: async (m) => m,
-  deleteById: async () => {},
-})
+const buildMemoryRepo = (memories: Memory[]): MemoryRepository =>
+  ({
+    findById: async () => null,
+    findByIds: async () => memories,
+    findByConversationId: async () => memories,
+    create: async (m) => m,
+    update: async (m) => m,
+    deleteById: async () => {},
+  }) as MemoryRepository
 
 const buildSummaryRepo = (summary: Summary | null): SummaryRepository => ({
   findById: async () => summary,

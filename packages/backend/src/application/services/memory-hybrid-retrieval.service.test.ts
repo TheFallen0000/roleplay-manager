@@ -8,6 +8,7 @@ import type {
   EmbeddingRepository,
   MemoryEmbeddingRecord,
 } from "../../domain/ports/embedding.repository"
+import type { MemoryRepository } from "../../domain/ports/memory.repository"
 import type { ProviderInstanceRepository } from "../../domain/ports/provider-instance.repository"
 import type {
   ProviderPort,
@@ -108,6 +109,14 @@ const buildHarness = (
       ? createDeterministicEmbeddingProvider()
       : options.adapter
   const rows = options.rows ?? []
+  const memoryRepository = {
+    findById: async () => null,
+    findByIds: async () => [],
+    findByConversationId: async () => [],
+    create: async (memory: Memory) => memory,
+    update: async (memory: Memory) => memory,
+    deleteById: async () => {},
+  } as MemoryRepository
   const repository: EmbeddingRepository = {
     upsert: vi.fn(async (record) => {
       const index = rows.findIndex((row) => row.memoryId === record.memoryId)
@@ -126,11 +135,16 @@ const buildHarness = (
     deleteByMemoryIds: vi.fn(async () => {}),
     listMissingForConversation: vi.fn(async () => []),
     countStatus: vi.fn(async () => ({ indexed: rows.length, missing: 0 })),
-  }
+    countStatusGlobal: vi.fn(async () => ({
+      indexed: rows.length,
+      missing: 0,
+    })),
+  } as EmbeddingRepository
   const embeddingService = new MemoryEmbeddingService({
     repository,
     registry: buildRegistry(adapter ?? null),
     providerInstanceRepository,
+    memoryRepository,
   })
   const hybrid = new MemoryHybridRetrievalService({
     embeddingService,

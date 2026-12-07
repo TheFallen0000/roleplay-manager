@@ -59,13 +59,15 @@ const buildProposal = (
 const buildMemoryRepo = (
   existing: Memory | null = buildMemory(),
   conversationMemories: Memory[] = [],
-): MemoryRepository => ({
-  findById: vi.fn(async () => existing),
-  findByConversationId: vi.fn(async () => conversationMemories),
-  create: vi.fn(async (memory: Memory) => memory),
-  update: vi.fn(async (memory: Memory) => memory),
-  deleteById: vi.fn(async () => {}),
-})
+): MemoryRepository =>
+  ({
+    findById: vi.fn(async () => existing),
+    findByIds: vi.fn(async () => (existing ? [existing] : [])),
+    findByConversationId: vi.fn(async () => conversationMemories),
+    create: vi.fn(async (memory: Memory) => memory),
+    update: vi.fn(async (memory: Memory) => memory),
+    deleteById: vi.fn(async () => {}),
+  }) as MemoryRepository
 
 const buildProposalRepo = (
   proposals: MemoryChangeProposal[],

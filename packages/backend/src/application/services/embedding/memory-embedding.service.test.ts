@@ -5,6 +5,7 @@ import type {
   ProviderInstanceRepository,
 } from "../../../domain/ports/provider-instance.repository"
 import type { EmbeddingRepository } from "../../../domain/ports/embedding.repository"
+import type { MemoryRepository } from "../../../domain/ports/memory.repository"
 import type {
   ProviderPort,
   ProviderRegistry,
@@ -20,13 +21,14 @@ const now = new Date("2026-11-21T12:00:00.000Z")
 
 const mkMemory = (
   overrides: {
+    id?: string
     title?: string
     description?: string
     actor?: string
   } = {},
 ): Memory =>
   Memory.create({
-    id: "mem-1",
+    id: overrides.id ?? "mem-1",
     conversationId: "conv-1",
     actor: overrides.actor ?? "Nadie",
     title: overrides.title ?? "El dragón escupe fuego",
@@ -38,14 +40,33 @@ const mkMemory = (
     updatedAt: now,
   })
 
-const buildRepository = (): EmbeddingRepository => ({
-  upsert: vi.fn(async () => {}),
-  findByMemoryIds: vi.fn(async () => []),
-  deleteByMemoryId: vi.fn(async () => {}),
-  deleteByMemoryIds: vi.fn(async () => {}),
-  listMissingForConversation: vi.fn(async () => []),
-  countStatus: vi.fn(async () => ({ indexed: 0, missing: 0 })),
-})
+const buildRepository = (): EmbeddingRepository =>
+  ({
+    upsert: vi.fn(async () => {}),
+    findByMemoryIds: vi.fn(async () => []),
+    deleteByMemoryId: vi.fn(async () => {}),
+    deleteByMemoryIds: vi.fn(async () => {}),
+    listMissingForConversation: vi.fn(async () => []),
+    countStatus: vi.fn(async () => ({ indexed: 0, missing: 0 })),
+    countStatusGlobal: vi.fn(async () => ({ indexed: 0, missing: 0 })),
+  }) as EmbeddingRepository
+
+const buildMemoryRepository = (memories: Memory[] = []) => {
+  const store = new Map(memories.map((memory) => [memory.id, memory]))
+  const repository = {
+    findById: vi.fn(async (id: string) => store.get(id) ?? null),
+    findByIds: vi.fn(async (ids: string[]) =>
+      ids
+        .map((id) => store.get(id))
+        .filter((memory): memory is Memory => memory !== undefined),
+    ),
+    findByConversationId: vi.fn(async () => []),
+    create: vi.fn(async (memory: Memory) => memory),
+    update: vi.fn(async (memory: Memory) => memory),
+    deleteById: vi.fn(async () => {}),
+  } as unknown as MemoryRepository
+  return { repository, store }
+}
 
 const buildInstance = (
   id: string,
@@ -90,14 +111,19 @@ const buildService = (
   options: {
     registry?: ProviderRegistry
     instanceRepository?: ProviderInstanceRepository
+    memories?: Memory[]
   } = {},
-) =>
-  new MemoryEmbeddingService({
+) => {
+  const memoryRepository = buildMemoryRepository(options.memories)
+  const service = new MemoryEmbeddingService({
     repository,
     registry: options.registry ?? buildRegistry(adapter),
     providerInstanceRepository:
       options.instanceRepository ?? buildInstanceRepository(),
+    memoryRepository: memoryRepository.repository,
   })
+  return { service, memoryRepository }
+}
 
 describe("MemoryEmbeddingService", () => {
   it("persists an L2-normalized vector with the active provider/model/dimension", async () => {
@@ -112,8 +138,10 @@ describe("MemoryEmbeddingService", () => {
         dimension: 2,
       })),
     }
-    const service = buildService(adapter, repository)
     const memory = mkMemory()
+    const { service } = buildService(adapter, repository, {
+      memories: [memory],
+    })
 
     const record = await service.embedMemory({
       memory,
@@ -147,10 +175,13 @@ describe("MemoryEmbeddingService", () => {
         dimension: 2,
       })),
     }
-    const service = buildService(adapter, repository)
+    const memory = mkMemory()
+    const { service } = buildService(adapter, repository, {
+      memories: [memory],
+    })
 
     const record = await service.embedMemory({
-      memory: mkMemory(),
+      memory,
       config: { ...config, dimension: null },
     })
 
@@ -161,7 +192,7 @@ describe("MemoryEmbeddingService", () => {
   })
 
   it("hashes title + description and ignores the actor", () => {
-    const service = buildService(createDeterministicEmbeddingProvider())
+    const { service } = buildService(createDeterministicEmbeddingProvider())
     const base = mkMemory({ actor: "Nadie" })
     const otherActor = mkMemory({ actor: "Lyra" })
     const otherTitle = mkMemory({ title: "El wyrm exhala llamas" })
@@ -175,26 +206,30 @@ describe("MemoryEmbeddingService", () => {
 
   it("returns null without persisting when the provider has no embed method", async () => {
     const repository = buildRepository()
-    const service = buildService(
+    const memory = mkMemory()
+    const { service } = buildService(
       createDeterministicEmbeddingProvider({ missingEmbed: true }),
       repository,
+      { memories: [memory] },
     )
 
     await expect(
-      service.embedMemory({ memory: mkMemory(), config }),
+      service.embedMemory({ memory, config }),
     ).resolves.toBeNull()
     expect(repository.upsert).not.toHaveBeenCalled()
   })
 
   it("swallows provider failures and leaves the memory without a vector", async () => {
     const repository = buildRepository()
-    const service = buildService(
+    const memory = mkMemory()
+    const { service } = buildService(
       createDeterministicEmbeddingProvider({ fail: true }),
       repository,
+      { memories: [memory] },
     )
 
     await expect(
-      service.embedMemory({ memory: mkMemory(), config }),
+      service.embedMemory({ memory, config }),
     ).resolves.toBeNull()
     expect(repository.upsert).not.toHaveBeenCalled()
   })
@@ -209,10 +244,13 @@ describe("MemoryEmbeddingService", () => {
         throw new Error("timed out")
       }),
     }
-    const service = buildService(timeout, repository)
+    const memory = mkMemory()
+    const { service } = buildService(timeout, repository, {
+      memories: [memory],
+    })
 
     await expect(
-      service.embedMemory({ memory: mkMemory(), config }),
+      service.embedMemory({ memory, config }),
     ).resolves.toBeNull()
     expect(repository.upsert).not.toHaveBeenCalled()
   })
@@ -229,16 +267,19 @@ describe("MemoryEmbeddingService", () => {
         dimension: 2,
       })),
     }
-    const service = buildService(adapter, repository)
+    const memory = mkMemory()
+    const { service } = buildService(adapter, repository, {
+      memories: [memory],
+    })
 
     await expect(
-      service.embedMemory({ memory: mkMemory(), config }),
+      service.embedMemory({ memory, config }),
     ).resolves.toBeNull()
     expect(repository.upsert).not.toHaveBeenCalled()
   })
 
   it("returns a normalized query vector and null when the provider fails", async () => {
-    const service = buildService(createDeterministicEmbeddingProvider())
+    const { service } = buildService(createDeterministicEmbeddingProvider())
     const vector = await service.embedQuery({
       text: "El wyrm exhala llamas",
       config,
@@ -250,7 +291,9 @@ describe("MemoryEmbeddingService", () => {
     )
     expect(norm).toBeCloseTo(1, 6)
 
-    const failing = buildService(createDeterministicEmbeddingProvider({ fail: true }))
+    const failing = buildService(
+      createDeterministicEmbeddingProvider({ fail: true }),
+    ).service
     await expect(
       failing.embedQuery({ text: "El wyrm exhala llamas", config }),
     ).resolves.toBeNull()
@@ -277,9 +320,11 @@ describe("MemoryEmbeddingService", () => {
     const instanceRepository = buildInstanceRepository({
       "inst-1": buildInstance("inst-1", "openai-compatible"),
     })
-    const service = buildService(adapter, buildRepository(), {
+    const memory = mkMemory()
+    const { service } = buildService(adapter, buildRepository(), {
       registry,
       instanceRepository,
+      memories: [memory],
     })
     const mismatchedConfig = {
       ...config,
@@ -295,12 +340,101 @@ describe("MemoryEmbeddingService", () => {
     ).resolves.toBeNull()
     await expect(
       service.embedMemory({
-        memory: mkMemory(),
+        memory,
         config: mismatchedConfig,
       }),
     ).resolves.toBeNull()
 
     expect(createAdapter).not.toHaveBeenCalled()
     expect(embed).not.toHaveBeenCalled()
+  })
+
+  describe("conditional write against the create/edit race", () => {
+    const buildEmbedAdapter = (): ProviderPort => ({
+      validateConnection: async () => "available",
+      listModels: async () => ({ models: [], manualEntryRequired: false }),
+      async *generateStreaming() {},
+      embed: vi.fn(async (input) => ({
+        vectors: input.texts.map(() => [3, 4]),
+        model: DETERMINISTIC_EMBEDDING_MODEL,
+        dimension: 2,
+      })),
+    })
+
+    it("re-reads the memory and persists when the text did not change", async () => {
+      const repository = buildRepository()
+      const memory = mkMemory()
+      const { service, memoryRepository } = buildService(
+        buildEmbedAdapter(),
+        repository,
+        { memories: [memory] },
+      )
+
+      const record = await service.embedMemory({
+        memory,
+        config: { ...config, dimension: 2 },
+      })
+
+      expect(record).not.toBeNull()
+      expect(memoryRepository.repository.findById).toHaveBeenCalledWith(
+        "mem-1",
+      )
+      expect(repository.upsert).toHaveBeenCalledTimes(1)
+    })
+
+    it("drops the vector when the text changed before the write", async () => {
+      const repository = buildRepository()
+      const snapshot = mkMemory()
+      const current = mkMemory({ title: "El wyrm exhala llamas" })
+      const { service } = buildService(buildEmbedAdapter(), repository, {
+        memories: [current],
+      })
+
+      await expect(
+        service.embedMemory({
+          memory: snapshot,
+          config: { ...config, dimension: 2 },
+        }),
+      ).resolves.toBeNull()
+      expect(repository.upsert).not.toHaveBeenCalled()
+    })
+
+    it("drops the vector when the memory was deleted before the write", async () => {
+      const repository = buildRepository()
+      const snapshot = mkMemory()
+      const { service } = buildService(buildEmbedAdapter(), repository, {
+        memories: [],
+      })
+
+      await expect(
+        service.embedMemory({
+          memory: snapshot,
+          config: { ...config, dimension: 2 },
+        }),
+      ).resolves.toBeNull()
+      expect(repository.upsert).not.toHaveBeenCalled()
+    })
+
+    it("keeps the vector when only the actor changed", async () => {
+      const repository = buildRepository()
+      const snapshot = mkMemory({ actor: "Nadie" })
+      const current = mkMemory({ actor: "Lyra" })
+      const { service, memoryRepository } = buildService(
+        buildEmbedAdapter(),
+        repository,
+        { memories: [current] },
+      )
+
+      await expect(
+        service.embedMemory({
+          memory: snapshot,
+          config: { ...config, dimension: 2 },
+        }),
+      ).resolves.toBeInstanceOf(Object)
+      expect(memoryRepository.repository.findById).toHaveBeenCalledWith(
+        "mem-1",
+      )
+      expect(repository.upsert).toHaveBeenCalledTimes(1)
+    })
   })
 })

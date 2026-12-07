@@ -29,16 +29,25 @@ export interface ReindexMemoryEmbeddingsDeps {
   resolveConfig?: () => Promise<EmbeddingRuntimeConfig | null>
 }
 
+export interface ReindexMemoryEmbeddingsOptions {
+  /** Cumulative counters after every batch. */
+  onProgress?: (progress: { indexed: number; failed: number }) => void
+  /** Checked between batches; a true value stops the run early. */
+  shouldStop?: () => boolean
+}
+
 /**
- * Manual global reindex. It walks every conversation, re-embeds memories without
- * a usable vector and memories whose stored `text_hash` no longer matches the
+ * Global reindex. It walks every conversation, re-embeds memories without a
+ * usable vector and memories whose stored `text_hash` no longer matches the
  * current text, in batches of 16. Failures are counted per memory and never
  * abort the rest of the run.
  */
 export class ReindexMemoryEmbeddingsUseCase {
   constructor(private readonly deps: ReindexMemoryEmbeddingsDeps) {}
 
-  async execute(): Promise<ReindexEmbeddingsResultDTO> {
+  async execute(
+    options: ReindexMemoryEmbeddingsOptions = {},
+  ): Promise<ReindexEmbeddingsResultDTO> {
     const config = this.deps.resolveConfig
       ? await this.deps.resolveConfig()
       : await this.defaultResolveConfig()
@@ -61,8 +70,10 @@ export class ReindexMemoryEmbeddingsUseCase {
       failed: 0,
     }
     let dimension = config.dimension
+    let stopped = false
 
     for (const conversation of conversations) {
+      if (stopped) break
       const memories = await this.deps.memoryRepository.findByConversationId(
         conversation.id,
       )
@@ -88,10 +99,19 @@ export class ReindexMemoryEmbeddingsUseCase {
       )
 
       for (let start = 0; start < candidates.length; start += BATCH_SIZE) {
+        if (options.shouldStop?.()) {
+          stopped = true
+          break
+        }
+
         const batch = candidates.slice(start, start + BATCH_SIZE)
         const embedded = await this.tryEmbed(batch, config, dimension)
         if (!embedded || embedded.vectors.length !== batch.length) {
           result.failed += batch.length
+          options.onProgress?.({
+            indexed: result.indexed,
+            failed: result.failed,
+          })
           continue
         }
 
@@ -103,11 +123,28 @@ export class ReindexMemoryEmbeddingsUseCase {
           )
         }
 
+        // One bulk read per batch: skips memories edited or deleted after the
+        // snapshot without an N+1 query per memory.
+        const currentBatch = await this.deps.memoryRepository.findByIds(
+          batch.map((memory) => memory.id),
+        )
+        const currentById = new Map(
+          currentBatch.map((memory) => [memory.id, memory]),
+        )
+
         for (let index = 0; index < batch.length; index += 1) {
           const memory = batch[index]!
           const vector = embedded.vectors[index]
           if (!vector) {
             result.failed += 1
+            continue
+          }
+          const current = currentById.get(memory.id)
+          if (!current) continue
+          if (
+            this.deps.embeddingService.textHash(current) !==
+            this.deps.embeddingService.textHash(memory)
+          ) {
             continue
           }
           if (dimension !== null && vector.length !== dimension) {
@@ -128,18 +165,20 @@ export class ReindexMemoryEmbeddingsUseCase {
             result.failed += 1
           }
         }
-      }
 
-      const status = await this.deps.embeddingRepository.countStatus(
-        conversation.id,
-        {
-          provider: config.provider,
-          model: config.model,
-          dimension,
-        },
-      )
-      result.missing += status.missing
+        options.onProgress?.({
+          indexed: result.indexed,
+          failed: result.failed,
+        })
+      }
     }
+
+    const status = await this.deps.embeddingRepository.countStatusGlobal({
+      provider: config.provider,
+      model: config.model,
+      dimension,
+    })
+    result.missing = status.missing
 
     return result
   }

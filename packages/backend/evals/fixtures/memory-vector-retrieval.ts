@@ -17,14 +17,21 @@ import {
 
 const now = new Date("2026-11-20T12:00:00.000Z")
 
+export interface MemoryVectorRetrievalTarget {
+  provider: "ollama"
+  providerInstanceId: string | null
+  model: string
+  dimension: number
+}
+
 export interface MemoryVectorRetrievalEvalFixture
   extends MemoryRetrievalEvalFixture {
-  embedding: {
-    provider: "ollama"
-    providerInstanceId: string | null
-    model: string
-    dimension: number
-  } | null
+  embedding: MemoryVectorRetrievalTarget | null
+  /**
+   * Target B for the retargeting scenario. Stored rows remain keyed to
+   * `embedding` (target A) until the scenario simulates a reindex.
+   */
+  targetChange?: MemoryVectorRetrievalTarget
   /** Simulate a provider that raises on every embed call. */
   embeddingFailure?: boolean
   /** Memories that must never get a `semantic`/`hybrid` reason. */
@@ -177,6 +184,7 @@ const buildFixture = (params: {
   relevantIds: string[]
   irrelevantIds: string[]
   embedding: MemoryVectorRetrievalEvalFixture["embedding"]
+  targetChange?: MemoryVectorRetrievalTarget
   embeddingFailure?: boolean
   nonSemanticIds?: string[]
   semanticIds?: string[]
@@ -195,6 +203,7 @@ const buildFixture = (params: {
   relevantIds: params.relevantIds,
   irrelevantIds: params.irrelevantIds,
   embedding: params.embedding,
+  targetChange: params.targetChange,
   embeddingFailure: params.embeddingFailure,
   nonSemanticIds: params.nonSemanticIds,
   semanticIds: params.semanticIds,
@@ -345,6 +354,46 @@ const buildBudgetScenario = (): MemoryVectorRetrievalEvalFixture => {
 }
 
 /**
+ * Target-change guard: the rows are indexed with target A, so a request made
+ * with target B must fall back to the lexical S136 selection until the rows are
+ * reindexed for B. Everything runs on the deterministic fake, no network.
+ */
+const buildRetargetingScenario = (): MemoryVectorRetrievalEvalFixture => {
+  const conversation = mkConversation("conv-v6")
+  const pendingMessage = mkMessage(
+    "conv-v6",
+    "msg-3",
+    "user",
+    "El wyrm exhala llamas sobre la arboleda.",
+    3,
+  )
+  const relevant = mkMemory("conv-v6", "mv6-a", {
+    title: "El dragón escupe fuego",
+    description: "En el bosque.",
+  })
+  const noise = noiseMemories("conv-v6", "mv6-n", 44)
+  const memories = [relevant, ...noise]
+
+  return buildFixture({
+    name: "target change: A indexed, B falls back to S136 until reindexed",
+    conversation,
+    pendingMessage,
+    memories,
+    relevantIds: [relevant.id],
+    irrelevantIds: noise.map((memory) => memory.id),
+    embedding: embeddingConfig,
+    targetChange: {
+      provider: "ollama",
+      providerInstanceId: null,
+      model: "deterministic-embed-v2",
+      dimension: DETERMINISTIC_EMBEDDING_DIMENSION,
+    },
+    semanticIds: [relevant.id],
+    expectParaphraseRecovery: true,
+  })
+}
+
+/**
  * The five S136 fixtures run first as regression with embeddings disabled, then
  * the semantic scenarios run against the deterministic fake.
  */
@@ -359,6 +408,12 @@ export const memoryVectorRetrievalFixtures: MemoryVectorRetrievalEvalFixture[] =
   buildFailureScenario(),
   buildBudgetScenario(),
 ]
+
+/**
+ * Kept out of `memoryVectorRetrievalFixtures`: it walks three states (A indexed,
+ * B stale, B reindexed) and is driven by its own eval scenario.
+ */
+export const retargetingVectorFixture = buildRetargetingScenario()
 
 /** Fixtures where the lexical S136 baseline is expected to miss the relevant memory. */
 export const paraphraseVectorFixtures =

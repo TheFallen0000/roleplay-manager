@@ -158,6 +158,7 @@ import { ConfigureEmbeddingUseCase } from "../application/use-cases/memory/confi
 import { GetEmbeddingConfigUseCase } from "../application/use-cases/memory/get-embedding-config.use-case"
 import { ReindexMemoryEmbeddingsUseCase } from "../application/use-cases/memory/reindex-memory-embeddings.use-case"
 import { MemoryEmbeddingService } from "../application/services/embedding/memory-embedding.service"
+import { MemoryEmbeddingReindexService } from "../application/services/embedding/memory-embedding-reindex.service"
 import { resolveEmbeddingConfig } from "../application/services/embedding/embedding-config"
 import { EMBEDDING_SETTINGS_KEYS } from "../application/services/embedding/embedding-config"
 import { MemoryHybridRetrievalService } from "../application/services/memory-hybrid-retrieval.service"
@@ -329,6 +330,7 @@ export interface AppContainer {
   getEmbeddingConfig: GetEmbeddingConfigUseCase
   configureEmbedding: ConfigureEmbeddingUseCase
   reindexMemoryEmbeddings: ReindexMemoryEmbeddingsUseCase
+  memoryEmbeddingReindex: MemoryEmbeddingReindexService
 }
 
 export interface BuildContainerOptions {
@@ -428,11 +430,43 @@ export const buildContainer = ({
     repository: embeddingRepository,
     registry: providerRegistry,
     providerInstanceRepository,
+    memoryRepository,
   })
   const memoryHybridRetrieval = new MemoryHybridRetrievalService({
     embeddingService: memoryEmbeddingService,
     embeddingRepository,
   })
+  const reindexMemoryEmbeddings = new ReindexMemoryEmbeddingsUseCase({
+    conversationRepository,
+    memoryRepository,
+    embeddingRepository,
+    embeddingService: memoryEmbeddingService,
+    settings,
+    resolveConfig: resolveEmbeddingTarget,
+  })
+  const memoryEmbeddingReindex = new MemoryEmbeddingReindexService({
+    reindex: reindexMemoryEmbeddings,
+    settings,
+    logger,
+    resolveConfig: resolveEmbeddingTarget,
+  })
+  const getEmbeddingConfig = new GetEmbeddingConfigUseCase(
+    settings,
+    providerInstanceRepository,
+    embeddingRepository,
+  )
+  const configureEmbedding = new ConfigureEmbeddingUseCase(
+    settings,
+    providerInstanceRepository,
+    {
+      onTargetChanged: () => {
+        memoryEmbeddingReindex.schedule()
+      },
+      onTargetCleared: () => {
+        memoryEmbeddingReindex.cancel()
+      },
+    },
+  )
   // Fire-and-forget: a provider failure never blocks or fails the save.
   const embedMemoryBestEffort = (memory: Memory): void => {
     void resolveEmbeddingTarget()
@@ -985,23 +1019,9 @@ export const buildContainer = ({
     decayMemories,
     memoryEmbeddingService,
     memoryHybridRetrieval,
-    getEmbeddingConfig: new GetEmbeddingConfigUseCase(
-      settings,
-      providerInstanceRepository,
-      embeddingRepository,
-      conversationRepository,
-    ),
-    configureEmbedding: new ConfigureEmbeddingUseCase(
-      settings,
-      providerInstanceRepository,
-    ),
-    reindexMemoryEmbeddings: new ReindexMemoryEmbeddingsUseCase({
-      conversationRepository,
-      memoryRepository,
-      embeddingRepository,
-      embeddingService: memoryEmbeddingService,
-      settings,
-      resolveConfig: resolveEmbeddingTarget,
-    }),
+    getEmbeddingConfig,
+    configureEmbedding,
+    reindexMemoryEmbeddings,
+    memoryEmbeddingReindex,
   }
 }

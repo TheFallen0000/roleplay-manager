@@ -1,11 +1,9 @@
 import type {
   EmbeddingConfigDTO,
-  EmbeddingIndexStatusDTO,
   EmbeddingModelsDTO,
 } from "@workspace/shared/types/embedding"
 import type { ProviderId } from "@workspace/shared/types/provider"
 
-import type { ConversationRepository } from "../../../domain/ports/conversation.repository"
 import type { EmbeddingRepository } from "../../../domain/ports/embedding.repository"
 import type { ProviderInstanceRepository } from "../../../domain/ports/provider-instance.repository"
 import type { SettingsRepository } from "../../../domain/ports/settings.repository"
@@ -15,17 +13,20 @@ import {
   isProviderId,
   parseEmbeddingDimension,
 } from "../../services/embedding/embedding-config"
+import {
+  EMBEDDING_REINDEX_STATE_KEY,
+  parseEmbeddingReindexState,
+} from "../../services/embedding/embedding-reindex-state"
 
 /**
- * Reads the global embedding configuration and aggregates the index status of
- * every conversation. The DTO never carries the provider API key.
+ * Reads the global embedding configuration and the index status. The DTO never
+ * carries the provider API key.
  */
 export class GetEmbeddingConfigUseCase {
   constructor(
     private readonly settings: SettingsRepository,
     private readonly providerInstanceRepository: ProviderInstanceRepository,
     private readonly embeddingRepository: EmbeddingRepository,
-    private readonly conversationRepository: ConversationRepository,
   ) {}
 
   async execute(): Promise<EmbeddingConfigDTO> {
@@ -35,6 +36,7 @@ export class GetEmbeddingConfigUseCase {
       EMBEDDING_SETTINGS_KEYS.modelOllama,
       EMBEDDING_SETTINGS_KEYS.modelOpenAICompatible,
       EMBEDDING_SETTINGS_KEYS.dimension,
+      EMBEDDING_REINDEX_STATE_KEY,
     ])
 
     const providerRaw = stored[EMBEDDING_SETTINGS_KEYS.provider]
@@ -48,6 +50,9 @@ export class GetEmbeddingConfigUseCase {
     const dimension = parseEmbeddingDimension(
       stored[EMBEDDING_SETTINGS_KEYS.dimension],
     )
+    const reindex = parseEmbeddingReindexState(
+      stored[EMBEDDING_REINDEX_STATE_KEY],
+    )
 
     if (!provider) {
       return {
@@ -58,6 +63,7 @@ export class GetEmbeddingConfigUseCase {
         enabled: false,
         dimension,
         status: { indexed: 0, missing: 0 },
+        reindex,
       }
     }
 
@@ -78,10 +84,15 @@ export class GetEmbeddingConfigUseCase {
         enabled: false,
         dimension,
         status: { indexed: 0, missing: 0 },
+        reindex,
       }
     }
 
-    const status = await this.aggregateStatus(provider, model, dimension)
+    const status = await this.embeddingRepository.countStatusGlobal({
+      provider,
+      model,
+      dimension,
+    })
     return {
       provider,
       providerInstanceId,
@@ -90,6 +101,7 @@ export class GetEmbeddingConfigUseCase {
       enabled: true,
       dimension,
       status,
+      reindex,
     }
   }
 
@@ -107,24 +119,6 @@ export class GetEmbeddingConfigUseCase {
       "provider_openai_compatible_api_key",
     )
     return apiKey !== null && apiKey.trim() !== ""
-  }
-
-  private async aggregateStatus(
-    provider: ProviderId,
-    model: string,
-    dimension: number | null,
-  ): Promise<EmbeddingIndexStatusDTO> {
-    const conversations = await this.conversationRepository.list()
-    const status: EmbeddingIndexStatusDTO = { indexed: 0, missing: 0 }
-    for (const conversation of conversations) {
-      const counts = await this.embeddingRepository.countStatus(
-        conversation.id,
-        { provider, model, dimension },
-      )
-      status.indexed += counts.indexed
-      status.missing += counts.missing
-    }
-    return status
   }
 }
 

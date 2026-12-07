@@ -1,11 +1,13 @@
 import { Router } from "express"
 import { z } from "zod"
 
-import type { ConfigureEmbeddingInput } from "@workspace/shared/types/embedding"
+import type {
+  ConfigureEmbeddingInput,
+  ReindexEmbeddingsResultDTO,
+} from "@workspace/shared/types/embedding"
 
 import type { ConfigureEmbeddingUseCase } from "../../../../application/use-cases/memory/configure-embedding.use-case"
 import type { GetEmbeddingConfigUseCase } from "../../../../application/use-cases/memory/get-embedding-config.use-case"
-import type { ReindexMemoryEmbeddingsUseCase } from "../../../../application/use-cases/memory/reindex-memory-embeddings.use-case"
 import { validate } from "../middlewares/validation"
 
 const ConfigureEmbeddingBodySchema = z.object({
@@ -22,7 +24,9 @@ const ConfigureEmbeddingBodySchema = z.object({
 export const buildSettingsEmbeddingRouter = (deps: {
   getEmbeddingConfig: GetEmbeddingConfigUseCase
   configureEmbedding: ConfigureEmbeddingUseCase
-  reindexMemoryEmbeddings: ReindexMemoryEmbeddingsUseCase
+  embeddingReindex: {
+    runNow: () => Promise<ReindexEmbeddingsResultDTO>
+  }
 }): Router => {
   const router = Router()
 
@@ -56,7 +60,7 @@ export const buildSettingsEmbeddingRouter = (deps: {
 
   router.post("/embeddings/reindex", async (_req, res, next) => {
     try {
-      res.json(await deps.reindexMemoryEmbeddings.execute())
+      res.json(await deps.embeddingReindex.runNow())
     } catch (error) {
       next(error)
     }

@@ -84,13 +84,14 @@ const buildRepos = () => {
     deleteAfterPosition: async () => {},
     clearAlternatives: async () => {},
   }
-  const memoryRepository: MemoryRepository = {
+  const memoryRepository = {
     findById: async () => null,
+    findByIds: async () => [],
     findByConversationId: async () => [],
     create: vi.fn(async (m) => m),
     update: async (m) => m,
     deleteById: async () => {},
-  }
+  } as MemoryRepository
   const summaryRepository: SummaryRepository = {
     findById: async () => null,
     findByConversationId: async () => [],

@@ -10,6 +10,8 @@ import type {
   EmbeddingRepository,
   MemoryEmbeddingRecord,
 } from "../src/domain/ports/embedding.repository"
+import type { Memory } from "../src/domain/entities/memory.entity"
+import type { MemoryRepository } from "../src/domain/ports/memory.repository"
 import type { ProviderInstanceRepository } from "../src/domain/ports/provider-instance.repository"
 import type {
   ProviderPort,
@@ -22,7 +24,9 @@ import {
 import {
   memoryVectorRetrievalFixtures,
   paraphraseVectorFixtures,
+  retargetingVectorFixture,
   type MemoryVectorRetrievalEvalFixture,
+  type MemoryVectorRetrievalTarget,
 } from "./fixtures/memory-vector-retrieval"
 
 const REASONS = new Set([
@@ -50,6 +54,16 @@ const buildAdapter = (fixture: MemoryVectorRetrievalEvalFixture): ProviderPort =
     fail: fixture.embeddingFailure === true,
   })
 
+/**
+ * S142 adds `countStatusGlobal` to the embedding port and `memoryRepository` to
+ * the embedding service deps. The eval only reads vectors, but the intersections
+ * keep this file typechecking both before and after those production symbols
+ * land, with no runtime change.
+ */
+type EmbeddingServiceDeps = ConstructorParameters<
+  typeof MemoryEmbeddingService
+>[0] & { memoryRepository: MemoryRepository }
+
 const buildHarness = (fixture: MemoryVectorRetrievalEvalFixture) => {
   const adapter = buildAdapter(fixture)
   const registry: ProviderRegistry = {
@@ -69,12 +83,25 @@ const buildHarness = (fixture: MemoryVectorRetrievalEvalFixture) => {
     deleteByMemoryIds: vi.fn(async () => {}),
     listMissingForConversation: vi.fn(async () => []),
     countStatus: vi.fn(async () => ({ indexed: rows.length, missing: 0 })),
-  }
+    countStatusGlobal: vi.fn(async () => ({
+      indexed: rows.length,
+      missing: 0,
+    })),
+  } as EmbeddingRepository
+  const memoryRepository = {
+    findById: vi.fn(async () => null),
+    findByIds: vi.fn(async () => []),
+    findByConversationId: vi.fn(async () => []),
+    create: vi.fn(async (memory: Memory) => memory),
+    update: vi.fn(async (memory: Memory) => memory),
+    deleteById: vi.fn(async () => {}),
+  } as unknown as MemoryRepository
   const embeddingService = new MemoryEmbeddingService({
     repository,
     registry,
     providerInstanceRepository,
-  })
+    memoryRepository,
+  } as EmbeddingServiceDeps)
   if (fixture.embedding) {
     for (const memory of fixture.memories) {
       rows.push({
@@ -95,7 +122,7 @@ const buildHarness = (fixture: MemoryVectorRetrievalEvalFixture) => {
     embeddingService,
     embeddingRepository: repository,
   })
-  return { hybrid }
+  return { hybrid, repository, rows, embeddingService }
 }
 
 const userTimes = (fixture: MemoryVectorRetrievalEvalFixture) =>
@@ -127,6 +154,42 @@ const hybridSelection = async (fixture: MemoryVectorRetrievalEvalFixture) => {
     mainActors: mainActors(fixture),
     embedding: fixture.embedding,
   })
+}
+
+const retrievalInput = (fixture: MemoryVectorRetrievalEvalFixture) => ({
+  conversation: fixture.conversation,
+  memories: fixture.memories,
+  messages: userTimes(fixture),
+  pendingMessage: fixture.pendingMessage.content,
+  mainActors: mainActors(fixture),
+})
+
+/**
+ * Simulates the reindex job for the in-memory repository: rewrite every row to
+ * the new target and recompute its vector with the same deterministic fake. No
+ * real scheduler or network is involved; the eval measures retrieval, not the
+ * job.
+ */
+const reindexRows = (
+  harness: ReturnType<typeof buildHarness>,
+  fixture: MemoryVectorRetrievalEvalFixture,
+  target: MemoryVectorRetrievalTarget,
+) => {
+  harness.rows.length = 0
+  for (const memory of fixture.memories) {
+    harness.rows.push({
+      memoryId: memory.id,
+      provider: target.provider,
+      model: target.model,
+      dimension: target.dimension,
+      vector: Float32Array.from(
+        embeddingVectorForText(`${memory.title}\n${memory.description}`),
+      ),
+      textHash: harness.embeddingService.textHash(memory),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })
+  }
 }
 
 const metrics = (
@@ -274,6 +337,107 @@ describe("memory vector retrieval eval", () => {
     expect(second.selection).toEqual(first.selection)
     expect(second.memories.map((memory) => memory.id)).toEqual(
       first.memories.map((memory) => memory.id),
+    )
+  })
+})
+
+describe("memory vector retrieval target change eval", () => {
+  const runScenario = async (fixture: MemoryVectorRetrievalEvalFixture) => {
+    const targetA = fixture.embedding
+    const targetB = fixture.targetChange
+    if (!targetA || !targetB) {
+      throw new Error("retargeting fixture needs both targets")
+    }
+
+    const harness = buildHarness(fixture)
+    const input = retrievalInput(fixture)
+
+    // 1. Target A is indexed, so the semantic path is available.
+    const semanticA = await harness.hybrid.retrieve({
+      ...input,
+      embedding: targetA,
+    })
+
+    // 2. Target B without reindexing: the rows are still keyed to A, so the
+    // semantic path resolves no scores and the lexical S136 selection stands.
+    const staleB = await harness.hybrid.retrieve({
+      ...input,
+      embedding: targetB,
+    })
+
+    // 3. Reindexed for B with the deterministic fake: semantics are usable again.
+    reindexRows(harness, fixture, targetB)
+    const semanticB = await harness.hybrid.retrieve({
+      ...input,
+      embedding: targetB,
+    })
+
+    return { semanticA, staleB, semanticB }
+  }
+
+  it("keeps the lexical S136 fallback between targets and recovers after reindex", async () => {
+    const fixture = retargetingVectorFixture
+    const lexical = lexicalSelection(fixture)
+    const lexicalMetrics = metrics(
+      fixture,
+      lexical.memories.map((memory) => memory.id),
+    )
+    const budget = resolveMemoryBudget(fixture.conversation)
+    const relevantId = fixture.relevantIds[0]
+    expect(relevantId).toBeDefined()
+    // The lexical scorer must miss the paraphrase; otherwise the intermediate
+    // fallback would be indistinguishable from the semantic state.
+    expect(lexicalMetrics.recall).toBeLessThan(0.8)
+
+    const { semanticA, staleB, semanticB } = await runScenario(fixture)
+
+    // Target A: the paraphrase the lexical scorer misses is recovered.
+    expect(
+      semanticA.selection.find((entry) => entry.id === relevantId),
+    ).toMatchObject({ included: true, reason: "semantic" })
+    const semanticAMetrics = metrics(
+      fixture,
+      semanticA.memories.map((memory) => memory.id),
+    )
+    expect(semanticAMetrics.recall).toBeGreaterThanOrEqual(0.8)
+    expect(semanticAMetrics.irrelevantRate).toBeLessThanOrEqual(0.2)
+    expect(semanticA.tokens).toBeLessThanOrEqual(budget)
+
+    // Target B stale: no semantic score is produced, so the whole result is the
+    // exact S136 lexical selection and no entry carries a semantic reason.
+    expect(staleB).toEqual(lexical)
+    expect(
+      staleB.selection.every(
+        (entry) => entry.reason !== "semantic" && entry.reason !== "hybrid",
+      ),
+    ).toBe(true)
+
+    // Target B after reindex: semantic recovery returns with the same budget.
+    expect(
+      semanticB.selection.find((entry) => entry.id === relevantId),
+    ).toMatchObject({ included: true, reason: "semantic" })
+    const semanticBMetrics = metrics(
+      fixture,
+      semanticB.memories.map((memory) => memory.id),
+    )
+    expect(semanticBMetrics.recall).toBeGreaterThanOrEqual(0.8)
+    expect(semanticBMetrics.irrelevantRate).toBeLessThanOrEqual(0.2)
+    expect(semanticB.tokens).toBeLessThanOrEqual(budget)
+
+    // Determinism: a fresh harness reproduces every state exactly.
+    const second = await runScenario(fixture)
+    expect(second.semanticA.selection).toEqual(semanticA.selection)
+    expect(second.semanticA.memories.map((memory) => memory.id)).toEqual(
+      semanticA.memories.map((memory) => memory.id),
+    )
+    expect(second.staleB).toEqual(staleB)
+    expect(second.semanticB.selection).toEqual(semanticB.selection)
+    expect(second.semanticB.memories.map((memory) => memory.id)).toEqual(
+      semanticB.memories.map((memory) => memory.id),
+    )
+
+    console.log(
+      `[memory-vector-retrieval] target change: lexical=${lexicalMetrics.recall.toFixed(2)} recallA=${semanticAMetrics.recall.toFixed(2)} stale=lexical recallB=${semanticBMetrics.recall.toFixed(2)} tokens=${semanticB.tokens}/${budget}`,
     )
   })
 })

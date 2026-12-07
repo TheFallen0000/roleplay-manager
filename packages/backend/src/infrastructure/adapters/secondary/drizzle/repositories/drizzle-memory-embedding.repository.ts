@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, ne, or } from "drizzle-orm"
+import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
 
 import type {
   EmbeddingRepository,
@@ -136,17 +136,53 @@ export class DrizzleMemoryEmbeddingRepository implements EmbeddingRepository {
     conversationId: string,
     target: EmbeddingTarget,
   ): Promise<EmbeddingStatus> {
-    const rows = await this.db
-      .select({ id: memories.id })
-      .from(memories)
-      .where(eq(memories.conversationId, conversationId))
-    const missing = await this.listMissingForConversation(
-      conversationId,
-      target,
-    )
-    return {
-      indexed: Math.max(0, rows.length - missing.length),
-      missing: missing.length,
+    return this.countByScope(conversationId, target)
+  }
+
+  async countStatusGlobal(target: EmbeddingTarget): Promise<EmbeddingStatus> {
+    return this.countByScope(null, target)
+  }
+
+  /**
+   * Single aggregate query. A row counts as indexed when it exists and its
+   * provider/model/dimension match; the text hash is the reindex's concern.
+   */
+  private async countByScope(
+    conversationId: string | null,
+    target: EmbeddingTarget,
+  ): Promise<EmbeddingStatus> {
+    const scope =
+      conversationId === null
+        ? undefined
+        : eq(memories.conversationId, conversationId)
+
+    if (target.dimension === null) {
+      const [row] = await this.db
+        .select({ total: sql<number>`count(*)` })
+        .from(memories)
+        .where(scope)
+      return { indexed: 0, missing: Number(row?.total ?? 0) }
     }
+
+    const [row] = await this.db
+      .select({
+        total: sql<number>`count(${memories.id})`,
+        indexed: sql<number>`coalesce(sum(
+          case when ${memoryEmbeddings.provider} = ${target.provider}
+            and ${memoryEmbeddings.model} = ${target.model}
+            and ${memoryEmbeddings.dimension} = ${target.dimension}
+          then 1 else 0 end
+        ), 0)`,
+      })
+      .from(memories)
+      .leftJoin(
+        memoryEmbeddings,
+        eq(memoryEmbeddings.memoryId, memories.id),
+      )
+      .where(scope)
+
+    const total = Number(row?.total ?? 0)
+    const indexed = Number(row?.indexed ?? 0)
+    return { indexed, missing: total - indexed }
   }
 }

@@ -33,14 +33,14 @@ const target: EmbeddingTarget = {
   dimension: 3,
 }
 
-const insertMemory = (id: string) =>
+const insertMemory = (id: string, conversationId = "conv-1") =>
   sqlite
     .prepare(
       `INSERT INTO memories
         (id, conversation_id, actor, title, description, priority, created_by, updated_by, created_at, updated_at)
-       VALUES (?, 'conv-1', 'Nadie', ?, 'Un hecho.', 5, 'assistant', 'system', ?, ?)`,
+       VALUES (?, ?, 'Nadie', ?, 'Un hecho.', 5, 'assistant', 'system', ?, ?)`,
     )
-    .run(id, `Memoria ${id}`, unixNow, unixNow)
+    .run(id, conversationId, `Memoria ${id}`, unixNow, unixNow)
 
 const seedConversation = () => {
   sqlite
@@ -56,6 +56,11 @@ const seedConversation = () => {
   sqlite
     .prepare(
       "INSERT INTO conversations (id, version_id, created_at, updated_at) VALUES ('conv-1', 'ver-1', ?, ?)",
+    )
+    .run(unixNow, unixNow)
+  sqlite
+    .prepare(
+      "INSERT INTO conversations (id, version_id, created_at, updated_at) VALUES ('conv-2', 'ver-1', ?, ?)",
     )
     .run(unixNow, unixNow)
 }
@@ -237,5 +242,81 @@ describe("DrizzleMemoryEmbeddingRepository", () => {
     await expect(
       repository.countStatus("conv-1", target),
     ).resolves.toEqual({ indexed: 2, missing: 2 })
+  })
+
+  it("counts a stale text hash as indexed: the hash is repaired by the reindex", async () => {
+    const repository = new DrizzleMemoryEmbeddingRepository(db)
+    insertMemory("mem-stale")
+
+    await repository.upsert(
+      baseRecord({ memoryId: "mem-stale", textHash: "stale-hash" }),
+    )
+
+    await expect(
+      repository.countStatus("conv-1", target),
+    ).resolves.toEqual({ indexed: 1, missing: 0 })
+  })
+
+  it("aggregates the status of every conversation with one global count", async () => {
+    const repository = new DrizzleMemoryEmbeddingRepository(db)
+    insertMemory("mem-c1-valid")
+    insertMemory("mem-c1-stale")
+    insertMemory("mem-c1-other-model")
+    insertMemory("mem-c1-no-row")
+    insertMemory("mem-c2-valid", "conv-2")
+    insertMemory("mem-c2-other-dimension", "conv-2")
+    insertMemory("mem-c2-other-provider", "conv-2")
+
+    await repository.upsert(baseRecord({ memoryId: "mem-c1-valid" }))
+    await repository.upsert(
+      baseRecord({ memoryId: "mem-c1-stale", textHash: "stale-hash" }),
+    )
+    await repository.upsert(
+      baseRecord({ memoryId: "mem-c1-other-model", model: "mxbai-embed-large" }),
+    )
+    await repository.upsert(baseRecord({ memoryId: "mem-c2-valid" }))
+    await repository.upsert(
+      baseRecord({ memoryId: "mem-c2-other-dimension", dimension: 4 }),
+    )
+    await repository.upsert(
+      baseRecord({
+        memoryId: "mem-c2-other-provider",
+        provider: "openai-compatible",
+      }),
+    )
+
+    await expect(repository.countStatusGlobal(target)).resolves.toEqual({
+      indexed: 3,
+      missing: 4,
+    })
+    await expect(repository.countStatus("conv-1", target)).resolves.toEqual({
+      indexed: 2,
+      missing: 2,
+    })
+    await expect(repository.countStatus("conv-2", target)).resolves.toEqual({
+      indexed: 1,
+      missing: 2,
+    })
+  })
+
+  it("counts every memory missing globally when the active dimension is null", async () => {
+    const repository = new DrizzleMemoryEmbeddingRepository(db)
+    insertMemory("mem-1")
+    insertMemory("mem-2", "conv-2")
+
+    await repository.upsert(baseRecord({ memoryId: "mem-1" }))
+
+    await expect(
+      repository.countStatusGlobal({ ...target, dimension: null }),
+    ).resolves.toEqual({ indexed: 0, missing: 2 })
+  })
+
+  it("returns zeroes globally when there are no memories", async () => {
+    const repository = new DrizzleMemoryEmbeddingRepository(db)
+
+    await expect(repository.countStatusGlobal(target)).resolves.toEqual({
+      indexed: 0,
+      missing: 0,
+    })
   })
 })

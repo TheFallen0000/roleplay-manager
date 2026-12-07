@@ -86,6 +86,7 @@ const buildRepos = (fixture: MemoryRetrievalEvalFixture) => {
   }
   const memoryRepository: MemoryRepository = {
     findById: async () => null,
+    findByIds: async () => [],
     findByConversationId: async () => fixture.memories,
     create: async (memory) => memory,
     update: async (memory) => memory,

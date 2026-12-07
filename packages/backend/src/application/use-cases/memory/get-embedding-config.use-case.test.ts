@@ -1,39 +1,42 @@
 import { describe, expect, it, vi } from "vitest"
 
-import type { EmbeddingConfigDTO } from "@workspace/shared/types/embedding"
+import type {
+  EmbeddingConfigDTO,
+  EmbeddingReindexStateDTO,
+} from "@workspace/shared/types/embedding"
 
-import { Conversation } from "../../../domain/entities/conversation.entity"
-import type { ConversationRepository } from "../../../domain/ports/conversation.repository"
 import type { EmbeddingRepository } from "../../../domain/ports/embedding.repository"
 import type { ProviderInstanceRepository } from "../../../domain/ports/provider-instance.repository"
 import type { SettingsRepository } from "../../../domain/ports/settings.repository"
 import { GetEmbeddingConfigUseCase } from "./get-embedding-config.use-case"
 
-const now = new Date("2026-11-21T12:00:00.000Z")
+const REINDEX_STATE_KEY = "embeddings_reindex_state"
 
-const mkConversation = (id: string): Conversation =>
-  Conversation.create({
-    id,
-    versionId: "ver-1",
-    title: null,
-    titleSource: null,
-    model: "llama3",
-    provider: "ollama",
-    providerInstanceId: null,
-    recentMessageCount: 20,
-    summaryFrequency: 20,
-    contextWindow: 8_000,
-    compactionThreshold: 80,
-    temperature: 0.7,
-    maxTokens: 2_048,
-    topP: 0.9,
-    frequencyPenalty: 0,
-    presencePenalty: 0,
-    stopSequences: [],
-    memoryProposalMode: "auto",
-    createdAt: now,
-    updatedAt: now,
-  })
+const IDLE_STATE: EmbeddingReindexStateDTO = {
+  status: "idle",
+  target: null,
+  startedAt: null,
+  finishedAt: null,
+  indexed: 0,
+  failed: 0,
+  missing: null,
+  errorCode: null,
+}
+
+const COMPLETED_STATE: EmbeddingReindexStateDTO = {
+  status: "completed",
+  target: {
+    provider: "openai-compatible",
+    providerInstanceId: "inst-1",
+    model: "text-embedding-3-small",
+  },
+  startedAt: "2026-12-06T10:00:00.000Z",
+  finishedAt: "2026-12-06T10:00:04.000Z",
+  indexed: 7,
+  failed: 1,
+  missing: 2,
+  errorCode: null,
+}
 
 const buildSettings = (
   stored: Record<string, string | null> = {},
@@ -67,66 +70,59 @@ const buildInstanceRepository = (
   delete: vi.fn(async () => {}),
 })
 
-const buildConversationRepository = (ids: string[]): ConversationRepository => ({
-  create: vi.fn(async (conversation) => conversation),
-  findById: vi.fn(async (id) => (ids.includes(id) ? mkConversation(id) : null)),
-  list: vi.fn(async () => ids.map(mkConversation)),
-  listByCharacterId: vi.fn(async () => []),
-  listByCharacterIds: vi.fn(async () => []),
-  existsByAssetId: vi.fn(async () => false),
-  update: vi.fn(async (conversation) => conversation),
-  updateSettings: vi.fn(async () => mkConversation(ids[0]!)),
-  clearProviderInstanceId: vi.fn(async () => {}),
-})
-
-const buildEmbeddingRepository = (): EmbeddingRepository => ({
-  upsert: vi.fn(async () => {}),
-  findByMemoryIds: vi.fn(async () => []),
-  deleteByMemoryId: vi.fn(async () => {}),
-  deleteByMemoryIds: vi.fn(async () => {}),
-  listMissingForConversation: vi.fn(async () => []),
-  countStatus: vi.fn(async (conversationId, target) => {
-    if (target.dimension === null) {
-      return conversationId === "conv-1"
-        ? { indexed: 0, missing: 2 }
-        : { indexed: 0, missing: 1 }
-    }
-    return conversationId === "conv-1"
-      ? { indexed: 1, missing: 1 }
-      : { indexed: 1, missing: 0 }
-  }),
-})
+const buildEmbeddingRepository = (params: {
+  indexed?: number
+  missing?: number
+} = {}) => {
+  const countStatusGlobal = vi.fn(async () => ({
+    indexed: params.indexed ?? 0,
+    missing: params.missing ?? 0,
+  }))
+  const countStatus = vi.fn(async () => ({ indexed: 0, missing: 0 }))
+  const repository = {
+    upsert: vi.fn(async () => {}),
+    findByMemoryIds: vi.fn(async () => []),
+    deleteByMemoryId: vi.fn(async () => {}),
+    deleteByMemoryIds: vi.fn(async () => {}),
+    listMissingForConversation: vi.fn(async () => []),
+    countStatus,
+    // The method does not exist on the port yet, so the test keeps the runtime
+    // assertion while the slice is red.
+    countStatusGlobal,
+  } as unknown as EmbeddingRepository
+  return { repository, countStatusGlobal, countStatus }
+}
 
 const buildUseCase = (params: {
   settings?: Record<string, string | null>
-  conversations?: string[]
+  indexed?: number
+  missing?: number
   apiKey?: string | null
 } = {}) => {
-  const embeddingRepository = buildEmbeddingRepository()
-  const conversationRepository = buildConversationRepository(
-    params.conversations ?? [],
-  )
+  const { repository, countStatusGlobal, countStatus } =
+    buildEmbeddingRepository(params)
   const instanceRepository = buildInstanceRepository(params.apiKey ?? null)
   const useCase = new GetEmbeddingConfigUseCase(
     buildSettings(params.settings),
     instanceRepository,
-    embeddingRepository,
-    conversationRepository,
+    repository,
   )
-  return { useCase, embeddingRepository, conversationRepository, instanceRepository }
+  return { useCase, countStatusGlobal, countStatus, instanceRepository }
 }
 
 describe("GetEmbeddingConfigUseCase", () => {
-  it("returns the config, active dimension and aggregated index status", async () => {
-    const { useCase, embeddingRepository } = buildUseCase({
+  it("returns the config, the global index status and the parsed reindex state", async () => {
+    const { useCase, countStatusGlobal, countStatus } = buildUseCase({
       settings: {
         embeddings_provider: "openai-compatible",
         embeddings_provider_instance_id: "inst-1",
         embeddings_model_ollama: "nomic-embed-text",
         embeddings_model_openai_compatible: "text-embedding-3-small",
         embeddings_dimension: "8",
+        [REINDEX_STATE_KEY]: JSON.stringify(COMPLETED_STATE),
       },
-      conversations: ["conv-1", "conv-2"],
+      indexed: 2,
+      missing: 1,
       apiKey: "sk-secret-value",
     })
 
@@ -143,42 +139,43 @@ describe("GetEmbeddingConfigUseCase", () => {
       enabled: true,
       dimension: 8,
       status: { indexed: 2, missing: 1 },
+      reindex: COMPLETED_STATE,
     })
+    expect(countStatusGlobal).toHaveBeenCalledTimes(1)
+    expect(countStatusGlobal).toHaveBeenCalledWith({
+      provider: "openai-compatible",
+      model: "text-embedding-3-small",
+      dimension: 8,
+    })
+    expect(countStatus).not.toHaveBeenCalled()
     expect(JSON.stringify(result)).not.toContain("sk-secret-value")
-    expect(embeddingRepository.countStatus).toHaveBeenCalledWith("conv-1", {
-      provider: "openai-compatible",
-      model: "text-embedding-3-small",
-      dimension: 8,
-    })
-    expect(embeddingRepository.countStatus).toHaveBeenCalledWith("conv-2", {
-      provider: "openai-compatible",
-      model: "text-embedding-3-small",
-      dimension: 8,
-    })
   })
 
-  it("returns a null dimension and counts every memory missing before the first embed", async () => {
-    const { useCase, embeddingRepository } = buildUseCase({
+  it("counts every memory missing through the global aggregation before the first embed", async () => {
+    const { useCase, countStatusGlobal, countStatus } = buildUseCase({
       settings: {
         embeddings_provider: "ollama",
         embeddings_model_ollama: "nomic-embed-text",
       },
-      conversations: ["conv-1", "conv-2"],
+      indexed: 0,
+      missing: 3,
     })
 
     const result = await useCase.execute()
 
     expect(result.dimension).toBeNull()
     expect(result.status).toEqual({ indexed: 0, missing: 3 })
-    expect(embeddingRepository.countStatus).toHaveBeenCalledWith("conv-1", {
+    expect(countStatusGlobal).toHaveBeenCalledTimes(1)
+    expect(countStatusGlobal).toHaveBeenCalledWith({
       provider: "ollama",
       model: "nomic-embed-text",
       dimension: null,
     })
+    expect(countStatus).not.toHaveBeenCalled()
   })
 
   it("reports disabled and zero status when nothing is configured", async () => {
-    const { useCase, embeddingRepository } = buildUseCase()
+    const { useCase, countStatusGlobal } = buildUseCase()
 
     const result = await useCase.execute()
 
@@ -190,8 +187,23 @@ describe("GetEmbeddingConfigUseCase", () => {
       enabled: false,
       dimension: null,
       status: { indexed: 0, missing: 0 },
+      reindex: IDLE_STATE,
     })
-    expect(embeddingRepository.countStatus).not.toHaveBeenCalled()
+    expect(countStatusGlobal).not.toHaveBeenCalled()
+  })
+
+  it("returns an idle reindex state when the persisted JSON is corrupt", async () => {
+    const { useCase } = buildUseCase({
+      settings: {
+        embeddings_provider: "ollama",
+        embeddings_model_ollama: "nomic-embed-text",
+        [REINDEX_STATE_KEY]: '{"status":"running"',
+      },
+    })
+
+    const result = await useCase.execute()
+
+    expect(result.reindex).toEqual(IDLE_STATE)
   })
 
   it("treats an empty stored dimension as null", async () => {
@@ -223,6 +235,7 @@ describe("GetEmbeddingConfigUseCase", () => {
       providerInstanceId: null,
       hasApiKey: false,
       enabled: true,
+      reindex: IDLE_STATE,
     })
   })
 
@@ -253,5 +266,24 @@ describe("GetEmbeddingConfigUseCase", () => {
 
     expect(result.provider).toBeNull()
     expect(result.enabled).toBe(false)
+    expect(result.reindex).toEqual(IDLE_STATE)
+  })
+
+  it("never exposes memory text, vectors or API keys through the reindex DTO", async () => {
+    const sentinel = "S142_SECRET_MEMORY_TEXT"
+    const { useCase } = buildUseCase({
+      settings: {
+        embeddings_provider: "ollama",
+        embeddings_model_ollama: "nomic-embed-text",
+        [REINDEX_STATE_KEY]: JSON.stringify(COMPLETED_STATE),
+        memory_text: sentinel,
+        memory_vector: sentinel,
+        provider_api_key: sentinel,
+      },
+    })
+
+    const result = await useCase.execute()
+
+    expect(JSON.stringify(result)).not.toContain(sentinel)
   })
 })

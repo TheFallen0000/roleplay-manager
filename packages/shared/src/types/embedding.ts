@@ -18,6 +18,37 @@ export interface EmbeddingIndexStatusDTO {
   missing: number
 }
 
+export type EmbeddingReindexStatus =
+  | "idle"
+  | "pending"
+  | "running"
+  | "completed"
+  | "failed"
+
+export type EmbeddingReindexErrorCode =
+  | "interrupted"
+  | "provider-unavailable"
+  | "unknown"
+
+export interface EmbeddingReindexTargetDTO {
+  provider: ProviderId
+  providerInstanceId: string | null
+  model: string
+}
+
+/** Persisted state of the background reindex. It never carries text or vectors. */
+export interface EmbeddingReindexStateDTO {
+  status: EmbeddingReindexStatus
+  target: EmbeddingReindexTargetDTO | null
+  startedAt: string | null
+  finishedAt: string | null
+  indexed: number
+  failed: number
+  /** Memories without a valid vector when the run finished; null while running. */
+  missing: number | null
+  errorCode: EmbeddingReindexErrorCode | null
+}
+
 /** Per-provider embedding model slots; empty slots are omitted. */
 export interface EmbeddingModelsDTO {
   ollama?: string
@@ -36,6 +67,7 @@ export interface EmbeddingConfigDTO {
   enabled: boolean
   dimension: number | null
   status: EmbeddingIndexStatusDTO
+  reindex: EmbeddingReindexStateDTO
 }
 
 export interface ConfigureEmbeddingInput {

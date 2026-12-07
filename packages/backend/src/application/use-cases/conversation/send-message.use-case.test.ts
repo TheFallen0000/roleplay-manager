@@ -280,6 +280,7 @@ const buildLogger = (): Logger => ({
 
 const buildMemoryRepo = () => ({
   findById: async () => null,
+  findByIds: async () => [],
   findByConversationId: async () => [],
   create: async (m: any) => m,
   update: async (m: any) => m,
@@ -869,6 +870,7 @@ describe("SendMessageUseCase — memory proposal flow", () => {
 
     const buildMemoryRepoWithTrack = () => ({
       findById: async () => null,
+      findByIds: async () => [],
       findByConversationId: async () => [],
       create: async (m: any) => {
         createdMemories.push(m)

@@ -25,6 +25,20 @@ const config: EmbeddingConfigDTO = {
   enabled: true,
   dimension: 8,
   status: { indexed: 2, missing: 1 },
+  reindex: {
+    status: "completed",
+    target: {
+      provider: "ollama",
+      providerInstanceId: null,
+      model: "nomic-embed-text",
+    },
+    startedAt: "2026-12-06T10:00:00.000Z",
+    finishedAt: "2026-12-06T10:00:03.000Z",
+    indexed: 2,
+    failed: 0,
+    missing: 1,
+    errorCode: null,
+  },
 }
 
 describe("settings embedding routes", () => {
@@ -41,7 +55,7 @@ describe("settings embedding routes", () => {
   const start = async (deps: {
     getEmbeddingConfig: { execute: ReturnType<typeof vi.fn> }
     configureEmbedding: { execute: ReturnType<typeof vi.fn> }
-    reindexMemoryEmbeddings: { execute: ReturnType<typeof vi.fn> }
+    embeddingReindex: { runNow: ReturnType<typeof vi.fn> }
   }): Promise<string> => {
     const app = express()
     app.use(express.json())
@@ -59,28 +73,29 @@ describe("settings embedding routes", () => {
     return `http://127.0.0.1:${address.port}`
   }
 
-  it("GET /embeddings returns the config without an API key", async () => {
+  it("GET /embeddings returns the config and the reindex state without an API key", async () => {
     const execute = vi.fn(async () => config)
     const base = await start({
       getEmbeddingConfig: { execute },
       configureEmbedding: { execute: vi.fn() },
-      reindexMemoryEmbeddings: { execute: vi.fn() },
+      embeddingReindex: { runNow: vi.fn() },
     })
 
     const response = await fetch(`${base}/settings/embeddings`)
 
     expect(response.status).toBe(200)
-    const body = await response.json()
+    const body = (await response.json()) as EmbeddingConfigDTO
     expect(body).toEqual(config)
+    expect(body.reindex).toEqual(config.reindex)
     expect(JSON.stringify(body)).not.toContain("sk-secret")
   })
 
-  it("PUT /embeddings persists the config and returns the DTO without the key", async () => {
+  it("PUT /embeddings persists the config and returns the DTO with a pending reindex", async () => {
     const execute = vi.fn(async () => config)
     const base = await start({
       getEmbeddingConfig: { execute: vi.fn(async () => config) },
       configureEmbedding: { execute },
-      reindexMemoryEmbeddings: { execute: vi.fn() },
+      embeddingReindex: { runNow: vi.fn() },
     })
     const payload = {
       provider: "ollama",
@@ -96,8 +111,9 @@ describe("settings embedding routes", () => {
 
     expect(response.status).toBe(200)
     expect(execute).toHaveBeenCalledWith(payload)
-    const body = await response.json()
+    const body = (await response.json()) as EmbeddingConfigDTO
     expect(body).toEqual(config)
+    expect(body.reindex).toEqual(config.reindex)
     expect(JSON.stringify(body)).not.toContain("sk-secret")
   })
 
@@ -106,7 +122,7 @@ describe("settings embedding routes", () => {
     const base = await start({
       getEmbeddingConfig: { execute: vi.fn(async () => config) },
       configureEmbedding: { execute },
-      reindexMemoryEmbeddings: { execute: vi.fn() },
+      embeddingReindex: { runNow: vi.fn() },
     })
 
     const response = await fetch(`${base}/settings/embeddings`, {
@@ -123,8 +139,8 @@ describe("settings embedding routes", () => {
     expect(execute).not.toHaveBeenCalled()
   })
 
-  it("POST /embeddings/reindex returns indexed, missing and failed", async () => {
-    const execute = vi.fn(async () => ({
+  it("POST /embeddings/reindex goes through the single-flight scheduler", async () => {
+    const runNow = vi.fn(async () => ({
       indexed: 3,
       missing: 1,
       failed: 0,
@@ -132,7 +148,7 @@ describe("settings embedding routes", () => {
     const base = await start({
       getEmbeddingConfig: { execute: vi.fn(async () => config) },
       configureEmbedding: { execute: vi.fn() },
-      reindexMemoryEmbeddings: { execute },
+      embeddingReindex: { runNow },
     })
 
     const response = await fetch(`${base}/settings/embeddings/reindex`, {
@@ -145,6 +161,7 @@ describe("settings embedding routes", () => {
       missing: 1,
       failed: 0,
     })
-    expect(execute).toHaveBeenCalledWith()
+    expect(runNow).toHaveBeenCalledTimes(1)
+    expect(runNow).toHaveBeenCalledWith()
   })
 })

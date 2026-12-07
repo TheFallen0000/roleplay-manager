@@ -192,11 +192,12 @@ const providerInstanceRepository: ProviderInstanceRepository = {
 function buildMemoryRepo(): MemoryRepository {
   return {
     findById: async () => null,
+    findByIds: async () => [],
     findByConversationId: async () => [],
     create: async (m) => m,
     update: async (m) => m,
     deleteById: async () => {},
-  }
+  } as MemoryRepository
 }
 
 const buildSummaryRepo = (): SummaryRepository => ({

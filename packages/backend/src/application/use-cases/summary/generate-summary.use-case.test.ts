@@ -144,9 +144,11 @@ const buildCharacterRepo = (exists: boolean): CharacterRepository => ({
 
 const memoryNow = new Date("2026-11-06T12:00:00.000Z")
 
-const buildMemoryRepo = (count: number): MemoryRepository => ({
-  findById: async () => null,
-  findByConversationId: async () =>
+const buildMemoryRepo = (count: number): MemoryRepository =>
+  ({
+    findById: async () => null,
+    findByIds: async () => [],
+    findByConversationId: async () =>
     Array.from({ length: count }, (_, i) =>
       Memory.reconstruct({
         id: `mem-${i}`,
@@ -166,15 +168,17 @@ const buildMemoryRepo = (count: number): MemoryRepository => ({
   create: async (m) => m,
   update: async (m) => m,
   deleteById: async () => {},
-})
+  }) as MemoryRepository
 
-const buildMemoryRepoFrom = (memories: Memory[]): MemoryRepository => ({
-  findById: async () => null,
-  findByConversationId: async () => memories,
-  create: async (m) => m,
-  update: async (m) => m,
-  deleteById: async () => {},
-})
+const buildMemoryRepoFrom = (memories: Memory[]): MemoryRepository =>
+  ({
+    findById: async () => null,
+    findByIds: async () => memories,
+    findByConversationId: async () => memories,
+    create: async (m) => m,
+    update: async (m) => m,
+    deleteById: async () => {},
+  }) as MemoryRepository
 
 const aria = PlayerCharacter.reconstruct({
   id: "pc-1",

@@ -20,13 +20,15 @@ const buildMemory = (): Memory =>
     updatedAt: new Date("2026-10-20T10:00:00.000Z"),
   })
 
-const buildRepo = (existing: Memory | null): MemoryRepository => ({
-  findById: vi.fn(async () => existing),
-  findByConversationId: vi.fn(async () => []),
-  create: vi.fn(async (memory: Memory) => memory),
-  update: vi.fn(async (memory: Memory) => memory),
-  deleteById: vi.fn(async () => {}),
-})
+const buildRepo = (existing: Memory | null): MemoryRepository =>
+  ({
+    findById: vi.fn(async () => existing),
+    findByIds: vi.fn(async () => (existing ? [existing] : [])),
+    findByConversationId: vi.fn(async () => []),
+    create: vi.fn(async (memory: Memory) => memory),
+    update: vi.fn(async (memory: Memory) => memory),
+    deleteById: vi.fn(async () => {}),
+  }) as MemoryRepository
 
 describe("UpdateMemoryUseCase", () => {
   beforeEach(() => {

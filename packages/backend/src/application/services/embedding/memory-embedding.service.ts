@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 
 import type { EmbeddingRepository, MemoryEmbeddingRecord } from "../../../domain/ports/embedding.repository"
+import type { MemoryRepository } from "../../../domain/ports/memory.repository"
 import type { ProviderInstanceRepository } from "../../../domain/ports/provider-instance.repository"
 import type {
   ProviderPort,
@@ -16,6 +17,7 @@ export interface MemoryEmbeddingServiceDeps {
   repository: EmbeddingRepository
   registry: ProviderRegistry
   providerInstanceRepository: ProviderInstanceRepository
+  memoryRepository: MemoryRepository
 }
 
 export interface EmbedTextsResult {
@@ -104,6 +106,12 @@ export class MemoryEmbeddingService {
     }
 
     try {
+      // Drop the vector if the memory was edited or deleted while the provider
+      // was computing it: `text_hash` in retrieval stays the last line of defense.
+      const current = await this.deps.memoryRepository.findById(
+        input.memory.id,
+      )
+      if (!current || this.textHash(current) !== record.textHash) return null
       await this.deps.repository.upsert(record)
     } catch {
       return null

@@ -12,15 +12,35 @@ import {
   EMBEDDING_SETTINGS_KEYS,
   isProviderId,
 } from "../../services/embedding/embedding-config"
+import {
+  createIdleEmbeddingReindexState,
+  EMBEDDING_REINDEX_STATE_KEY,
+  serializeEmbeddingReindexState,
+} from "../../services/embedding/embedding-reindex-state"
+
+export interface EmbeddingTargetChange {
+  provider: ProviderId
+  providerInstanceId: string | null
+  model: string
+}
+
+export interface ConfigureEmbeddingOptions {
+  /** Called after a new active target has been persisted. */
+  onTargetChanged?: (target: EmbeddingTargetChange) => void
+  /** Called when the target is cleared so an in-flight run stops. */
+  onTargetCleared?: () => void
+}
 
 /**
  * Persists the global embedding target. Changing provider, instance or the
- * active model invalidates the stored dimension so the next embed can fix it.
+ * active model invalidates the stored dimension and queues a background
+ * reindex in the same write.
  */
 export class ConfigureEmbeddingUseCase {
   constructor(
     private readonly settings: SettingsRepository,
     private readonly providerInstanceRepository: ProviderInstanceRepository,
+    private readonly options: ConfigureEmbeddingOptions = {},
   ) {}
 
   async execute(input: ConfigureEmbeddingInput): Promise<void> {
@@ -74,11 +94,33 @@ export class ConfigureEmbeddingUseCase {
       entries[EMBEDDING_SETTINGS_KEYS.modelOllama] = ""
       entries[EMBEDDING_SETTINGS_KEYS.modelOpenAICompatible] = ""
     }
-    if (changed) {
+
+    const activeModel =
+      provider === null ? "" : models[activeModelKey(provider)]
+    const disabledTarget = provider === null || activeModel === ""
+    const pendingTarget =
+      provider !== null && !disabledTarget && changed
+        ? { provider, providerInstanceId: instanceId || null, model: activeModel }
+        : null
+
+    if (changed || disabledTarget) {
       entries[EMBEDDING_SETTINGS_KEYS.dimension] = ""
+    }
+    if (pendingTarget) {
+      entries[EMBEDDING_REINDEX_STATE_KEY] = serializeEmbeddingReindexState({
+        ...createIdleEmbeddingReindexState(),
+        status: "pending",
+        target: pendingTarget,
+      })
+    } else if (changed || disabledTarget) {
+      entries[EMBEDDING_REINDEX_STATE_KEY] = serializeEmbeddingReindexState(
+        createIdleEmbeddingReindexState(),
+      )
     }
 
     await this.settings.setMany(entries)
+    if (pendingTarget) this.options.onTargetChanged?.(pendingTarget)
+    else if (disabledTarget) this.options.onTargetCleared?.()
   }
 }
 

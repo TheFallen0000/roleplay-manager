@@ -9,6 +9,7 @@ import {
 import { ExportCharacterUseCase } from "./export-character.use-case"
 import { Character } from "../../../domain/entities/character.entity"
 import { CharacterVersion } from "../../../domain/entities/character-version.entity"
+import type { MemoryRepository } from "../../../domain/ports/memory.repository"
 
 const now = new Date("2026-11-07T12:00:00.000Z")
 
@@ -83,11 +84,12 @@ const buildUseCase = () =>
     },
     {
       findById: async () => null,
+      findByIds: async () => [],
       findByConversationId: async () => [],
       create: async (m) => m,
       update: async (m) => m,
       deleteById: async () => {},
-    },
+    } as MemoryRepository,
     {
       findById: async () => null,
       findByConversationId: async () => [],

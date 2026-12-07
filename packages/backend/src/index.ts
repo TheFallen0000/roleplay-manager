@@ -130,6 +130,15 @@ const main = async (): Promise<void> => {
           error: String(error),
         }),
       )
+    // Only resumes a run persisted as pending/running; idle/completed are a
+    // no-op and never scan the database on boot.
+    void container.memoryEmbeddingReindex
+      .resumeOnStartup()
+      .catch((error) =>
+        logger.warn("Embedding reindex resume failed", {
+          error: String(error),
+        }),
+      )
   }
 
   // When the app restarts itself, the previous process may still hold the port
