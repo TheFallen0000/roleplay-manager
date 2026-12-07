@@ -4,16 +4,11 @@ import type { MessageDTO } from "@workspace/shared/types/message"
 import type { ObservedUsage } from "@workspace/shared/types/tokenizer"
 
 import { Message } from "../../../domain/entities/message.entity"
-import type { CharacterRepository } from "../../../domain/ports/character.repository"
 import type { ConversationRepository } from "../../../domain/ports/conversation.repository"
 import type {
   MessageHistoryRepository,
   MessageRepository,
 } from "../../../domain/ports/message.repository"
-import type { MemoryRepository } from "../../../domain/ports/memory.repository"
-import type { MemoryChangeProposalRepository } from "../../../domain/ports/memory-change-proposal.repository"
-import type { SummaryRepository } from "../../../domain/ports/summary.repository"
-import type { ContextCompactionService } from "../../services/context-compaction.service"
 import type { ChatEngine } from "../../services/chat-engine.service"
 import type {
   CompactingEvent,
@@ -23,16 +18,8 @@ import type {
   SummaryGeneratedEvent,
   TitleGeneratedEvent,
 } from "../../services/chat-events"
-import type { GenerateConversationTitleUseCase } from "./generate-conversation-title.use-case"
-import type { PromptContextBuilder } from "../../../domain/ports/prompt-context-builder"
-import type { PlayerCharacterRepository } from "../../../domain/ports/player-character.repository"
-import type { Logger } from "../../../domain/ports/logger.port"
-import type { ProviderRegistry } from "../../../domain/ports/provider.port"
-import type { ProviderInstanceRepository } from "../../../domain/ports/provider-instance.repository"
 import type { TokenCalibrationPort } from "../../../domain/ports/token-calibration.port"
 import { buildTokenCalibrationKey } from "../../../domain/value-objects/token-calibration-key"
-import type { GetDefaultProviderUseCase } from "../provider/get-default-provider.use-case"
-import type { ApplyAllMemoryChangesUseCase } from "../memory/apply-all-memory-changes.use-case"
 import { ConversationNotFoundError } from "../../../domain/errors"
 import { translate, type Locale } from "@workspace/shared/i18n"
 
@@ -66,53 +53,42 @@ export type ContinueConversationEvent =
   | CompactingEvent
   | ContextWarningEvent
 
+export interface ContinueConversationDeps {
+  conversationRepository: ConversationRepository
+  messageRepository: MessageRepository
+  messageHistoryRepository: MessageHistoryRepository
+  chatEngine: ChatEngine
+  tokenCalibration?: TokenCalibrationPort
+}
+
 export class ContinueConversationUseCase {
-  constructor(
-    private readonly conversationRepository: ConversationRepository,
-    private readonly messageRepository: MessageRepository,
-    private readonly messageHistoryRepository: MessageHistoryRepository,
-    private readonly characterRepository: CharacterRepository,
-    private readonly memoryRepository: MemoryRepository,
-    private readonly memoryChangeProposalRepository: MemoryChangeProposalRepository,
-    private readonly promptContextBuilder: PromptContextBuilder,
-    private readonly playerCharacterRepository: PlayerCharacterRepository,
-    private readonly providerRegistry: ProviderRegistry,
-    private readonly logger: Logger,
-    private readonly getDefaultProvider: GetDefaultProviderUseCase,
-    private readonly providerInstanceRepository: ProviderInstanceRepository,
-    private readonly applyAllMemoryChanges: ApplyAllMemoryChangesUseCase,
-    private readonly summaryRepository: SummaryRepository,
-    private readonly contextCompaction: ContextCompactionService,
-    private readonly generateConversationTitle: GenerateConversationTitleUseCase,
-    private readonly chatEngine: ChatEngine,
-    private readonly tokenCalibration?: TokenCalibrationPort,
-  ) {}
+  constructor(private readonly deps: ContinueConversationDeps) {}
 
   async *execute(
     input: ContinueConversationInput,
   ): AsyncGenerator<ContinueConversationEvent> {
-    const conversation = await this.conversationRepository.findById(
+    const conversation = await this.deps.conversationRepository.findById(
       input.conversationId,
     )
     if (!conversation) {
       throw new ConversationNotFoundError(input.conversationId)
     }
 
-    const maxPosition = await this.messageHistoryRepository.findMaxPosition(
+    const maxPosition = await this.deps.messageHistoryRepository.findMaxPosition(
       input.conversationId,
     )
     const nextPosition = maxPosition + 1
 
     const lastMsg =
       (
-        await this.messageHistoryRepository.findRecentByConversationId(
+        await this.deps.messageHistoryRepository.findRecentByConversationId(
           input.conversationId,
           1,
         )
       ).at(-1) ?? null
     if (lastMsg?.role === "assistant" && lastMsg.alternatives.length > 0) {
       const accepted = lastMsg.accept()
-      await this.messageRepository.update(accepted)
+      await this.deps.messageRepository.update(accepted)
     }
 
     const continuationMessage = Message.create({
@@ -130,7 +106,7 @@ export class ContinueConversationUseCase {
       editedAt: null,
     })
 
-    const prepared = yield* this.chatEngine.prepareContext({
+    const prepared = yield* this.deps.chatEngine.prepareContext({
       conversation,
       pendingMessages: [continuationMessage],
       locale: input.locale,
@@ -140,7 +116,7 @@ export class ContinueConversationUseCase {
       return
     }
 
-    const reply = yield* this.chatEngine.streamReply({
+    const reply = yield* this.deps.chatEngine.streamReply({
       conversation,
       context: prepared.context,
       characterVersion: prepared.characterVersion,
@@ -153,9 +129,9 @@ export class ContinueConversationUseCase {
       return
     }
 
-    if (reply.usage && this.tokenCalibration) {
+    if (reply.usage && this.deps.tokenCalibration) {
       // Raw estimate: feeding the calibrated one would converge the ratio to √R.
-      this.tokenCalibration.record(
+      this.deps.tokenCalibration.record(
         buildTokenCalibrationKey(
           conversation.id,
           conversation.provider ?? "",
@@ -166,7 +142,7 @@ export class ContinueConversationUseCase {
         prepared.rawEstimatedInputTokens ??
           prepared.manifest.estimatedInputTokens,
       )
-      this.tokenCalibration.recordUsage(conversation.id, reply.usage)
+      this.deps.tokenCalibration.recordUsage(conversation.id, reply.usage)
     }
 
     const assistantMessage = Message.create({
@@ -180,9 +156,9 @@ export class ContinueConversationUseCase {
       createdAt: new Date(),
       editedAt: null,
     })
-    await this.messageRepository.create(assistantMessage)
+    await this.deps.messageRepository.create(assistantMessage)
 
-    await this.chatEngine.applyMemoryProposals(
+    await this.deps.chatEngine.applyMemoryProposals(
       conversation,
       reply.proposals,
     )
@@ -194,7 +170,7 @@ export class ContinueConversationUseCase {
     }
 
     if (prepared.compactionSummary) {
-      const refreshedTitle = await this.chatEngine.refreshTitle(
+      const refreshedTitle = await this.deps.chatEngine.refreshTitle(
         conversation,
         input.locale,
       )
