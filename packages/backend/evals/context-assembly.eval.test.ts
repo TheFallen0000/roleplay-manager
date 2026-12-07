@@ -225,6 +225,7 @@ const buildRepos = (fixture: Fixture): Repos => {
     },
     memoryRepository: {
       findById: async () => null,
+      findByIds: async () => [],
       findByConversationId: async () => fixture.memories,
       create: async (m) => m,
       update: async (m) => m,

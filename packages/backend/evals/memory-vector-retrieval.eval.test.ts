@@ -10,6 +10,8 @@ import type {
   EmbeddingRepository,
   MemoryEmbeddingRecord,
 } from "../src/domain/ports/embedding.repository"
+import type { Memory } from "../src/domain/entities/memory.entity"
+import type { MemoryRepository } from "../src/domain/ports/memory.repository"
 import type { ProviderInstanceRepository } from "../src/domain/ports/provider-instance.repository"
 import type {
   ProviderPort,
@@ -52,6 +54,16 @@ const buildAdapter = (fixture: MemoryVectorRetrievalEvalFixture): ProviderPort =
     fail: fixture.embeddingFailure === true,
   })
 
+/**
+ * S142 adds `countStatusGlobal` to the embedding port and `memoryRepository` to
+ * the embedding service deps. The eval only reads vectors, but the intersections
+ * keep this file typechecking both before and after those production symbols
+ * land, with no runtime change.
+ */
+type EmbeddingServiceDeps = ConstructorParameters<
+  typeof MemoryEmbeddingService
+>[0] & { memoryRepository: MemoryRepository }
+
 const buildHarness = (fixture: MemoryVectorRetrievalEvalFixture) => {
   const adapter = buildAdapter(fixture)
   const registry: ProviderRegistry = {
@@ -71,12 +83,25 @@ const buildHarness = (fixture: MemoryVectorRetrievalEvalFixture) => {
     deleteByMemoryIds: vi.fn(async () => {}),
     listMissingForConversation: vi.fn(async () => []),
     countStatus: vi.fn(async () => ({ indexed: rows.length, missing: 0 })),
-  }
+    countStatusGlobal: vi.fn(async () => ({
+      indexed: rows.length,
+      missing: 0,
+    })),
+  } as EmbeddingRepository
+  const memoryRepository = {
+    findById: vi.fn(async () => null),
+    findByIds: vi.fn(async () => []),
+    findByConversationId: vi.fn(async () => []),
+    create: vi.fn(async (memory: Memory) => memory),
+    update: vi.fn(async (memory: Memory) => memory),
+    deleteById: vi.fn(async () => {}),
+  } as unknown as MemoryRepository
   const embeddingService = new MemoryEmbeddingService({
     repository,
     registry,
     providerInstanceRepository,
-  })
+    memoryRepository,
+  } as EmbeddingServiceDeps)
   if (fixture.embedding) {
     for (const memory of fixture.memories) {
       rows.push({

@@ -359,6 +359,7 @@ describe("context policy eval: generate-summary", () => {
     }
     const memoryRepository: MemoryRepository = {
       findById: async () => null,
+      findByIds: async () => [],
       findByConversationId: async () => memories,
       create: async (memory) => memory,
       update: async (memory) => memory,

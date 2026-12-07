@@ -20,6 +20,17 @@ vi.mock("@/lib/api/embeddings", () => ({
   reindexMemoryEmbeddings: mocks.reindexMemoryEmbeddings,
 }))
 
+const idleReindex: ReindexFixture = {
+  status: "idle",
+  target: null,
+  startedAt: null,
+  finishedAt: null,
+  indexed: 0,
+  failed: 0,
+  missing: null,
+  errorCode: null,
+}
+
 const ollamaConfig: EmbeddingConfigDTO = {
   provider: "ollama",
   providerInstanceId: null,
@@ -28,6 +39,7 @@ const ollamaConfig: EmbeddingConfigDTO = {
   enabled: true,
   dimension: 8,
   status: { indexed: 2, missing: 1 },
+  reindex: idleReindex,
 }
 
 const remoteConfig: EmbeddingConfigDTO = {
@@ -38,6 +50,7 @@ const remoteConfig: EmbeddingConfigDTO = {
   enabled: true,
   dimension: 1536,
   status: { indexed: 1, missing: 0 },
+  reindex: idleReindex,
 }
 
 type ReindexStatus = "idle" | "pending" | "running" | "completed" | "failed"
@@ -72,17 +85,6 @@ const target: ReindexTarget = {
 }
 const started = "2026-12-06T10:00:00.000Z"
 const finished = "2026-12-06T10:02:00.000Z"
-
-const idleReindex: ReindexFixture = {
-  status: "idle",
-  target: null,
-  startedAt: null,
-  finishedAt: null,
-  indexed: 0,
-  failed: 0,
-  missing: null,
-  errorCode: null,
-}
 
 const config = (
   overrides: Partial<ReindexFixture> = {},
