@@ -7,6 +7,7 @@
 | Base | `master` @ `9a62e01` |
 | Date | 2026-12-06 |
 | Auditor | `slice-release` |
+| Estado final | **MERGED** en `2d2918b` (PR #169) el 2026-12-06; CI verde en la PR y en `master` |
 
 ## Checklist
 
@@ -55,6 +56,7 @@ All commands were run on the branch HEAD with a clean tree. No command failed.
 
 ## Verdict
 
-**READY FOR PR.**
+**READY FOR PR; estado final: MERGED** en `2d2918b` (PR #169) el 2026-12-06, con
+CI verde. No se creó tag, release ni bump de versión.
 
 All nine checks pass on a clean tree: architecture 7/7, typecheck 5/5, lint 5/5, backend 188 files / 1337 tests, frontend 99 files / 534 tests, evals 6 files / 123 tests, build 4/4, `pnpm audit --prod` clean and `git diff --check` clean. No dependency, lockfile, packaging or version change, so the release dry-run does not apply. Remaining steps are the human-gated push, PR and merge after green CI.
