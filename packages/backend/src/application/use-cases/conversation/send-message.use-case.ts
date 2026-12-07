@@ -5,17 +5,11 @@ import type { TitleSource } from "@workspace/shared/types/conversation"
 import type { ObservedUsage } from "@workspace/shared/types/tokenizer"
 
 import { Message } from "../../../domain/entities/message.entity"
-import type { CharacterRepository } from "../../../domain/ports/character.repository"
 import type { ConversationRepository } from "../../../domain/ports/conversation.repository"
 import type {
   MessageHistoryRepository,
   MessageRepository,
 } from "../../../domain/ports/message.repository"
-import type { MemoryRepository } from "../../../domain/ports/memory.repository"
-import type { MemoryChangeProposalRepository } from "../../../domain/ports/memory-change-proposal.repository"
-import type { SummaryRepository } from "../../../domain/ports/summary.repository"
-import type { GenerateConversationTitleUseCase } from "./generate-conversation-title.use-case"
-import type { ContextCompactionService } from "../../services/context-compaction.service"
 import type { ChatEngine } from "../../services/chat-engine.service"
 import type {
   CompactingEvent,
@@ -25,15 +19,9 @@ import type {
   SummaryGeneratedEvent,
   TitleGeneratedEvent,
 } from "../../services/chat-events"
-import type { PromptContextBuilder } from "../../../domain/ports/prompt-context-builder"
-import type { PlayerCharacterRepository } from "../../../domain/ports/player-character.repository"
 import type { Logger } from "../../../domain/ports/logger.port"
-import type { ProviderRegistry } from "../../../domain/ports/provider.port"
-import type { ProviderInstanceRepository } from "../../../domain/ports/provider-instance.repository"
 import type { TokenCalibrationPort } from "../../../domain/ports/token-calibration.port"
 import { buildTokenCalibrationKey } from "../../../domain/value-objects/token-calibration-key"
-import type { GetDefaultProviderUseCase } from "../provider/get-default-provider.use-case"
-import type { ApplyAllMemoryChangesUseCase } from "../memory/apply-all-memory-changes.use-case"
 import type { DecayConversationMemoryUseCase } from "../memory/decay-conversation-memory.use-case"
 import { normalizeUserContent } from "../../../lib/reply-format"
 import { ConversationNotFoundError } from "../../../domain/errors"
@@ -78,52 +66,42 @@ export type SendMessageEvent =
   | CompactingEvent
   | ContextWarningEvent
 
+export interface SendMessageDeps {
+  conversationRepository: ConversationRepository
+  messageRepository: MessageRepository
+  messageHistoryRepository: MessageHistoryRepository
+  logger: Logger
+  decayMemories: DecayConversationMemoryUseCase
+  chatEngine: ChatEngine
+  tokenCalibration?: TokenCalibrationPort
+}
+
 export class SendMessageUseCase {
-  constructor(
-    private readonly conversationRepository: ConversationRepository,
-    private readonly messageRepository: MessageRepository,
-    private readonly messageHistoryRepository: MessageHistoryRepository,
-    private readonly characterRepository: CharacterRepository,
-    private readonly memoryRepository: MemoryRepository,
-    private readonly memoryChangeProposalRepository: MemoryChangeProposalRepository,
-    private readonly promptContextBuilder: PromptContextBuilder,
-    private readonly playerCharacterRepository: PlayerCharacterRepository,
-    private readonly providerRegistry: ProviderRegistry,
-    private readonly logger: Logger,
-    private readonly getDefaultProvider: GetDefaultProviderUseCase,
-    private readonly providerInstanceRepository: ProviderInstanceRepository,
-    private readonly applyAllMemoryChanges: ApplyAllMemoryChangesUseCase,
-    private readonly summaryRepository: SummaryRepository,
-    private readonly contextCompaction: ContextCompactionService,
-    private readonly generateConversationTitle: GenerateConversationTitleUseCase,
-    private readonly decayMemories: DecayConversationMemoryUseCase,
-    private readonly chatEngine: ChatEngine,
-    private readonly tokenCalibration?: TokenCalibrationPort,
-  ) {}
+  constructor(private readonly deps: SendMessageDeps) {}
 
   async *execute(input: SendMessageInput): AsyncGenerator<SendMessageEvent> {
-    const conversation = await this.conversationRepository.findById(
+    const conversation = await this.deps.conversationRepository.findById(
       input.conversationId,
     )
     if (!conversation) {
       throw new ConversationNotFoundError(input.conversationId)
     }
 
-    const maxPosition = await this.messageHistoryRepository.findMaxPosition(
+    const maxPosition = await this.deps.messageHistoryRepository.findMaxPosition(
       input.conversationId,
     )
     const nextPosition = maxPosition + 1
 
     const lastMsg =
       (
-        await this.messageHistoryRepository.findRecentByConversationId(
+        await this.deps.messageHistoryRepository.findRecentByConversationId(
           input.conversationId,
           1,
         )
       ).at(-1) ?? null
     if (lastMsg?.role === "assistant" && lastMsg.alternatives.length > 0) {
       const accepted = lastMsg.accept()
-      await this.messageRepository.update(accepted)
+      await this.deps.messageRepository.update(accepted)
     }
 
     const userMessage = Message.create({
@@ -137,14 +115,14 @@ export class SendMessageUseCase {
       createdAt: new Date(),
       editedAt: null,
     })
-    await this.messageRepository.create(userMessage)
+    await this.deps.messageRepository.create(userMessage)
 
     yield {
       type: "user-message-saved",
       message: toMessageDTO(userMessage),
     }
 
-    const prepared = yield* this.chatEngine.prepareContext({
+    const prepared = yield* this.deps.chatEngine.prepareContext({
       conversation,
       pendingMessages: [userMessage],
       locale: input.locale,
@@ -154,7 +132,7 @@ export class SendMessageUseCase {
       return
     }
 
-    const reply = yield* this.chatEngine.streamReply({
+    const reply = yield* this.deps.chatEngine.streamReply({
       conversation,
       context: prepared.context,
       characterVersion: prepared.characterVersion,
@@ -167,9 +145,9 @@ export class SendMessageUseCase {
       return
     }
 
-    if (reply.usage && this.tokenCalibration) {
+    if (reply.usage && this.deps.tokenCalibration) {
       // Raw estimate: feeding the calibrated one would converge the ratio to √R.
-      this.tokenCalibration.record(
+      this.deps.tokenCalibration.record(
         buildTokenCalibrationKey(
           conversation.id,
           conversation.provider ?? "",
@@ -180,7 +158,7 @@ export class SendMessageUseCase {
         prepared.rawEstimatedInputTokens ??
           prepared.manifest.estimatedInputTokens,
       )
-      this.tokenCalibration.recordUsage(conversation.id, reply.usage)
+      this.deps.tokenCalibration.recordUsage(conversation.id, reply.usage)
     }
 
     const assistantMessage = Message.create({
@@ -194,10 +172,10 @@ export class SendMessageUseCase {
       createdAt: new Date(),
       editedAt: null,
     })
-    await this.messageRepository.create(assistantMessage)
+    await this.deps.messageRepository.create(assistantMessage)
 
-    const ensuredTitle = await this.chatEngine.ensureTitle(conversation)
-    await this.chatEngine.applyMemoryProposals(
+    const ensuredTitle = await this.deps.chatEngine.ensureTitle(conversation)
+    await this.deps.chatEngine.applyMemoryProposals(
       conversation,
       reply.proposals,
     )
@@ -212,11 +190,11 @@ export class SendMessageUseCase {
 
     if (conversation.memoryDecayMode === "silent") {
       try {
-        await this.decayMemories.execute({
+        await this.deps.decayMemories.execute({
           conversationId: input.conversationId,
         })
       } catch (error) {
-        this.logger.error(
+        this.deps.logger.error(
           "Failed to run memory decay sweep",
           error as Error,
           { conversationId: input.conversationId },
@@ -225,7 +203,7 @@ export class SendMessageUseCase {
     }
 
     if (prepared.compactionSummary && !ensuredTitle) {
-      const refreshedTitle = await this.chatEngine.refreshTitle(
+      const refreshedTitle = await this.deps.chatEngine.refreshTitle(
         conversation,
         input.locale,
       )

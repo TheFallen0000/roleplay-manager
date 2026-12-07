@@ -623,69 +623,30 @@ export const buildContainer = ({
     chatEngine,
   )
 
-  const sendMessage = new SendMessageUseCase(
+  const sendMessage = new SendMessageUseCase({
     conversationRepository,
     messageRepository,
-    messageRepository,
-    characterRepository,
-    memoryRepository,
-    memoryChangeProposalRepository,
-    promptContextBuilder,
-    playerCharacterRepository,
-    providerRegistry,
+    messageHistoryRepository: messageRepository,
     logger,
-    getDefaultProvider,
-    providerInstanceRepository,
-    applyAllMemoryChanges,
-    summaryRepository,
-    contextCompaction,
-    generateConversationTitle,
     decayMemories,
     chatEngine,
     tokenCalibration,
-  )
+  })
 
-  const regenerateReply = new RegenerateReplyUseCase(
+  const regenerateReply = new RegenerateReplyUseCase({
     conversationRepository,
     messageRepository,
-    messageRepository,
-    characterRepository,
-    memoryRepository,
-    memoryChangeProposalRepository,
-    promptContextBuilder,
-    playerCharacterRepository,
-    providerRegistry,
-    logger,
-    getDefaultProvider,
-    providerInstanceRepository,
-    applyAllMemoryChanges,
-    summaryRepository,
-    contextCompaction,
-    generateConversationTitle,
     chatEngine,
     tokenCalibration,
-  )
+  })
 
-  const continueConversation = new ContinueConversationUseCase(
+  const continueConversation = new ContinueConversationUseCase({
     conversationRepository,
     messageRepository,
-    messageRepository,
-    characterRepository,
-    memoryRepository,
-    memoryChangeProposalRepository,
-    promptContextBuilder,
-    playerCharacterRepository,
-    providerRegistry,
-    logger,
-    getDefaultProvider,
-    providerInstanceRepository,
-    applyAllMemoryChanges,
-    summaryRepository,
-    contextCompaction,
-    generateConversationTitle,
+    messageHistoryRepository: messageRepository,
     chatEngine,
     tokenCalibration,
-  )
+  })
 
   const updateConversationSettings = new UpdateConversationSettingsUseCase(
     conversationRepository,

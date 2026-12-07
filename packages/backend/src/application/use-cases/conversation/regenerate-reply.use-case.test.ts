@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest"
 
 import { RegenerateReplyUseCase } from "./regenerate-reply.use-case"
+import type { RegenerateReplyDeps } from "./regenerate-reply.use-case"
 import type { ConversationRepository } from "../../../domain/ports/conversation.repository"
 import type {
   MessageHistoryRepository,
@@ -31,6 +32,7 @@ import type { GenerateConversationTitleUseCase } from "./generate-conversation-t
 import {
   buildRealChatEngine,
   buildUsageChatEngine,
+  makeStubChatEngine,
 } from "../../../test-utils/chat-engine-usage-harness"
 import { FakeTokenCalibrationPort } from "../../../test-utils/tokenizer"
 
@@ -467,29 +469,29 @@ describe("RegenerateReplyUseCase — S139 calibration", () => {
   })
 })
 
-type RegenerateReplyBaseArgs = [
-  ConversationRepository,
-  MessageRepository,
-  MessageHistoryRepository,
-  CharacterRepository,
-  MemoryRepository,
-  MemoryChangeProposalRepository,
-  PromptContextBuilder,
-  PlayerCharacterRepository,
-  ProviderRegistry,
-  Logger,
-  GetDefaultProviderUseCase,
-  ProviderInstanceRepository,
-  ApplyAllMemoryChangesUseCase,
-  SummaryRepository,
-  ContextCompactionService,
-  GenerateConversationTitleUseCase,
-]
-
-/** S140-N2: `chatEngine` is required; build the real engine when omitted. */
+/**
+ * S140-N2 / S141: the use case only receives its real deps. The full wiring is
+ * still needed to build the real `ChatEngine`, so the helper keeps the
+ * positional signature and every call site stays unchanged.
+ */
 function buildRegenerateReplyUseCaseWithEngine(
   ...args: [
-    ...RegenerateReplyBaseArgs,
+    ConversationRepository,
+    MessageRepository,
+    MessageHistoryRepository,
+    CharacterRepository,
+    MemoryRepository,
+    MemoryChangeProposalRepository,
+    PromptContextBuilder,
+    PlayerCharacterRepository,
+    ProviderRegistry,
+    Logger,
+    GetDefaultProviderUseCase,
+    ProviderInstanceRepository,
+    ApplyAllMemoryChangesUseCase,
+    SummaryRepository,
+    ContextCompactionService,
+    GenerateConversationTitleUseCase,
     chatEngine?: ChatEngine,
     tokenCalibration?: TokenCalibrationPort,
   ]
@@ -536,61 +538,41 @@ function buildRegenerateReplyUseCaseWithEngine(
       logger,
     })
 
-  return new RegenerateReplyUseCase(
+  return new RegenerateReplyUseCase({
     conversationRepository,
     messageRepository,
-    messageHistoryRepository,
-    characterRepository,
-    memoryRepository,
-    memoryChangeProposalRepository,
-    promptContextBuilder,
-    playerCharacterRepository,
-    providerRegistry,
-    logger,
-    getDefaultProvider,
-    providerInstanceRepository,
-    applyAllMemoryChanges,
-    summaryRepository,
-    contextCompaction,
-    generateConversationTitle,
-    engine,
+    chatEngine: engine,
     tokenCalibration,
-  )
+  })
+}
+
+/**
+ * S141-T1/T3/T4: `RegenerateReplyDeps` is exported, `tokenCalibration` is
+ * optional (the literal omits it) and dead deps are rejected.
+ */
+function assertRegenerateReplyDepsContract(): void {
+  const deps = {
+    conversationRepository: buildConversationRepo(),
+    messageRepository: buildMessageRepo(),
+    chatEngine: makeStubChatEngine(),
+  } satisfies RegenerateReplyDeps
+
+  void new RegenerateReplyUseCase(deps)
+
+  const characterRepository = buildCharacterRepo()
+  // @ts-expect-error S141-T4: characterRepository is not part of RegenerateReplyDeps
+  const deadDeps: RegenerateReplyDeps = { ...deps, characterRepository }
+  void deadDeps
 }
 
 function regenerateReplyUseCaseWithoutChatEngine(): RegenerateReplyUseCase {
-  // @ts-expect-error S140-N2: chatEngine is required (the S129 fallback is gone)
-  return new RegenerateReplyUseCase(
-    buildConversationRepo(),
-    buildMessageRepo(),
-    buildMessageHistoryRepository(() => [baseAssistantMsg]),
-    buildCharacterRepo(),
-    buildMemoryRepo(),
-    {
-      create: async (p: any) => p,
-      createMany: async () => {},
-      findById: async () => null,
-      findPendingByConversationId: async () => [],
-      findByConversationId: async () => [],
-      update: async (p: any) => p,
-      markProcessed: async () => {},
-      discardPendingByConversationId: async () => {},
-    },
-    buildPromptContextBuilder(),
-    playerCharacterRepository,
-    {
-      listRegistered: () => ["ollama"],
-      createAdapter: vi.fn(),
-      getAdapter: async () => null,
-    },
-    buildLogger(),
-    buildDefaultProvider(),
-    providerInstanceRepository,
-    { execute: async () => [] } as unknown as ApplyAllMemoryChangesUseCase,
-    buildSummaryRepo(),
-    buildContextCompaction(),
-    buildGenerateConversationTitle(),
-  )
+  // @ts-expect-error S141-T2: chatEngine is required in RegenerateReplyDeps
+  return new RegenerateReplyUseCase({
+    conversationRepository: buildConversationRepo(),
+    messageRepository: buildMessageRepo(),
+  })
 }
 
+// Keep the type-only helpers referenced so lint does not flag them as dead code.
+void assertRegenerateReplyDepsContract
 void regenerateReplyUseCaseWithoutChatEngine

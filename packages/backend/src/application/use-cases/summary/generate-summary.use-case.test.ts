@@ -931,6 +931,22 @@ describe("S140-N3 splitIntoChunks", () => {
     }
   })
 
+  it("S141-N3-PROBE: the step===1 probe is not recounted", () => {
+    const messages = [buildChunkMessage(0, "a"), buildChunkMessage(1, "b")]
+    const lengths: number[] = []
+    const counter = createFakeBoundTokenCounter({
+      countText: () => 0,
+      countPrompt: (_systemPrompt, prefix) => {
+        lengths.push(prefix.length)
+        return prefix.length * 100
+      },
+    }) as unknown as BoundTokenCounter
+
+    const chunks = splitIntoChunks(messages, "TestChar", "es", 150, counter)
+    expect(chunks).toEqual([[messages[0]], [messages[1]]])
+    expect(lengths).toEqual([1, 2]) // red now: [1, 2, 2]
+  })
+
   it("S140-N3-PERF: accumulated countPrompt work stays inside O(n log n)", () => {
     const messages = Array.from({ length: 200 }, (_, index) =>
       buildChunkMessage(index, `Mensaje ${index}.`),

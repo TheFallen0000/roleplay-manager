@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest"
 
 import { ContinueConversationUseCase } from "./continue-conversation.use-case"
+import type { ContinueConversationDeps } from "./continue-conversation.use-case"
 import type { ConversationRepository } from "../../../domain/ports/conversation.repository"
 import type {
   MessageHistoryRepository,
@@ -31,6 +32,7 @@ import type { GenerateConversationTitleUseCase } from "./generate-conversation-t
 import {
   buildRealChatEngine,
   buildUsageChatEngine,
+  makeStubChatEngine,
 } from "../../../test-utils/chat-engine-usage-harness"
 import { FakeTokenCalibrationPort } from "../../../test-utils/tokenizer"
 
@@ -452,29 +454,29 @@ describe("ContinueConversationUseCase — S139 calibration", () => {
   })
 })
 
-type ContinueConversationBaseArgs = [
-  ConversationRepository,
-  MessageRepository,
-  MessageHistoryRepository,
-  CharacterRepository,
-  MemoryRepository,
-  MemoryChangeProposalRepository,
-  PromptContextBuilder,
-  PlayerCharacterRepository,
-  ProviderRegistry,
-  Logger,
-  GetDefaultProviderUseCase,
-  ProviderInstanceRepository,
-  ApplyAllMemoryChangesUseCase,
-  SummaryRepository,
-  ContextCompactionService,
-  GenerateConversationTitleUseCase,
-]
-
-/** S140-N2: `chatEngine` is required; build the real engine when omitted. */
+/**
+ * S140-N2 / S141: the use case only receives its real deps. The full wiring is
+ * still needed to build the real `ChatEngine`, so the helper keeps the
+ * positional signature and every call site stays unchanged.
+ */
 function buildContinueConversationUseCaseWithEngine(
   ...args: [
-    ...ContinueConversationBaseArgs,
+    ConversationRepository,
+    MessageRepository,
+    MessageHistoryRepository,
+    CharacterRepository,
+    MemoryRepository,
+    MemoryChangeProposalRepository,
+    PromptContextBuilder,
+    PlayerCharacterRepository,
+    ProviderRegistry,
+    Logger,
+    GetDefaultProviderUseCase,
+    ProviderInstanceRepository,
+    ApplyAllMemoryChangesUseCase,
+    SummaryRepository,
+    ContextCompactionService,
+    GenerateConversationTitleUseCase,
     chatEngine?: ChatEngine,
     tokenCalibration?: TokenCalibrationPort,
   ]
@@ -521,61 +523,48 @@ function buildContinueConversationUseCaseWithEngine(
       logger,
     })
 
-  return new ContinueConversationUseCase(
+  return new ContinueConversationUseCase({
     conversationRepository,
     messageRepository,
     messageHistoryRepository,
-    characterRepository,
-    memoryRepository,
-    memoryChangeProposalRepository,
-    promptContextBuilder,
-    playerCharacterRepository,
-    providerRegistry,
-    logger,
-    getDefaultProvider,
-    providerInstanceRepository,
-    applyAllMemoryChanges,
-    summaryRepository,
-    contextCompaction,
-    generateConversationTitle,
-    engine,
+    chatEngine: engine,
     tokenCalibration,
-  )
+  })
+}
+
+/**
+ * S141-T1/T3/T4: `ContinueConversationDeps` is exported, `tokenCalibration` is
+ * optional (the literal omits it) and dead deps are rejected.
+ */
+function assertContinueConversationDepsContract(): void {
+  const deps = {
+    conversationRepository: buildConversationRepo(),
+    messageRepository: buildMessageRepo(),
+    messageHistoryRepository: buildMessageHistoryRepository(
+      () => baseMessages,
+    ),
+    chatEngine: makeStubChatEngine(),
+  } satisfies ContinueConversationDeps
+
+  void new ContinueConversationUseCase(deps)
+
+  const characterRepository = buildCharacterRepo()
+  // @ts-expect-error S141-T4: characterRepository is not part of ContinueConversationDeps
+  const deadDeps: ContinueConversationDeps = { ...deps, characterRepository }
+  void deadDeps
 }
 
 function continueConversationUseCaseWithoutChatEngine(): ContinueConversationUseCase {
-  // @ts-expect-error S140-N2: chatEngine is required (the S129 fallback is gone)
-  return new ContinueConversationUseCase(
-    buildConversationRepo(),
-    buildMessageRepo(),
-    buildMessageHistoryRepository(() => baseMessages),
-    buildCharacterRepo(),
-    buildMemoryRepo(),
-    {
-      create: async (p: any) => p,
-      createMany: async () => {},
-      findById: async () => null,
-      findPendingByConversationId: async () => [],
-      findByConversationId: async () => [],
-      update: async (p: any) => p,
-      markProcessed: async () => {},
-      discardPendingByConversationId: async () => {},
-    },
-    buildPromptContextBuilder(),
-    playerCharacterRepository,
-    {
-      listRegistered: () => ["ollama"],
-      createAdapter: vi.fn(),
-      getAdapter: async () => null,
-    },
-    buildLogger(),
-    buildDefaultProvider(),
-    providerInstanceRepository,
-    { execute: async () => [] } as unknown as ApplyAllMemoryChangesUseCase,
-    buildSummaryRepo(),
-    buildContextCompaction(),
-    buildGenerateConversationTitle(),
-  )
+  // @ts-expect-error S141-T2: chatEngine is required in ContinueConversationDeps
+  return new ContinueConversationUseCase({
+    conversationRepository: buildConversationRepo(),
+    messageRepository: buildMessageRepo(),
+    messageHistoryRepository: buildMessageHistoryRepository(
+      () => baseMessages,
+    ),
+  })
 }
 
+// Keep the type-only helpers referenced so lint does not flag them as dead code.
+void assertContinueConversationDepsContract
 void continueConversationUseCaseWithoutChatEngine

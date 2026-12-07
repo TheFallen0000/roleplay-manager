@@ -2,16 +2,8 @@ import type { MessageDTO } from "@workspace/shared/types/message"
 import type { ObservedUsage } from "@workspace/shared/types/tokenizer"
 
 import type { Message } from "../../../domain/entities/message.entity"
-import type { CharacterRepository } from "../../../domain/ports/character.repository"
 import type { ConversationRepository } from "../../../domain/ports/conversation.repository"
-import type {
-  MessageHistoryRepository,
-  MessageRepository,
-} from "../../../domain/ports/message.repository"
-import type { MemoryRepository } from "../../../domain/ports/memory.repository"
-import type { MemoryChangeProposalRepository } from "../../../domain/ports/memory-change-proposal.repository"
-import type { SummaryRepository } from "../../../domain/ports/summary.repository"
-import type { ContextCompactionService } from "../../services/context-compaction.service"
+import type { MessageRepository } from "../../../domain/ports/message.repository"
 import type { ChatEngine } from "../../services/chat-engine.service"
 import type {
   CompactingEvent,
@@ -21,16 +13,8 @@ import type {
   SummaryGeneratedEvent,
   TitleGeneratedEvent,
 } from "../../services/chat-events"
-import type { GenerateConversationTitleUseCase } from "./generate-conversation-title.use-case"
-import type { PromptContextBuilder } from "../../../domain/ports/prompt-context-builder"
-import type { PlayerCharacterRepository } from "../../../domain/ports/player-character.repository"
-import type { Logger } from "../../../domain/ports/logger.port"
-import type { ProviderRegistry } from "../../../domain/ports/provider.port"
-import type { ProviderInstanceRepository } from "../../../domain/ports/provider-instance.repository"
 import type { TokenCalibrationPort } from "../../../domain/ports/token-calibration.port"
 import { buildTokenCalibrationKey } from "../../../domain/value-objects/token-calibration-key"
-import type { GetDefaultProviderUseCase } from "../provider/get-default-provider.use-case"
-import type { ApplyAllMemoryChangesUseCase } from "../memory/apply-all-memory-changes.use-case"
 import {
   ConversationNotFoundError,
   MessageNotFoundError,
@@ -68,39 +52,27 @@ export type RegenerateReplyEvent =
   | CompactingEvent
   | ContextWarningEvent
 
+export interface RegenerateReplyDeps {
+  conversationRepository: ConversationRepository
+  messageRepository: MessageRepository
+  chatEngine: ChatEngine
+  tokenCalibration?: TokenCalibrationPort
+}
+
 export class RegenerateReplyUseCase {
-  constructor(
-    private readonly conversationRepository: ConversationRepository,
-    private readonly messageRepository: MessageRepository,
-    private readonly messageHistoryRepository: MessageHistoryRepository,
-    private readonly characterRepository: CharacterRepository,
-    private readonly memoryRepository: MemoryRepository,
-    private readonly memoryChangeProposalRepository: MemoryChangeProposalRepository,
-    private readonly promptContextBuilder: PromptContextBuilder,
-    private readonly playerCharacterRepository: PlayerCharacterRepository,
-    private readonly providerRegistry: ProviderRegistry,
-    private readonly logger: Logger,
-    private readonly getDefaultProvider: GetDefaultProviderUseCase,
-    private readonly providerInstanceRepository: ProviderInstanceRepository,
-    private readonly applyAllMemoryChanges: ApplyAllMemoryChangesUseCase,
-    private readonly summaryRepository: SummaryRepository,
-    private readonly contextCompaction: ContextCompactionService,
-    private readonly generateConversationTitle: GenerateConversationTitleUseCase,
-    private readonly chatEngine: ChatEngine,
-    private readonly tokenCalibration?: TokenCalibrationPort,
-  ) {}
+  constructor(private readonly deps: RegenerateReplyDeps) {}
 
   async *execute(
     input: RegenerateReplyInput,
   ): AsyncGenerator<RegenerateReplyEvent> {
-    const conversation = await this.conversationRepository.findById(
+    const conversation = await this.deps.conversationRepository.findById(
       input.conversationId,
     )
     if (!conversation) {
       throw new ConversationNotFoundError(input.conversationId)
     }
 
-    const message = await this.messageRepository.findById(input.messageId)
+    const message = await this.deps.messageRepository.findById(input.messageId)
     if (!message) {
       throw new MessageNotFoundError(input.messageId)
     }
@@ -115,7 +87,7 @@ export class RegenerateReplyUseCase {
       return
     }
 
-    const prepared = yield* this.chatEngine.prepareContext({
+    const prepared = yield* this.deps.chatEngine.prepareContext({
       conversation,
       excludeMessageId: input.messageId,
       locale: input.locale,
@@ -125,7 +97,7 @@ export class RegenerateReplyUseCase {
       return
     }
 
-    const reply = yield* this.chatEngine.streamReply({
+    const reply = yield* this.deps.chatEngine.streamReply({
       conversation,
       context: prepared.context,
       characterVersion: prepared.characterVersion,
@@ -138,9 +110,9 @@ export class RegenerateReplyUseCase {
       return
     }
 
-    if (reply.usage && this.tokenCalibration) {
+    if (reply.usage && this.deps.tokenCalibration) {
       // Raw estimate: feeding the calibrated one would converge the ratio to √R.
-      this.tokenCalibration.record(
+      this.deps.tokenCalibration.record(
         buildTokenCalibrationKey(
           conversation.id,
           conversation.provider ?? "",
@@ -151,13 +123,13 @@ export class RegenerateReplyUseCase {
         prepared.rawEstimatedInputTokens ??
           prepared.manifest.estimatedInputTokens,
       )
-      this.tokenCalibration.recordUsage(conversation.id, reply.usage)
+      this.deps.tokenCalibration.recordUsage(conversation.id, reply.usage)
     }
 
     const regenerated = message.regenerate(reply.content)
-    await this.messageRepository.update(regenerated)
+    await this.deps.messageRepository.update(regenerated)
 
-    await this.chatEngine.applyMemoryProposals(
+    await this.deps.chatEngine.applyMemoryProposals(
       conversation,
       reply.proposals,
     )
@@ -169,7 +141,7 @@ export class RegenerateReplyUseCase {
     }
 
     if (prepared.compactionSummary) {
-      const refreshedTitle = await this.chatEngine.refreshTitle(
+      const refreshedTitle = await this.deps.chatEngine.refreshTitle(
         conversation,
         input.locale,
       )
