@@ -113,3 +113,55 @@ El comentario dice "S142 extends `EmbeddingConfigDTO` with a required `reindex` 
 - La garantía `pending` en el PUT descansa en el intercalado de microtasks; considerar `setImmediate` + test de integración (M3).
 
 **Conclusión:** ningún bloqueante. Recomiendo resolver **M1** (privacidad de logs + test vacuo) antes de mergear, y documentar o corregir **M2** (contrato del POST desactivado). El resto puede quedar en `Deferred`.
+
+## Segunda review (fixes, 2026-12-06)
+
+**Estado:** PASS WITH NOTES
+**Revisor:** slice-reviewer
+**Diff revisado:** `36bff3b..751dd65` (+ `ccbd3a6`)
+
+### Confirmación
+
+- **M1 — RESUELTO.** `memory-embedding-reindex.service.ts:234-242` llama
+  `logger.error("Memory embedding reindex failed", undefined, { provider,
+  model, errorClass })`. El `PinoLoggerAdapter` no añade la clave `err` cuando
+  el error es `undefined`, así que pino no serializa `message`/`stack`. El test
+  ahora aserta `logger.error.mock.calls[0]?.[1]` `undefined`, además de
+  `errorClass` y el sentinel.
+- **M2 — RESUELTO.** `runNow()` arranca con `manual = true`;
+  `startLoop`/`runLoop`/`executeRun` propagan el flag. Con config nula y
+  `manual`, `executeRun` escribe `idle` y delega en
+  `this.deps.reindex.execute()`, restaurando el contrato S137
+  `{indexed:0, missing:total, failed:0}`. `schedule()`/`resumeOnStartup()`
+  siguen sin ejecutar con embeddings desactivados. Test añadido
+  `runNow preserves the manual result when embeddings are disabled`.
+- **M4 — RESUELTO.** Comentario obsoleto del fixture de frontend corregido.
+
+### Hallazgo nuevo (resuelto)
+
+**MN1 — Desactivar embeddings no cancelaba un run en vuelo.**
+`configure-embedding.use-case.ts:113-120` +
+`memory-embedding-reindex.service.ts:191`. Un run ya iniciado podía terminar y
+escribir `completed` sobre el `idle` de la desactivación, y seguir enviando
+texto durante la cola. Tocaba la invariante de privacidad "desactivar deja de
+enviar" del RFC.
+
+**Resolución (`6fd1fa4`):**
+- `ConfigureEmbeddingOptions` gana `onTargetCleared`; se invoca cuando
+  `disabledTarget` (provider nulo o modelo activo vacío) y no hay pending.
+- `MemoryEmbeddingReindexService.cancel()` marca `cancelled`, pide `stop` y
+  escribe `idle`; `shouldStop` lo ve entre lotes.
+- `executeRun` escribe `idle` (no `completed`/`failed`) si el run fue cancelado;
+  `runLoop` no encadena rerun tras un cancel.
+- El container conecta `onTargetCleared: () => memoryEmbeddingReindex.cancel()`.
+- Tests: `cancels an in-flight run and leaves the state idle` +
+  `onTargetCleared` en configure. Backend 1389 tests, frontend 20, eval 124,
+  `pnpm check` 5/5.
+
+### Deuda persistente
+
+M3 (garantía `pending` del PUT por microtasks, sin test de integración),
+N1 (`interrupted` también en `pending`), N2 (tope de polling 4 min vs "p. ej.
+5 min"), N3 (JSON corrupto silencioso en GET, warn solo en resume), N4 (race de
+`finishRun` no real) y NN1 (camino manual-desactivado fuera del `try/catch`,
+sin regresión frente a S137). Quedan documentados en `Deferred`.
