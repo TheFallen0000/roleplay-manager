@@ -1,6 +1,6 @@
 # S142 — Fiabilidad de embeddings
 
-**Estado:** Draft
+**Estado:** Aprobado
 **Inicio:** 2026-12-06
 **Fin:** —
 
