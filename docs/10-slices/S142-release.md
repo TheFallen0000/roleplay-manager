@@ -1,13 +1,14 @@
 # S142 — Release readiness
 
-**Estado:** READY WITH NOTES
+**Estado:** MERGED (auditoría READY WITH NOTES)
 **Rama:** `chore/S142-embedding-reliability`
-**HEAD:** `1ab3e29` (`docs(slice): update S142 docs and changelog`)
+**HEAD auditado:** `1ab3e29` (`docs(slice): update S142 docs and changelog`)
+**Merge:** `5393193` (PR #172) el 2026-12-07; cierre docs `c905030` (PR #173)
 **Base:** `master` en `0898160`
 **Fecha:** 2026-12-06
-**Alcance del informe:** solo lectura y comprobaciones; no se ha editado código,
-tests, `package.json`, lockfile ni docs distintas de este informe. No se ha
-hecho push, PR, merge, bump ni publish.
+**Alcance del informe:** auditoría previa al merge; el estado final se actualizó
+tras integrar el PR #172 y el cierre documental. La auditoría no hizo push,
+merge, bump ni publish.
 
 ## Resultado de comandos
 
@@ -68,10 +69,10 @@ No se ha lanzado ningún workflow ni se ha consultado un run de release.
 | Umbrales S136/S137 | PASS | No se modifican `memory-hybrid-retrieval.service.ts` ni las constantes de retrieval; solo tests/fixtures. El eval de regresión pasa. |
 | Sin bump de versión | PASS | `package.json` raíz sigue en `1.59.0`; `CHANGELOG.md` mantiene las entradas bajo `[Unreleased]`. |
 
-## Review y deuda que el PR debe mencionar
+## Review y deuda
 
-El PR body (`S142-pr-body.md`) ya recoge el estado **PASS WITH NOTES** y el
-detalle de `S142-review.md`. Antes de mergear, mantener visible:
+El PR body (`S142-pr-body.md`) recoge el estado **PASS WITH NOTES** y el
+detalle de `S142-review.md`. Estado final de la review:
 
 - **Resueltos:** M1 (logs sin `message`/`stack`; se verificó que
   `logger.error(..., undefined, { errorClass })` está en el código), M2 (POST
@@ -97,37 +98,23 @@ No hay bloqueantes de review ni de release.
 - [x] **Sin migración, dependencias, lockfile, cambios de export ni secretos**.
 - [x] **Checks locales**: `pnpm check`, backend, frontend, eval, build, audit y
       `git diff --check` en verde.
-- [ ] **CI**: pendiente. No existe PR todavía (`gh pr list --head
-      chore/S142-embedding-reliability` devuelve `[]`); el job **Checks** debe
-      pasar tras abrir el PR.
-- [ ] **Aprobación humana** para push/merge.
-- [ ] **Release dry-run**: no aplica por alcance.
+- [x] **CI**: `Checks` verde en el PR #172 (2m23s); merge `5393193` en `master`.
+- [x] **Aprobación humana** para push/merge.
+- [x] **Release dry-run**: no aplica por alcance.
+- [x] **Cierre documental**: `c905030` (PR #173).
 
-## Discrepancias y notas de documentación
+## Discrepancias y notas de documentación (resueltas)
 
-Ninguna bloqueante; conviene corregirlas en el commit de docs posterior a esta
-auditoría:
-
-1. **`S142-progress.md` — lista de commits incompleta.** La sección `Commits`
-   termina en `8ab54b3`, pero `master..HEAD` tiene 16 commits. Falta el HEAD
-   `1ab3e29 docs(slice): update S142 docs and changelog`.
-2. **`S142-progress.md` — verificación desactualizada.** Dice que `pnpm build` y
-   `pnpm audit --prod` están pendientes; esta auditoría los deja en PASS. También
-   puede añadirse el resultado completo de frontend (99 archivos / 550 tests),
-   no solo la suite de embeddings (20/20).
-3. **`S142-pr-body.md` — checklist desactualizado.** Las casillas de
-   `pnpm build`/`pnpm audit --prod` siguen sin marcar; deben marcarse tras esta
-   auditoría. La de “Release published” debe seguir sin marcar.
-4. **Precisión menor de `pnpm check`.** Progress y PR body lo resumen como
-   “5/5”; la salida real es arquitectura **7/7** y typecheck/lint **5/5**
-   paquetes. Es una abreviatura aceptable, pero conviene unificarla.
-5. **Frontend.** El PR body cita 20/20 de `embedding-settings.test.tsx`, correcto
-   como suite focalizada; la ejecución completa da 99 archivos / 550 tests.
+Las notas de la auditoría previa al merge quedaron resueltas en el cierre
+documental (`c905030`, PR #173): la lista de commits incluye `1ada654`,
+`5393193` y `c905030`; la verificación recoge CI, build, audit y frontend
+completo; y el PR body refleja el estado final.
 
 ## Conclusión
 
-**READY WITH NOTES.** Todos los comandos de release pasan, el alcance está
-contenido (sin migración, dependencias, export ni secretos) y no aplica el
-dry-run de release. Quedan notas de review ya aceptadas y pequeñas
-actualizaciones de documentación/PR body; el merge sigue pendiente de CI y
-aprobación humana.
+**READY WITH NOTES → MERGED.** Todos los comandos de release pasan, el alcance
+está contenido (sin migración, dependencias, export ni secretos) y no aplica el
+dry-run de release. El PR #172 se mergeó en `5393193` el 2026-12-07 con CI
+verde; las notas de review quedaron aceptadas o resueltas, y el cierre
+documental está en `c905030`. No se creó tag, release ni bump de versión: las
+entradas siguen bajo `[Unreleased]` para el próximo lote.
