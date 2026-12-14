@@ -445,3 +445,4 @@ Implementación cerrada contra el RFC aprobado, más los fixes de la review.
 17. `1fd94ef` `docs(slice): add S142 release readiness`
 18. `1ada654` `docs(slice): refresh S142 release verification`
 19. `5393193` `feat(embeddings): automate reindex and harden embedding writes (#172)` (squash merge)
+20. `c905030` `docs(slice): mark S142 complete after merge (#173)`

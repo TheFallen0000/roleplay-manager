@@ -138,6 +138,6 @@ the event loop) and NN1 (manual-disabled path outside the scheduler's
 - [x] Commits use the conventional style.
 - [x] No version bump, migration, new dependency or export/import change.
 - [x] `pnpm build` and `pnpm audit --prod` pass as release checks.
-- [ ] CI Checks pending after opening the PR.
-- [ ] Human approval for push/merge.
-- [ ] Release published (this PR only leaves the entries under `[Unreleased]`).
+- [x] CI `Checks` green on PR #172 (2m23s); squash merge `5393193`.
+- [x] Human approval for push/merge.
+- [x] No release/tag created; entries remain under `[Unreleased]`.
