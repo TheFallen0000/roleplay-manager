@@ -1,0 +1,280 @@
+# S143 — Deuda técnica de embeddings (M3, N1–N4, NN1)
+
+**Estado:** Draft
+**Inicio:** 2026-12-14
+**Fin:** —
+
+> `Draft` → `Aprobado` → `En progreso` → `Completado`.
+> Solo el usuario cambia `Draft` a `Aprobado`.
+
+## Descripción
+
+S143 cierra la deuda operativa diferida de S142 sobre el scheduler/estado del
+reindex de embeddings: garantiza el `pending` del PUT de forma explícita (no por
+intercalado de microtasks), precisa la semántica de `interrupted` al reanudar,
+unifica el tope de polling, decide la política de `warn` del JSON corrupto en
+GET, blinda la limpieza de `activeRun` y justifica el camino manual-desactivado.
+Evalúa (y recomienda diferir) reintentos con backoff y límite de coste/ventana
+remoto. Es un slice `chore`/deuda: no cambia umbrales S136/S137, no toca el
+manifiesto del send y no hay bump de versión ni release.
+
+## RFC
+
+### Problema
+
+Diferido en `S142-review.md` (segunda review, "Deuda persistente") y
+`S142-progress.md` (`## Deferred`). Con evidencia de archivo/línea:
+
+1. **M3 — la garantía `pending` del PUT descansa en microtasks.**
+   `configure-embedding.use-case.ts:121-123` escribe `pending` y llama
+   `onTargetChanged` → `schedule()`. El scheduler escribe `running` en
+   `executeRun` **después** de `await resolveConfig()`
+   (`memory-embedding-reindex.service.ts:162-180`). La ruta responde
+   `res.json(await getEmbeddingConfig.execute())` (`settings-embedding.routes.ts:52-54`),
+   y ese `SELECT` de `settings` se resuelve un microtask antes de que el
+   scheduler escriba `running`. La garantía depende de (1) que `resolveConfig`
+   sea async, (2) que `executeRun` espere antes de escribir `running` y (3) que
+   better-sqlite3 ejecute síncrono en el `await`. Un refactor o driver async
+   invierte el orden y devuelve `running`. El test de ruta
+   (`settings-embedding.routes.test.ts:93-118`) mockea todo y no pine la ordenación.
+
+2. **N1 — `resumeOnStartup` etiqueta `interrupted` a un `pending` que nunca arrancó.**
+   `memory-embedding-reindex.service.ts:119` pasa `startLoop("interrupted")`
+   tanto para `pending` como para `running`. `pending` = "encolado, no iniciado";
+   `interrupted` es impreciso (aunque se limpia al terminar).
+
+3. **N2 — tope de polling 4 min vs "p. ej. 5 min".**
+   `use-embedding-reindex-polling.ts:8` fija `4 * 60 * 1000` y el test lo exige
+   (`embedding-settings.test.tsx:395-429`); el RFC/test plan de S142 decían
+   "~5 min". Divergencia documental, sin bug.
+
+4. **N3 — JSON corrupto silencioso en GET.**
+   `get-embedding-config.use-case.ts:53-55` parsea con
+   `parseEmbeddingReindexState` (idle silencioso); el `warn` solo existe en
+   `resumeOnStartup` (`memory-embedding-reindex.service.ts:98-102`). El RFC S142
+   decía "se loguea un warn", lo que en GET generaría ruido por petición.
+
+5. **N4 — race de `finishRun` no real; blindaje opcional.**
+   `finishRun` (`:136-138`) ya se engancha a fulfillment y rejection
+   (`:129-132`). La review verificó que no hay frontera de macrotask en la que un
+   `schedule()` se pierda; mover `activeRun = null` a un `finally` sería blindaje
+   puramente defensivo.
+
+6. **NN1 — camino manual-desactivado fuera del `try/catch`.**
+   En `executeRun` (`:163-169`), el retorno temprano `!config` devuelve
+   `manual ? reindex.execute() : EMPTY_RESULT` **fuera** del `try/catch`
+   (`:198-270`). Un throw de `reindex.execute()` con config nula rechaza el run
+   (→ 500 en `runNow`, silenciado en `schedule`). Mismo contrato de error que
+   S137 (la ruta llamaba `execute()` directo), pero hoy no está documentado ni
+   pineado.
+
+7. **Reintentos con backoff y límite de coste/ventana remoto** — evaluados en
+   `S142 Deferred`, sin decisión: fallos por memoria se cuentan y se reintentan
+   con el botón manual; no hay backoff automático ni tope de coste/ventana.
+
+### Restricciones
+
+- **Hexagonal.** Cambios en `application/` sin importar `infrastructure/`. El
+  servicio/scheduler y los use cases siguen en `application/`; la ruta y el repo
+  real solo se tocan para el test de integración de M3 (test, no producción).
+  Identificadores y comentarios en inglés; copy solo i18n.
+- **Sin regresiones S136/S137/S142.** No se tocan `SEMANTIC_WEIGHT`,
+  `SEMANTIC_THRESHOLD`, presupuesto, orden ni motivos; el fallback léxico sigue
+  bit-igual; el DTO `EmbeddingReindexStateDTO` no cambia de forma.
+- **`countStatus` por conversación en el manifiesto del send NO se toca** — es
+  correcto: es el scope del send, no el global. No consolidar ni reordenar.
+- **Sin dependencias nuevas, sin migración, sin cambios de `package.json`/lockfile**
+  ni de `EXPORT_SCHEMA_VERSION`. Sin timers frágiles en tests de backend: el
+  scheduler no usa `setTimeout`/`sleep`; el polling sigue siendo solo frontend.
+- **Privacidad.** El estado/DTO/logs nunca contienen texto de memoria, título,
+  descripción, vector ni API key; solo códigos de error. Cualquier `warn` de JSON
+  corrupto no debe volcar el contenido.
+- **Proceso local único.** Sin coordinación distribuida.
+- **500 líneas / dead-file / feature isolation** en frontend (los componentes
+  afectados ya cumplen; no crecer).
+- **Sin red en tests/eval.** Fake determinista (`deterministic-embedding`) y
+  SQLite temporal para integración.
+
+### Opciones consideradas
+
+| Grupo | Opción | Ventajas | Costes | ¿Elegida? |
+| ----- | ------ | -------- | ------ | --------- |
+| M3 | A. Diferir `startLoop` con `setImmediate` en `schedule()` (con `activeRun` prometido desde ya) | Determinista: el check phase corre tras el flush de la respuesta; sin depender de que `resolveConfig` sea async | Reescribir `schedule()` para mantener `whenIdle`/`runNow` correctos | **Sí** |
+| M3 | B. `queueMicrotask` en `schedule()` | Barato | Sigue intercalándose en el mismo drenaje de microtasks; aún depende de que `resolveConfig` ceda | No |
+| M3 | C. Aceptar `running` inmediato y documentarlo | Cero código | No cumple el requisito de garantizar `pending` | No |
+| N1 | A. `interrupted` solo para `running`; `pending` reanuda limpio (sin código) | Semántica exacta: "encolado" ≠ "interrumpido" | Cambiar el test `it.each(["pending","running"])` actual | **Sí** |
+| N1 | B. Mantener `interrupted` para ambos, documentar | Cero código | Impresión falsa en el DTO | No |
+| N2 | A. Adoptar 4 min como tope canónico y documentar | Cero código; ya implementado y testeado | Solo actualizar la prosa del RFC/test plan | **Sí** |
+| N2 | B. Cambiar a 5 min (constante + test + UI) | Alineación literal con "~5 min" | Churn sin beneficio de usuario; 120 polls de 2s bastan | No |
+| N3 | A. GET en silencio (idle tolerante); `warn` solo en `resumeOnStartup` | Sin ruido por poll; el GET no tiene logger inyectado | Documentar la desviación del RFC S142 | **Sí** |
+| N3 | B. `warn` en GET sin volcar contenido | Consistente con la letra del RFC S142 | Ruido cada 2s durante un run + en cada carga de config | No |
+| N4 | A. `activeRun = null` en un `finally` (una sola vía de cleanup) | Invariante expresado en un solo punto; sobrevive refactors | Cambio defensivo; riesgo bajo | **Sí** |
+| N4 | B. Dejar como está, documentar "no es bug" | Cero código | El `.then(ok, err)` doble es fácil de romper en el futuro | No |
+| NN1 | A. Dejar manual-desactivado fuera del `try/catch`, justificar y testear | Mismo contrato de error que S137; un fallo de BD real es un 500 legítimo, no un "reindex failed" | Documentar explícitamente | **Sí** |
+| NN1 | B. Meterlo dentro del `try/catch` (`failed` + `unknown`) | Uniformidad con el camino activo | Enmascara un error de infraestructura como resultado de reindex | No |
+| Reintentos | A. **Diferir** reintentos con backoff | Mantiene el modelo simple (manual retry); sin reenvío extra de texto remoto | Sin recuperación automática de blips transitorios | **Sí** |
+| Reintentos | B. Backoff automático por lote | Recupera blips sin acción del usuario | Coste/privacidad remoto, interacción con `shouldStop`/single-flight, mayor superficie | No (diferir) |
+| Coste/ventana | A. **Diferir** límite de coste/ventana | El reindex ya es opt-in, explícito, secuencial y cancelable | Sin tope duro de gasto remoto | **Sí** |
+| Coste/ventana | B. Tope de memorias/ventana por run | Protege el gasto | UX de reanudación parcial/"continuar", contradice "correr hasta completar" | No (diferir) |
+
+### Decisión
+
+- **M3 — `pending` determinista.** `schedule()` deja de arrancar el run en el
+  mismo tick: encola `startLoop` con `setImmediate` (macrotask del check phase,
+  estrictamente posterior al flush de la respuesta HTTP) y expone `activeRun`
+  como una promesa que se resuelve cuando ese arranque diferido termina, para que
+  `whenIdle()`/`runNow()` sigan compartiendo el run. El PUT ya escribió `pending`
+  en el `setMany` del use case; el GET de la ruta lee ese `pending` antes de que
+  el scheduler escriba `running`. No depende de que `resolveConfig` sea async ni
+  del driver. **Test de integración:** cablear `DrizzleSettingsRepository` (SQLite
+  temporal) + `ConfigureEmbeddingUseCase` + `MemoryEmbeddingReindexService` +
+  `GetEmbeddingConfigUseCase` (fake de embedding sin red) y asertar que, tras el
+  `onTargetChanged`, la primera lectura del estado es `pending` y solo después de
+  drenar el `setImmediate` pasa a `running`.
+- **N1 — `interrupted` solo para `running`.** `resumeOnStartup()` pasa
+  `initialErrorCode` según el estado persistido: `running` → `"interrupted"`
+  (murió a mitad de vuelo); `pending` → `null` (nunca arrancó; no hubo
+  interrupción). El test `it.each(["pending","running"])` se divide en dos con
+  aserciones distintas.
+- **N2 — tope canónico 4 min.** Se adopta 4 min (240 s, ~120 polls de 2 s) como
+  valor definitivo; la constante, el test y la prosa del RFC/test plan quedan
+  alineados en 4 min. Sin cambio de código.
+- **N3 — GET en silencio.** `get-embedding-config` sigue parseando corrupto →
+  `idle` sin logger (el use case no lo inyecta); el `warn` sin volcar contenido
+  permanece solo en `resumeOnStartup`. Se documenta la desviación del RFC S142 y
+  se añade un test que pine que el GET no emite `warn` (idle tolerante).
+- **N4 — cleanup en `finally`.** La limpieza de `activeRun` se expresa en una sola
+  vía (`finally` sobre el run, o `.finally` equivalente) en lugar del doble
+  `.then(ok, err)`. Comportamiento idéntico hoy; test de que tras un throw el run
+  queda liberado y un `runNow()` posterior arranca un run nuevo.
+- **NN1 — fuera del `try/catch`, justificado.** El camino manual-desactivado
+  (`!config`) devuelve `manual ? reindex.execute() : EMPTY_RESULT` sin capturar:
+  un fallo inesperado de BD es un error de servidor legítimo (→ 500), no un
+  "reindex failed"; coincide con el contrato S137. Se documenta en el código y se
+  pine con un test (devuelve el resultado del use case; un throw rechaza
+  `runNow`).
+- **Reintentos/backoff y coste/ventana: diferir (confirmado por el usuario el
+  2026-12-14).** Ambos son features, no deuda: reintentos con backoff
+  reenviarían texto de memoria a proveedores remotos y complicarían
+  `shouldStop`/single-flight; un tope de coste/ventana exige UX de reanudación
+  parcial. Se registran como fuera de alcance (backlog). El modelo actual
+  (fallos contados + botón manual + cancelación) sigue siendo la base.
+
+### Fuera de alcance
+
+- Reintentos automáticos con backoff por proveedor → backlog (§06; S142 Deferred).
+- Límite de coste/ventana del reindex remoto → backlog (S142 Deferred).
+- `countStatus` per-conversación en el manifiesto del send (correcto, no se toca).
+- `sqlite-vec`/ANN, RAG de mensajes/lorebooks, reranking, memoria entre
+  conversaciones → backlog S137/PM.
+- UX de contexto de S144, tokenizer (S139), políticas de contexto (S138).
+- Release/bump de versión: S143 es `chore`, no publica.
+
+### Riesgos
+
+- **`setImmediate` en `schedule()` cambia el timing observable.** Mitigación:
+  `activeRun` se asigna en el mismo tick, así que `whenIdle()`/`runNow()` y el
+  coalesce/rerun no pierden el run; test específico de coalesce tras el arranque
+  diferido.
+- **`pending` sin arrancar en tests que usan el servicio sin drenar el check
+  phase.** Mitigación: los tests del servicio deben drenar el `setImmediate`
+  (fake timers o `await whenIdle()`); el test plan lo fija.
+- **Cambio de semántica de `interrupted`.** Un cliente que leyera `interrupted`
+  en un `pending` reanudado ya no lo verá; es más correcto y la UI no distingue.
+- **Documentar NN1 sin cambiar contrato.** El POST manual desactivado que lanza
+  sigue devolviendo 500, igual que S137; riesgo solo si alguien esperaba
+  `{failed:…}`.
+- **Regresión de retrieval.** Se mitiga corriendo el eval S137 y el escenario
+  target-change de S142 sin cambios.
+
+## Plan de eval
+
+Obligatorio: cambia el comportamiento de reindex/scheduler/estado (transiciones
+y etiquetas), no la calidad del retrieval.
+
+- **Fixtures:** fake determinista sin red (`deterministic-embedding`) para los
+  tests de servicio/use case; SQLite temporal (`buildDatabase` + `runMigrations`
+  + `DrizzleSettingsRepository` real) para la integración de M3; reutilizar el
+  escenario target-change de S142 como guard de regresión.
+- **Métricas/contratos (no recall):** (1) orden de transición `pending` antes que
+  `running` tras el PUT (integración); (2) `errorCode` de reanudación
+  (`running`→`interrupted`, `pending`→`null`); (3) tope de polling = 240 s con
+  parada y sin timers residuales; (4) GET corrupto → `idle` sin `warn`; (5)
+  `activeRun` liberado tras éxito y tras throw; (6) contrato manual-desactivado
+  (resultado S137 / throw → reject).
+- **Baseline:** S142 verde: 190 archivos / 1389 tests backend, 99 / 550 frontend,
+  eval 6 / 124; `pnpm check` 7/7 arquitectura.
+- **Umbral:** los umbrales S137 (recall ≥ 0,8, irrelevantes ≤ 0,2, presupuesto,
+  fallback bit-igual) **no cambian**; el eval S137 y el escenario target-change
+  S142 deben seguir verdes. Los nuevos tests de S143 deben pasar sin tocar esos
+  umbrales.
+
+## Criterios de aceptación
+
+- [ ] M3: PUT responde `pending` de forma determinista; `schedule()` difiere el
+      arranque con `setImmediate` y `activeRun` queda prometido desde el mismo
+      tick; test de integración con `DrizzleSettingsRepository` real que aserta
+      `pending` antes que `running`.
+- [ ] N1: `resumeOnStartup()` usa `interrupted` solo para `running`; `pending`
+      reanuda sin código; tests separados.
+- [ ] N2: tope de polling canónico en 4 min, constante/test/prosa alineados.
+- [ ] N3: GET con JSON corrupto → `idle` silencioso; `warn` solo en
+      `resumeOnStartup`; test que pine la ausencia de `warn` en GET.
+- [ ] N4: `activeRun = null` en un `finally` (una sola vía); test de que un throw
+      libera el run y un `runNow()` posterior arranca limpio.
+- [ ] NN1: manual-desactivado documentado fuera del `try/catch`; test que pine el
+      contrato (resultado S137 / throw → reject).
+- [ ] Reintentos/backoff y coste/ventana evaluados y diferidos, registrados en
+      backlog/Deferred.
+- [ ] `countStatus` per-conversación del send intacto; umbrales S136/S137 intactos;
+      fallback léxico bit-igual (regresión eval).
+- [ ] `pnpm check`, tests backend/frontend, `pnpm build`, `pnpm audit --prod` y
+      `pnpm eval` en verde.
+- [ ] `CHANGELOG` bajo `[Unreleased]` (inglés); sin bump de versión ni release.
+
+## Decisiones abiertas (requieren aprobación)
+
+Recomendaciones del RFC; el usuario las confirma al aprobar. Ya confirmado el
+2026-12-14: **retries/backoff** y **coste/ventana remoto** se difieren (fuera de
+alcance de S143).
+
+- **N2 polling cap:** adoptar 4 min. Alternativa: cambiar a 5 min (constante+test).
+- **N3 warn policy:** GET en silencio, `warn` solo en `resumeOnStartup`.
+- **N1 label semantics:** `interrupted` solo para `running`; `pending` limpio.
+- **N4:** aplicar `finally` defensivo (vs. documentar "no es bug").
+- **NN1:** dejar manual-desactivado fuera del `try/catch` (vs. meterlo dentro).
+
+## Red tests
+
+- **Comando:** (a rellenar en la etapa de tests)
+- **Fallo esperado:**
+- **Salida relevante:**
+
+## Decisiones
+
+(pendiente — se rellenará durante la implementación; si el RFC cambia, se explica aquí)
+
+## Verificación
+
+- Tests: ...
+- `pnpm check`: ...
+- `pnpm build`: ...
+- `pnpm audit --prod`: ...
+- Release dry-run: no aplica (sin packaging/lockfile/nativos)
+- Prueba manual: ...
+
+## Review
+
+- **Estado:** pendiente
+- **Informe:** `docs/10-slices/S143-review.md`
+- **Bloqueantes resueltos:** ...
+
+## Deferred
+
+- Reintentos automáticos con backoff por proveedor → backlog (§06).
+- Límite de coste/ventana del reindex remoto → backlog.
+- `countStatus` per-conversación del manifiesto del send (sin cambios; correcto).
+
+## Commits
+
+(pendiente)
