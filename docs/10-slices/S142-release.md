@@ -88,7 +88,7 @@ detalle de `S142-review.md`. Estado final de la review:
 
 No hay bloqueantes de review ni de release.
 
-## Checklist de PR listo (sin push)
+## Checklist final del PR
 
 - [x] **Título** conventional y en inglés:
       `feat(embeddings): automate reindex and harden embedding writes`.

@@ -240,35 +240,35 @@ Obligatorio: toca el comportamiento de retrieval durante el cambio de target.
 
 ## Criterios de aceptación
 
-- [ ] `EmbeddingRepository.countStatusGlobal(target)` resuelve `{indexed,
+- [x] `EmbeddingRepository.countStatusGlobal(target)` resuelve `{indexed,
       missing}` en **una sola consulta**; `GetEmbeddingConfigUseCase` ya no
       depende de `ConversationRepository`.
-- [ ] `countStatus(conversationId, target)` se reduce a **una sola consulta** y
+- [x] `countStatus(conversationId, target)` se reduce a **una sola consulta** y
       mantiene el manifiesto del send intacto.
-- [ ] PUT cambia target → responde con `reindex.status: pending` y **un único**
+- [x] PUT cambia target → responde con `reindex.status: pending` y **un único**
       run en segundo plano (single-flight), por lotes de 16.
-- [ ] POST manual es single-flight: dos llamadas concurrentes comparten run y,
+- [x] POST manual es single-flight: dos llamadas concurrentes comparten run y,
       si hay un rerun pendiente, espera y devuelve el resultado final.
-- [ ] Reanudación tras reinicio: `resumeOnStartup()` solo actúa con state
+- [x] Reanudación tras reinicio: `resumeOnStartup()` solo actúa con state
       `pending`/`running`, sin gate `packaged` y sin escanear en `idle`/
       `completed`; target distinto → target activo; desactivado → `idle`.
-- [ ] Race cubierta en eager y reindex: relectura en lote sin N+1 y descarte si
+- [x] Race cubierta en eager y reindex: relectura en lote sin N+1 y descarte si
       el texto cambió o la memoria se borró.
-- [ ] DTO `reindex` con la forma exacta del RFC; `completed` vs `failed` y
+- [x] DTO `reindex` con la forma exacta del RFC; `completed` vs `failed` y
       `missing` vs `failed` según la semántica documentada; sin texto, vectores
       ni API key; JSON tolerante a corrupción.
-- [ ] Logs sin texto de memoria/vectores/claves; solo provider/model/counts/
+- [x] Logs sin texto de memoria/vectores/claves; solo provider/model/counts/
       duración/error class.
-- [ ] Fallback léxico bit-igual a S136 cuando el proveedor falla o no hay
+- [x] Fallback léxico bit-igual a S136 cuando el proveedor falla o no hay
       embeddings (test de regresión).
-- [ ] Frontend muestra estado de reindex (pending/running/completed/failed),
+- [x] Frontend muestra estado de reindex (pending/running/completed/failed),
       contadores y fallos; polling con tope y cleanup; botón manual deshabilitado
       mientras corre; i18n en/es.
-- [ ] Sin migración; `EXPORT_SCHEMA_VERSION` sin cambios y los vectores no
+- [x] Sin migración; `EXPORT_SCHEMA_VERSION` sin cambios y los vectores no
       viajan en export/import.
-- [ ] `pnpm check`, tests backend/frontend, `pnpm build`, `pnpm audit --prod` y
+- [x] `pnpm check`, tests backend/frontend, `pnpm build`, `pnpm audit --prod` y
       `pnpm eval` pasan.
-- [ ] `CHANGELOG` bajo `[Unreleased]`, en inglés; sin bump de versión.
+- [x] `CHANGELOG` bajo `[Unreleased]`, en inglés; sin bump de versión.
 
 ## Red tests
 
