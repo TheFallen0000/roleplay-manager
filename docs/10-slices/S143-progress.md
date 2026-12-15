@@ -1,6 +1,6 @@
 # S143 — Deuda técnica de embeddings (M3, N1–N4, NN1)
 
-**Estado:** Aprobado
+**Estado:** En progreso
 **Inicio:** 2026-12-14
 **Fin:** —
 
@@ -216,26 +216,27 @@ y etiquetas), no la calidad del retrieval.
 
 ## Criterios de aceptación
 
-- [ ] M3: PUT responde `pending` de forma determinista; `schedule()` difiere el
+- [x] M3: PUT responde `pending` de forma determinista; `schedule()` difiere el
       arranque con `setImmediate` y `activeRun` queda prometido desde el mismo
       tick; test de integración con `DrizzleSettingsRepository` real que aserta
       `pending` antes que `running`.
-- [ ] N1: `resumeOnStartup()` usa `interrupted` solo para `running`; `pending`
+- [x] N1: `resumeOnStartup()` usa `interrupted` solo para `running`; `pending`
       reanuda sin código; tests separados.
-- [ ] N2: tope de polling canónico en 4 min, decisión documentada en S143.
-- [ ] N3: GET con JSON corrupto → `idle` silencioso; `warn` solo en
+- [x] N2: tope de polling canónico en 4 min, decisión documentada en S143.
+- [x] N3: GET con JSON corrupto → `idle` silencioso; `warn` solo en
       `resumeOnStartup`; test que pine `idle` sin mutar `settings` en GET.
-- [ ] N4: `activeRun = null` en un `finally` (una sola vía); test de que un throw
+- [x] N4: `activeRun = null` en un `finally` (una sola vía); test de que un throw
       libera el run y un `runNow()` posterior arranca limpio.
-- [ ] NN1: manual-desactivado documentado fuera del `try/catch`; test que pine el
+- [x] NN1: manual-desactivado documentado fuera del `try/catch`; test que pine el
       contrato (resultado S137 / throw → reject).
-- [ ] Reintentos/backoff y coste/ventana evaluados y diferidos, registrados en
+- [x] Reintentos/backoff y coste/ventana evaluados y diferidos, registrados en
       backlog/Deferred.
-- [ ] `countStatus` per-conversación del send intacto; umbrales S136/S137 intactos;
+- [x] `countStatus` per-conversación del send intacto; umbrales S136/S137 intactos;
       fallback léxico bit-igual (regresión eval).
 - [ ] `pnpm check`, tests backend/frontend, `pnpm build`, `pnpm audit --prod` y
-      `pnpm eval` en verde.
-- [ ] `CHANGELOG` bajo `[Unreleased]` (inglés); sin bump de versión ni release.
+      `pnpm eval` en verde (parcial: `pnpm check`, tests y eval en verde; `pnpm
+      build` y `pnpm audit --prod` pendientes de `docs/10-slices/S143-release.md`).
+- [x] `CHANGELOG` bajo `[Unreleased]` (inglés); sin bump de versión ni release.
 
 ## Decisiones aprobadas (2026-12-14)
 
@@ -276,29 +277,103 @@ coste/ventana remoto):
 
 ## Decisiones
 
-(pendiente — se rellenará durante la implementación; si el RFC cambia, se explica aquí)
+Implementación cerrada contra el RFC aprobado y los fixes de la segunda review.
+
+- **M3 — arranque diferido explícito.** `schedule()` encola el primer run con
+  `setImmediate` (fase check, después del flush HTTP) y `startLoop()` asigna
+  `activeRun` en el mismo tick, de modo que `whenIdle()`/`runNow()` y el
+  coalesce comparten el run diferido. Antes de ceder se reinician
+  `rerunRequested`/`stopRequested` (`preserveScheduledFlags`) para conservar un
+  rerun solicitado durante la espera; tras el `setImmediate`, si no hay
+  `cancel()`, se limpia `stopRequested` para que un `schedule()` coalescido no
+  aborte el primer run aún no iniciado (fix `3f2ffb4`).
+- **N1 — reanudación.** `resumeOnStartup()` usa `errorCode: "interrupted"` solo
+  cuando el estado persistido es `running`; un `pending` reanuda con
+  `errorCode: null`. Tests separados para ambos casos.
+- **N2 — tope de polling.** Se adopta 4 min (240 s) como valor canónico y se
+  documenta en S143, sin cambios de código (constante y test ya coincidían).
+- **N3 — GET silencioso.** `get-embedding-config` mantiene el parseo tolerante a
+  `idle` sin logger y sin mutar `settings`; el `warn` por estado corrupto sigue
+  solo en `resumeOnStartup`. El test de GET pinea `settings.set`/`setMany` no
+  llamados.
+- **N4 — cleanup.** `activeRun` se libera en una única vía (`finally` del
+  `runLoop`), después de éxito o throw; `finishRun` desaparece.
+- **NN1 — manual-desactivado.** El retorno temprano `!config` sigue fuera del
+  `try/catch`, con comentario explicando que un fallo real propaga como 500
+  (contrato S137) en vez de reportarse como reindex fallido; tests de resultado y
+  de rechazo.
+- **Test de integración M3.** Usa `DrizzleSettingsRepository` real sobre SQLite
+  temporal (migraciones + `resolveEmbeddingConfig` real) y un fake `gate` para
+  `reindex.execute`, y aserta `pending` → `running` → `completed` en el orden de
+  lectura. El nombre `drizzle-embedding-reindex.integration.test.ts` indica que
+  el test ejercita el repo Drizzle real.
+- **Alcance.** Sin migración, dependencias, `package.json`/lockfile,
+  `EXPORT_SCHEMA_VERSION` ni cambios en umbrales S136/S137 o en `countStatus`
+  per-conversación del manifiesto del send. Reintentos/backoff y coste/ventana se
+  difieren (confirmado por el usuario) y quedan en `Deferred`.
 
 ## Verificación
 
-- Tests: ...
-- `pnpm check`: ...
-- `pnpm build`: ...
-- `pnpm audit --prod`: ...
-- Release dry-run: no aplica (sin packaging/lockfile/nativos)
-- Prueba manual: ...
+- **Tests targeted (rojo → verde):** antes de implementar, 4 fallos / 32 pasados
+  (M3a, M3b, N1b, M3c); tras implementar, **36/36** pasados.
+- **Backend:** `pnpm --filter @workspace/backend test` → **191 archivos / 1395
+  tests** pasados.
+- **Frontend:** `pnpm --filter @workspace/frontend exec vitest run` → **99
+  archivos / 550 tests** pasados.
+- **Eval:** `pnpm --filter @workspace/backend eval` → **6 archivos / 124 tests**
+  pasados.
+- **`pnpm check`:** arquitectura **7/7**; typecheck y lint **5/5** paquetes
+  pasados.
+- **`pnpm build` y `pnpm audit --prod`:** pendientes de la auditoría
+  `slice-release` (`docs/10-slices/S143-release.md`, se añade aparte).
+- **Release dry-run:** no aplica (sin cambios de `package.json`/lockfile,
+  packaging ni módulos nativos).
+- **Prueba manual:** no realizada; la lógica está cubierta por tests unitarios y
+  de integración.
 
 ## Review
 
-- **Estado:** pendiente
-- **Informe:** `docs/10-slices/S143-review.md`
-- **Bloqueantes resueltos:** ...
+- **Estado:** PASS WITH NOTES
+- **Informe:** `docs/10-slices/S143-review.md` (review inicial y segunda review
+  de fixes, ambas PASS WITH NOTES).
+- **Bloqueantes resueltos:** ninguno (sin bloqueantes ni mayores).
+- **MINOR corregidos en `3f2ffb4`:** el `stopRequested` de un `schedule()`
+  coalescido ya no aborta el primer run diferido (test M3b pinea
+  `shouldStop === false`), y NN1b aclara que el camino `schedule()` con config
+  nula nunca invoca `reindex.execute`. El MINOR de CHANGELOG se resuelve en esta
+  etapa documental.
+- **Residual:** limitación teórica de double-run/zero-overwrite en el coalesce
+  durante el defer, documentada en `Deferred`.
 
 ## Deferred
 
-- Reintentos automáticos con backoff por proveedor → backlog (§06).
-- Límite de coste/ventana del reindex remoto → backlog.
-- `countStatus` per-conversación del manifiesto del send (sin cambios; correcto).
+- Reintentos automáticos con backoff por proveedor → backlog (§06; confirmado
+  diferir el 2026-12-14).
+- Límite de coste/ventana del reindex remoto → backlog (confirmado diferir el
+  2026-12-14).
+- `countStatus` per-conversación en el manifiesto del send (sin cambios;
+  correcto: es el scope del send, no global).
+- Limitación teórica del coalesce durante el defer: si un segundo `schedule()`
+  llega mientras corre el `setImmediate`, el primer run hace el trabajo completo
+  y el rerun preservado es un no-op que sobrescribe el `completed` con ceros. No
+  es alcanzable por HTTP (un segundo PUT es otro macrotask y el `setImmediate`
+  dispara antes); si se aborda, colapsar el `schedule()` coalescido en un único
+  run.
+- NIT aceptado: el nombre `drizzle-embedding-reindex.integration.test.ts` se
+  mantiene; el prefijo indica que ejercita `DrizzleSettingsRepository` real.
+- Release/bump de versión y auditoría de release: fuera de este slice;
+  `S143-release.md` se añade en la etapa de release.
 
 ## Commits
 
-(pendiente)
+1. `7dd30e5` `docs(slice): add S143 RFC`
+2. `662b3cc` `docs(slice): approve S143 RFC`
+3. `6e95d77` `docs(slice): add S143 test plan`
+4. `6df2281` `test(backend): add S143 red tests for reindex debt`
+5. `4df4b8e` `docs(slice): record S143 red tests`
+6. `8b3d3a2` `fix(backend): harden embedding reindex scheduling and resume`
+7. `3f2ffb4` `fix(backend): avoid aborting a deferred reindex on coalesced schedule`
+8. `53b1426` `docs(slice): add S143 review report`
+
+Los commits de esta etapa documental, del PR body y de la auditoría de release
+(`S143-release.md`) se añadirán cuando existan.
