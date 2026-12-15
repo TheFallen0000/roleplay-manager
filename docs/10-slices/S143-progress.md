@@ -1,8 +1,8 @@
 # S143 — Deuda técnica de embeddings (M3, N1–N4, NN1)
 
-**Estado:** En progreso
+**Estado:** Completado
 **Inicio:** 2026-12-14
-**Fin:** —
+**Fin:** 2026-12-14
 
 > `Draft` → `Aprobado` → `En progreso` → `Completado`.
 > Solo el usuario cambia `Draft` a `Aprobado`.
@@ -330,6 +330,7 @@ Implementación cerrada contra el RFC aprobado y los fixes de la segunda review.
 - **Release audit:** `docs/10-slices/S143-release.md` — READY WITH NOTES; sin
   dry-run de release porque el diff no toca `package.json`, lockfile, módulos
   nativos ni packaging.
+- **CI:** `Checks` verde en el PR #182 (2m36s).
 - **Release dry-run:** no aplica (sin cambios de `package.json`/lockfile,
   packaging ni módulos nativos).
 - **Prueba manual:** no realizada; la lógica está cubierta por tests unitarios y
@@ -379,5 +380,5 @@ Implementación cerrada contra el RFC aprobado y los fixes de la segunda review.
 7. `3f2ffb4` `fix(backend): avoid aborting a deferred reindex on coalesced schedule`
 8. `53b1426` `docs(slice): add S143 review report`
 9. `c12bf41` `docs(slice): update S143 docs and changelog`
-10. Commit de cierre documental de la auditoría de release (`S143-release.md` y
-    actualización de verificación/PR body).
+10. `0b7f61c` `docs(slice): add S143 release readiness`
+11. `219733f` `fix(embeddings): harden embedding reindex scheduling and resume (#182)` (squash merge)
