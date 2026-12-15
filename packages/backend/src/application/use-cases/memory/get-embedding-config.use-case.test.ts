@@ -102,12 +102,19 @@ const buildUseCase = (params: {
   const { repository, countStatusGlobal, countStatus } =
     buildEmbeddingRepository(params)
   const instanceRepository = buildInstanceRepository(params.apiKey ?? null)
+  const settings = buildSettings(params.settings)
   const useCase = new GetEmbeddingConfigUseCase(
-    buildSettings(params.settings),
+    settings,
     instanceRepository,
     repository,
   )
-  return { useCase, countStatusGlobal, countStatus, instanceRepository }
+  return {
+    useCase,
+    settings,
+    countStatusGlobal,
+    countStatus,
+    instanceRepository,
+  }
 }
 
 describe("GetEmbeddingConfigUseCase", () => {
@@ -192,8 +199,8 @@ describe("GetEmbeddingConfigUseCase", () => {
     expect(countStatusGlobal).not.toHaveBeenCalled()
   })
 
-  it("returns an idle reindex state when the persisted JSON is corrupt", async () => {
-    const { useCase } = buildUseCase({
+  it("returns an idle reindex state without mutating settings when the persisted JSON is corrupt", async () => {
+    const { useCase, settings } = buildUseCase({
       settings: {
         embeddings_provider: "ollama",
         embeddings_model_ollama: "nomic-embed-text",
@@ -204,6 +211,8 @@ describe("GetEmbeddingConfigUseCase", () => {
     const result = await useCase.execute()
 
     expect(result.reindex).toEqual(IDLE_STATE)
+    expect(settings.set).not.toHaveBeenCalled()
+    expect(settings.setMany).not.toHaveBeenCalled()
   })
 
   it("treats an empty stored dimension as null", async () => {

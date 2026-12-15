@@ -48,6 +48,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   persists a vector for the stale text, in the eager path and in the reindex;
   reindex logs no longer include raw error messages or stacks, and a corrupt
   persisted reindex state falls back to idle.
+- **Memory**: embedding reindex scheduling is hardened: saving a new embedding
+  target now deterministically reports `pending` until the deferred background
+  run starts, a resumed `pending` run keeps `errorCode: null` instead of being
+  marked `interrupted`, and `activeRun` is always released after success or
+  failure; the 4-minute polling cap is documented as the canonical bound.
 
 ### Removed
 

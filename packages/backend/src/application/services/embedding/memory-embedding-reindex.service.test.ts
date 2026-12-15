@@ -113,12 +113,18 @@ const buildService = (params: {
   execute?: ReturnType<typeof vi.fn>
   initial?: Record<string, string | null>
   config?: EmbeddingRuntimeConfig | null
+  resolveConfig?: () => Promise<EmbeddingRuntimeConfig | null>
 } = {}) => {
   const execute = params.execute ?? vi.fn(async () => result())
   const { settings, values, readState, stateWrites } = buildSettings(
     params.initial,
   )
   const logger = buildLogger()
+  const resolveConfig =
+    params.resolveConfig ??
+    vi.fn(async () =>
+      "config" in params ? params.config ?? null : activeConfig,
+    )
   const service = new MemoryEmbeddingReindexService({
     reindex: {
       execute:
@@ -126,11 +132,18 @@ const buildService = (params: {
     },
     settings,
     logger,
-    resolveConfig: vi.fn(async () =>
-      "config" in params ? params.config ?? null : activeConfig,
-    ),
+    resolveConfig,
   })
-  return { service, execute, settings, values, readState, stateWrites, logger }
+  return {
+    service,
+    execute,
+    settings,
+    values,
+    readState,
+    stateWrites,
+    logger,
+    resolveConfig,
+  }
 }
 
 const deferred = <T>() => {
@@ -149,11 +162,97 @@ const startedSignal = () => {
   }
 }
 
+// Drains only queued microtasks. Awaiting resolved promises never enters the
+// event loop check phase, so a deferred setImmediate start must still be
+// pending after this returns.
+const drainMicrotasks = async (turns = 20): Promise<void> => {
+  for (let index = 0; index < turns; index += 1) {
+    await Promise.resolve()
+  }
+}
+
+const flushCheckPhase = (): Promise<void> =>
+  new Promise((resolve) => {
+    setImmediate(resolve)
+  })
+
 describe("MemoryEmbeddingReindexService", () => {
   it("resolves whenIdle immediately when no run is scheduled", async () => {
     const { service } = buildService()
 
     await expect(service.whenIdle()).resolves.toBeUndefined()
+  })
+
+  it("defers the run start until after the microtask drain", async () => {
+    const execute = vi.fn(async () => result())
+    const { service } = buildService({ execute })
+
+    service.schedule()
+    await drainMicrotasks()
+
+    expect(execute).not.toHaveBeenCalled()
+
+    await flushCheckPhase()
+    await service.whenIdle()
+
+    expect(execute).toHaveBeenCalledTimes(1)
+  })
+
+  it("assigns activeRun in the same tick and shares the deferred run", async () => {
+    const first = deferred<ReindexEmbeddingsResultDTO>()
+    const started = startedSignal()
+    let active = 0
+    let maxActive = 0
+    let firstShouldStop: boolean | undefined
+    const execute = vi
+      .fn()
+      .mockImplementationOnce(async (options?: { shouldStop?: () => boolean }) => {
+        firstShouldStop = options?.shouldStop?.()
+        active += 1
+        maxActive = Math.max(maxActive, active)
+        started.signal()
+        try {
+          return await first.promise
+        } finally {
+          active -= 1
+        }
+      })
+      .mockImplementationOnce(async () => {
+        active += 1
+        maxActive = Math.max(maxActive, active)
+        try {
+          return result({ indexed: 3 })
+        } finally {
+          active -= 1
+        }
+      })
+    const { service } = buildService({ execute })
+
+    service.schedule()
+    service.schedule()
+    let idleResolved = false
+    const idle = service.whenIdle().then(() => {
+      idleResolved = true
+    })
+    const manual = service.runNow()
+
+    await drainMicrotasks()
+    expect(execute).not.toHaveBeenCalled()
+    expect(idleResolved).toBe(false)
+
+    await flushCheckPhase()
+    await started.promise
+
+    expect(execute).toHaveBeenCalledTimes(1)
+    expect(firstShouldStop).toBe(false)
+    expect(idleResolved).toBe(false)
+
+    first.resolve(result())
+    await expect(manual).resolves.toEqual(result({ indexed: 3 }))
+    await idle
+
+    expect(execute).toHaveBeenCalledTimes(2)
+    expect(maxActive).toBe(1)
   })
 
   it("coalesces two schedule calls into a single flight plus one rerun", async () => {
@@ -261,6 +360,65 @@ describe("MemoryEmbeddingReindexService", () => {
     expect(readState()).toEqual(idleState)
   })
 
+  it("propagates a manual reindex error when embeddings are disabled", async () => {
+    const execute = vi.fn(async () => {
+      throw new Error("manual reindex failed")
+    })
+    const { service, readState } = buildService({ execute, config: null })
+
+    await expect(service.runNow()).rejects.toThrow("manual reindex failed")
+    expect(execute).toHaveBeenCalledTimes(1)
+    expect(readState()).toEqual(idleState)
+
+    const scheduledExecute = vi.fn(async () => {
+      throw new Error("scheduled reindex failed")
+    })
+    const scheduled = buildService({
+      execute: scheduledExecute,
+      config: null,
+    })
+    scheduled.service.schedule()
+    await expect(scheduled.service.whenIdle()).resolves.toBeUndefined()
+    expect(scheduledExecute).not.toHaveBeenCalled()
+    expect(scheduled.readState()).toEqual(idleState)
+  })
+
+  it("releases activeRun after a successful run so runNow starts fresh", async () => {
+    const execute = vi
+      .fn()
+      .mockResolvedValueOnce(result({ indexed: 1 }))
+      .mockResolvedValueOnce(result({ indexed: 2 }))
+    const { service } = buildService({ execute })
+
+    const firstValue = await service.runNow()
+    await service.whenIdle()
+    const secondValue = await service.runNow()
+
+    expect(firstValue).toEqual(result({ indexed: 1 }))
+    expect(secondValue).toEqual(result({ indexed: 2 }))
+    expect(secondValue).not.toEqual(firstValue)
+    expect(execute).toHaveBeenCalledTimes(2)
+  })
+
+  it("releases activeRun after a throw so whenIdle resolves and runNow starts fresh", async () => {
+    const execute = vi.fn(async () => result({ indexed: 4 }))
+    let attempt = 0
+    const resolveConfig = vi.fn(async () => {
+      attempt += 1
+      if (attempt === 1) throw new Error("config exploded")
+      return activeConfig
+    })
+    const { service, readState } = buildService({ execute, resolveConfig })
+
+    service.schedule()
+    await expect(service.whenIdle()).resolves.toBeUndefined()
+    expect(execute).not.toHaveBeenCalled()
+
+    await expect(service.runNow()).resolves.toEqual(result({ indexed: 4 }))
+    expect(execute).toHaveBeenCalledTimes(1)
+    expect(readState()).toMatchObject({ status: "completed", indexed: 4 })
+  })
+
   it("cancels an in-flight run and leaves the state idle", async () => {
     const first = deferred<ReindexEmbeddingsResultDTO>()
     const started = startedSignal()
@@ -353,41 +511,74 @@ describe("MemoryEmbeddingReindexService", () => {
     await service.whenIdle()
   })
 
-  it.each(["pending", "running"] as const)(
-    "resumeOnStartup resumes a persisted %s state with an interrupted error code",
-    async (status) => {
-      const first = deferred<ReindexEmbeddingsResultDTO>()
-      const started = startedSignal()
-      const execute = vi.fn(async () => {
-        started.signal()
-        return await first.promise
-      })
-      const { service, readState } = buildService({
-        execute,
-        initial: {
-          [REINDEX_STATE_KEY]: JSON.stringify({ ...pendingState, status }),
-        },
-      })
+  it("resumeOnStartup marks a persisted running state as interrupted", async () => {
+    const first = deferred<ReindexEmbeddingsResultDTO>()
+    const started = startedSignal()
+    const execute = vi.fn(async () => {
+      started.signal()
+      return await first.promise
+    })
+    const { service, readState } = buildService({
+      execute,
+      initial: {
+        [REINDEX_STATE_KEY]: JSON.stringify({
+          ...pendingState,
+          status: "running",
+        }),
+      },
+    })
 
-      await service.resumeOnStartup()
-      await started.promise
+    await service.resumeOnStartup()
+    await started.promise
 
-      expect(readState()).toMatchObject({
-        status: "running",
-        target: activeTarget,
-        errorCode: "interrupted",
-      })
+    expect(readState()).toMatchObject({
+      status: "running",
+      target: activeTarget,
+      errorCode: "interrupted",
+    })
 
-      first.resolve(result({ indexed: 2 }))
-      await service.whenIdle()
+    first.resolve(result({ indexed: 2 }))
+    await service.whenIdle()
 
-      expect(readState()).toMatchObject({
-        status: "completed",
-        indexed: 2,
-        errorCode: null,
-      })
-    },
-  )
+    expect(readState()).toMatchObject({
+      status: "completed",
+      indexed: 2,
+      errorCode: null,
+    })
+  })
+
+  it("resumeOnStartup resumes a persisted pending state without an error code", async () => {
+    const first = deferred<ReindexEmbeddingsResultDTO>()
+    const started = startedSignal()
+    const execute = vi.fn(async () => {
+      started.signal()
+      return await first.promise
+    })
+    const { service, readState } = buildService({
+      execute,
+      initial: {
+        [REINDEX_STATE_KEY]: JSON.stringify(pendingState),
+      },
+    })
+
+    await service.resumeOnStartup()
+    await started.promise
+
+    expect(readState()).toMatchObject({
+      status: "running",
+      target: activeTarget,
+      errorCode: null,
+    })
+
+    first.resolve(result({ indexed: 2 }))
+    await service.whenIdle()
+
+    expect(readState()).toMatchObject({
+      status: "completed",
+      indexed: 2,
+      errorCode: null,
+    })
+  })
 
   it.each(["idle", "completed"] as const)(
     "resumeOnStartup does not scan when the persisted state is %s",
