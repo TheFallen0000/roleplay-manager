@@ -57,7 +57,9 @@ export class MemoryEmbeddingReindexService {
       this.stopRequested = true
       return
     }
-    void this.startLoop(null).catch(() => {})
+    // Defer the first iteration to the check phase so the triggering request
+    // reads the persisted `pending` state before the run writes `running`.
+    void this.startLoop(null, false, true).catch(() => {})
   }
 
   /** Stops an in-flight run and leaves the persisted state idle. */
@@ -116,43 +118,58 @@ export class MemoryEmbeddingReindexService {
       return
     }
 
-    void this.startLoop("interrupted").catch(() => {})
+    const initialErrorCode =
+      state.status === "running" ? "interrupted" : null
+    void this.startLoop(initialErrorCode).catch(() => {})
   }
 
   private startLoop(
     initialErrorCode: EmbeddingReindexErrorCode | null,
     manual = false,
+    deferStart = false,
   ): Promise<ReindexEmbeddingsResultDTO> {
     this.cancelled = false
-    const run = this.runLoop(initialErrorCode, manual)
+    const run = this.runLoop(initialErrorCode, manual, deferStart)
     this.activeRun = run
-    void run.then(
-      () => this.finishRun(run),
-      () => this.finishRun(run),
-    )
     return run
-  }
-
-  private finishRun(run: Promise<ReindexEmbeddingsResultDTO>): void {
-    if (this.activeRun === run) this.activeRun = null
   }
 
   private async runLoop(
     initialErrorCode: EmbeddingReindexErrorCode | null,
     manual: boolean,
+    deferStart: boolean,
   ): Promise<ReindexEmbeddingsResultDTO> {
     let result: ReindexEmbeddingsResultDTO
     let errorCode = initialErrorCode
+    let preserveScheduledFlags = false
 
-    do {
-      this.rerunRequested = false
-      this.stopRequested = false
-      result = await this.executeRun(errorCode, manual)
-      errorCode = null
-      if (this.cancelled) break
-    } while (this.rerunRequested)
+    try {
+      if (deferStart) {
+        // Reset before yielding so a schedule() arriving during the check-phase
+        // wait is preserved as a rerun request for the first iteration.
+        this.rerunRequested = false
+        this.stopRequested = false
+        preserveScheduledFlags = true
+        await new Promise<void>((resolve) => {
+          setImmediate(resolve)
+        })
+      }
 
-    return result
+      do {
+        if (!preserveScheduledFlags) {
+          this.rerunRequested = false
+          this.stopRequested = false
+        }
+        preserveScheduledFlags = false
+        result = await this.executeRun(errorCode, manual)
+        errorCode = null
+        if (this.cancelled) break
+      } while (this.rerunRequested)
+
+      return result
+    } finally {
+      this.activeRun = null
+    }
   }
 
   private async executeRun(
@@ -164,7 +181,9 @@ export class MemoryEmbeddingReindexService {
     if (!config || !target) {
       await this.writeState(createIdleEmbeddingReindexState())
       // A manual run keeps the S137 contract when embeddings are disabled:
-      // the use case reports how many memories have no vector.
+      // the use case reports how many memories have no vector. It stays
+      // outside the try/catch below so a real failure propagates as a 500
+      // instead of being reported as a failed reindex.
       return manual ? this.deps.reindex.execute() : EMPTY_RESULT
     }
 
