@@ -85,8 +85,11 @@ Contract: `docs/10-slices/S143-progress.md`. Test plan:
   passed.
 - `pnpm --filter @workspace/backend eval`: 6 files / 124 tests passed.
 - `pnpm check`: architecture 7/7; typecheck and lint 5/5 packages passed.
-- `pnpm build` and `pnpm audit --prod`: pending the `slice-release` audit
-  (`docs/10-slices/S143-release.md`, added separately).
+- `pnpm build`: 4/4 tasks passed (backend, frontend, shared, website).
+- `pnpm audit --prod`: `No known vulnerabilities found`.
+- `git diff --check`: clean.
+- Release audit: `docs/10-slices/S143-release.md` — READY WITH NOTES; release
+  dry-run not applicable.
 - Release dry-run: not applicable (no `package.json`/lockfile, packaging or
   native module changes).
 - No manual browser session is recorded.
@@ -108,12 +111,13 @@ readiness/version bump outside this slice.
 
 - [x] `pnpm check` passes locally (architecture, typecheck, lint).
 - [x] Backend, frontend and eval suites pass.
-- [x] Tests added for M3, N1, N2, N3, N4 and NN1.
+- [x] Tests added for M3, N1, N3, N4 and NN1; N2 verifies the existing
+      4-minute polling cap test.
 - [x] Docs updated (`S143-progress.md`, `S143-test-plan.md`, `S143-review.md`,
       `S143-pr-body.md`, `CHANGELOG.md`).
 - [x] Commits use the conventional style.
 - [x] No version bump, migration, new dependency or lockfile change.
-- [ ] `pnpm build` and `pnpm audit --prod` pass as release checks (pending
-      `S143-release.md`).
+- [x] `pnpm build`, `pnpm audit --prod` and `git diff --check` pass as release
+      checks (`S143-release.md`).
 - [ ] Human approval for push/merge.
 - [x] No release/tag created; entries remain under `[Unreleased]`.

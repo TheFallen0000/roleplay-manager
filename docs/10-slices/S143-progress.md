@@ -233,9 +233,8 @@ y etiquetas), no la calidad del retrieval.
       backlog/Deferred.
 - [x] `countStatus` per-conversación del send intacto; umbrales S136/S137 intactos;
       fallback léxico bit-igual (regresión eval).
-- [ ] `pnpm check`, tests backend/frontend, `pnpm build`, `pnpm audit --prod` y
-      `pnpm eval` en verde (parcial: `pnpm check`, tests y eval en verde; `pnpm
-      build` y `pnpm audit --prod` pendientes de `docs/10-slices/S143-release.md`).
+- [x] `pnpm check`, tests backend/frontend, `pnpm build`, `pnpm audit --prod` y
+      `pnpm eval` en verde.
 - [x] `CHANGELOG` bajo `[Unreleased]` (inglés); sin bump de versión ni release.
 
 ## Decisiones aprobadas (2026-12-14)
@@ -324,8 +323,13 @@ Implementación cerrada contra el RFC aprobado y los fixes de la segunda review.
   pasados.
 - **`pnpm check`:** arquitectura **7/7**; typecheck y lint **5/5** paquetes
   pasados.
-- **`pnpm build` y `pnpm audit --prod`:** pendientes de la auditoría
-  `slice-release` (`docs/10-slices/S143-release.md`, se añade aparte).
+- **`pnpm build`:** **4/4 tareas** correctas (backend, frontend, shared y
+  website).
+- **`pnpm audit --prod`:** `No known vulnerabilities found`.
+- **`git diff --check`:** sin errores.
+- **Release audit:** `docs/10-slices/S143-release.md` — READY WITH NOTES; sin
+  dry-run de release porque el diff no toca `package.json`, lockfile, módulos
+  nativos ni packaging.
 - **Release dry-run:** no aplica (sin cambios de `package.json`/lockfile,
   packaging ni módulos nativos).
 - **Prueba manual:** no realizada; la lógica está cubierta por tests unitarios y
@@ -361,8 +365,8 @@ Implementación cerrada contra el RFC aprobado y los fixes de la segunda review.
   run.
 - NIT aceptado: el nombre `drizzle-embedding-reindex.integration.test.ts` se
   mantiene; el prefijo indica que ejercita `DrizzleSettingsRepository` real.
-- Release/bump de versión y auditoría de release: fuera de este slice;
-  `S143-release.md` se añade en la etapa de release.
+- Release/bump de versión: fuera de este slice; la auditoría de preparación de
+  release está en `docs/10-slices/S143-release.md` (READY WITH NOTES).
 
 ## Commits
 
@@ -374,6 +378,6 @@ Implementación cerrada contra el RFC aprobado y los fixes de la segunda review.
 6. `8b3d3a2` `fix(backend): harden embedding reindex scheduling and resume`
 7. `3f2ffb4` `fix(backend): avoid aborting a deferred reindex on coalesced schedule`
 8. `53b1426` `docs(slice): add S143 review report`
-
-Los commits de esta etapa documental, del PR body y de la auditoría de release
-(`S143-release.md`) se añadirán cuando existan.
+9. `c12bf41` `docs(slice): update S143 docs and changelog`
+10. Commit de cierre documental de la auditoría de release (`S143-release.md` y
+    actualización de verificación/PR body).
