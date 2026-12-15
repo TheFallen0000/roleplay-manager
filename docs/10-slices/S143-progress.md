@@ -253,9 +253,26 @@ coste/ventana remoto):
 
 ## Red tests
 
-- **Comando:** (a rellenar en la etapa de tests)
-- **Fallo esperado:**
+- **Comando:**
+  `pnpm --filter @workspace/backend exec vitest run src/application/services/embedding/memory-embedding-reindex.service.test.ts src/infrastructure/adapters/secondary/drizzle/repositories/drizzle-embedding-reindex.integration.test.ts src/application/use-cases/memory/get-embedding-config.use-case.test.ts`
+- **Fallo esperado:** 4 fallos runtime por comportamiento (no imports/mocks):
+  M3a y M3b porque `reindex.execute` se llama tras drenar microtasks; N1b
+  porque `pending` reanudado escribe `interrupted`; M3c integración porque la
+  primera lectura del GET devuelve `running` en vez de `pending`.
 - **Salida relevante:**
+
+  ```text
+  × defers the run start until after the microtask drain
+  × assigns activeRun in the same tick and shares the deferred run
+  × resumeOnStartup resumes a persisted pending state without an error code
+  × keeps the persisted reindex pending until the check phase starts the run
+  Test Files  2 failed | 1 passed (3)
+       Tests  4 failed | 32 passed (36)
+  ```
+
+  Suite completa: `pnpm --filter @workspace/backend test` → 4 fallos / 1391
+  pasados. Pins verdes: N1a, N3 idle sin mutar settings, N4/N4b cleanup,
+  NN1a/NN1b. Frontend N2 verificado: `embedding-settings.test.tsx` 20/20.
 
 ## Decisiones
 
