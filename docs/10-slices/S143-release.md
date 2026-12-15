@@ -1,12 +1,14 @@
 # S143 — Release readiness
 
-**Estado:** READY WITH NOTES (auditoría de release; pendiente aprobación humana y merge)
+**Estado:** MERGED (auditoría READY WITH NOTES)
 **Rama:** `chore/S143-debt-and-deps`
 **HEAD auditado:** `c12bf41` (`docs(slice): update S143 docs and changelog`)
+**Merge:** `219733f` (PR #182) el 2026-12-15; cierre docs `25a6f3c` (PR #183)
 **Base:** `master` en `7514783`
 **Fecha:** 2026-12-14
 **Alcance del informe:** auditoría previa al merge. No hizo push, merge, tag, bump
-ni publish; no se lanzó CI ni ningún workflow de release.
+ni publish; el estado final se actualizó después del PR #182 y del cierre
+documental.
 
 ## Resultado de comandos
 
@@ -78,13 +80,11 @@ No se ha lanzado ningún workflow ni se ha consultado un run de release.
 - **M3, N1, N2, N3, N4, NN1, diferidos, regresión y CHANGELOG:** todos marcados
   `[x]` en `docs/10-slices/S143-progress.md` y confirmados por el diff, los tests
   y el eval.
-- **Criterio de checks (línea 236 de `S143-progress.md`):** el checkbox sigue
-  `[ ]` porque `pnpm build` y `pnpm audit --prod` estaban pendientes de esta
-  auditoría. Ambos pasan aquí, junto con `pnpm check`, tests backend/frontend y
-  `pnpm eval`; el criterio queda satisfecho técnicamente. No se editó el
-  documento de progreso (instrucción de solo escritura en este informe).
-- **Estado del slice:** `S143-progress.md` mantiene `**Estado:** En progreso`,
-  pendiente de cierre tras merge.
+- **Criterio de checks (línea 236 de `S143-progress.md`):** resuelto; todos los
+  criterios están `[x]` y `pnpm build`/`pnpm audit --prod` quedaron verdes en
+  esta auditoría y en la CI.
+- **Estado del slice:** resuelto; `S143-progress.md` está `Completado`, con merge
+  `219733f` y cierre `25a6f3c`.
 - **Release/bump:** fuera de alcance; sin bump ni release.
 
 ## Review y deuda
@@ -111,19 +111,14 @@ No hay bloqueantes ni mayores de review ni de release.
 recuentos de tests (`36/36` targeted, backend `191/1395`, frontend `99/550`,
 eval `6/124`) y con la verificación de `pnpm check`. Notas menores:
 
-1. La checklist del PR dice `Tests added for M3, N1, N2, N3, N4 and NN1`, pero
-   **N2 no añade test ni código**: solo verifica el tope existente de 240 s
-   (`use-embedding-reindex-polling.ts` / `embedding-settings.test.tsx`). Es una
-   discrepancia menor de redacción.
-2. El cuerpo indica que se actualizó `S143-progress.md (status, …)`; el
-   documento sigue en `Estado: En progreso` y su lista de commits omite
-   `c12bf41` (y omitirá el commit de este informe). Es consistente con el estado
-   previo al merge, pero conviene tenerlo presente en el cierre documental.
-3. Los checkboxes de `pnpm build` y `pnpm audit --prod` aparecen pendientes en
-   el PR body; esta auditoría confirma que ambos pasan. El PR body y el progress
-   doc no se editaron.
-4. No afirma CI verde ni release publicada; el dry-run de release figura como no
-   aplicable, correcto.
+1. La checklist del PR decía `Tests added for M3, N1, N2, N3, N4 and NN1`; N2
+   solo verifica el tope existente de 240 s. Queda aclarado en el cuerpo final.
+2. El cuerpo y el progreso se actualizaron en el cierre documental (`25a6f3c`,
+   PR #183): `Estado: Completado`, commits completos y checkboxes al día.
+3. Los checkboxes de `pnpm build` y `pnpm audit --prod` quedaron verdes en esta
+   auditoría y en la CI; el PR body final los refleja.
+4. El dry-run de release sigue siendo no aplicable por alcance; no se creó tag
+   ni release.
 
 ## Checklist final del PR
 
@@ -134,9 +129,8 @@ eval `6/124`) y con la verificación de `pnpm check`. Notas menores:
 - [x] **Sin migración, dependencias, lockfile, cambios de export ni secretos**.
 - [x] **Checks locales**: `pnpm check`, backend, frontend, eval, build, audit y
       `git diff --check` en verde.
-- [ ] **CI `Checks` verde en el PR**: no ejecutada/consultada en esta auditoría;
-      pendiente de abrir/actualizar el PR.
-- [ ] **Aprobación humana** para push/merge.
+- [x] **CI `Checks` verde en el PR #182** (2m36s); squash merge `219733f`.
+- [x] **Aprobación humana** para push/merge.
 - [x] **Release dry-run**: no aplica por alcance.
 - [x] **Restaurado** `packages/website/src/data/release.json` tras la auditoría
       (el build lo había actualizado a 1.59.0; se devolvió al estado versionado).
@@ -155,10 +149,10 @@ eval `6/124`) y con la verificación de `pnpm check`. Notas menores:
 
 ## Conclusión
 
-**READY WITH NOTES.** Todos los comandos de release pasan, el alcance está
-contenido (sin bump, migración, dependencias, lockfile, export ni secretos) y no
-aplica el dry-run de release. No hay bloqueantes de review ni de release. Queda
-pendiente la aprobación humana para push/merge y el cierre documental/CI. No se
+**READY WITH NOTES → MERGED.** Todos los comandos de release pasan, el alcance
+está contenido (sin bump, migración, dependencias, lockfile, export ni secretos)
+y no aplica el dry-run de release. El PR #182 se mergeó en `219733f` el
+2026-12-15 con CI verde; el cierre documental está en `25a6f3c` (PR #183). No se
 creó tag, release ni bump de versión.
 
 ## Cierre posterior a la auditoría

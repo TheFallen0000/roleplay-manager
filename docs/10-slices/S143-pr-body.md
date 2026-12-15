@@ -119,5 +119,6 @@ readiness/version bump outside this slice.
 - [x] No version bump, migration, new dependency or lockfile change.
 - [x] `pnpm build`, `pnpm audit --prod` and `git diff --check` pass as release
       checks (`S143-release.md`).
-- [ ] Human approval for push/merge.
+- [x] CI `Checks` green on PR #182 (2m36s); squash merge `219733f`.
+- [x] Human approval for push/merge.
 - [x] No release/tag created; entries remain under `[Unreleased]`.
