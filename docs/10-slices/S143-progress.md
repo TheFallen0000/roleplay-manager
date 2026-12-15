@@ -382,3 +382,4 @@ Implementación cerrada contra el RFC aprobado y los fixes de la segunda review.
 9. `c12bf41` `docs(slice): update S143 docs and changelog`
 10. `0b7f61c` `docs(slice): add S143 release readiness`
 11. `219733f` `fix(embeddings): harden embedding reindex scheduling and resume (#182)` (squash merge)
+12. `25a6f3c` `docs(slice): mark S143 complete after merge (#183)`
