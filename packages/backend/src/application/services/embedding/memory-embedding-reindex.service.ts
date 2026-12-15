@@ -153,6 +153,9 @@ export class MemoryEmbeddingReindexService {
         await new Promise<void>((resolve) => {
           setImmediate(resolve)
         })
+        // A coalesced schedule must not abort the run that has not started yet;
+        // keep a pending cancel stop request intact.
+        if (!this.cancelled) this.stopRequested = false
       }
 
       do {

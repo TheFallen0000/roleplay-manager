@@ -203,9 +203,11 @@ describe("MemoryEmbeddingReindexService", () => {
     const started = startedSignal()
     let active = 0
     let maxActive = 0
+    let firstShouldStop: boolean | undefined
     const execute = vi
       .fn()
-      .mockImplementationOnce(async () => {
+      .mockImplementationOnce(async (options?: { shouldStop?: () => boolean }) => {
+        firstShouldStop = options?.shouldStop?.()
         active += 1
         maxActive = Math.max(maxActive, active)
         started.signal()
@@ -242,6 +244,7 @@ describe("MemoryEmbeddingReindexService", () => {
     await started.promise
 
     expect(execute).toHaveBeenCalledTimes(1)
+    expect(firstShouldStop).toBe(false)
     expect(idleResolved).toBe(false)
 
     first.resolve(result())
@@ -376,6 +379,7 @@ describe("MemoryEmbeddingReindexService", () => {
     })
     scheduled.service.schedule()
     await expect(scheduled.service.whenIdle()).resolves.toBeUndefined()
+    expect(scheduledExecute).not.toHaveBeenCalled()
     expect(scheduled.readState()).toEqual(idleState)
   })
 
