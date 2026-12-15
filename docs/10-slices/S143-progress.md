@@ -1,6 +1,6 @@
 # S143 — Deuda técnica de embeddings (M3, N1–N4, NN1)
 
-**Estado:** Draft
+**Estado:** Aprobado
 **Inicio:** 2026-12-14
 **Fin:** —
 
@@ -126,23 +126,28 @@ Diferido en `S142-review.md` (segunda review, "Deuda persistente") y
   `whenIdle()`/`runNow()` sigan compartiendo el run. El PUT ya escribió `pending`
   en el `setMany` del use case; el GET de la ruta lee ese `pending` antes de que
   el scheduler escriba `running`. No depende de que `resolveConfig` sea async ni
-  del driver. **Test de integración:** cablear `DrizzleSettingsRepository` (SQLite
-  temporal) + `ConfigureEmbeddingUseCase` + `MemoryEmbeddingReindexService` +
-  `GetEmbeddingConfigUseCase` (fake de embedding sin red) y asertar que, tras el
-  `onTargetChanged`, la primera lectura del estado es `pending` y solo después de
-  drenar el `setImmediate` pasa a `running`.
+  del driver. Un segundo `schedule()` antes de que corra el `setImmediate` no
+  pierde la intención de rerun: los flags no se limpian al arrancar el run
+  diferido de forma que se pise esa solicitud. **Test de integración:** cablear
+  `DrizzleSettingsRepository` (SQLite temporal) + `ConfigureEmbeddingUseCase` +
+  `MemoryEmbeddingReindexService` + `GetEmbeddingConfigUseCase` (fake de
+  embedding sin red) y asertar que, tras el `onTargetChanged`, la primera
+  lectura del estado es `pending` y solo después de drenar el `setImmediate`
+  pasa a `running`.
 - **N1 — `interrupted` solo para `running`.** `resumeOnStartup()` pasa
   `initialErrorCode` según el estado persistido: `running` → `"interrupted"`
   (murió a mitad de vuelo); `pending` → `null` (nunca arrancó; no hubo
   interrupción). El test `it.each(["pending","running"])` se divide en dos con
   aserciones distintas.
 - **N2 — tope canónico 4 min.** Se adopta 4 min (240 s, ~120 polls de 2 s) como
-  valor definitivo; la constante, el test y la prosa del RFC/test plan quedan
-  alineados en 4 min. Sin cambio de código.
+  valor definitivo; la constante y el test ya coinciden y la decisión se
+  documenta en S143 (sin reescribir los docs históricos de S142). Sin cambio de
+  código.
 - **N3 — GET en silencio.** `get-embedding-config` sigue parseando corrupto →
-  `idle` sin logger (el use case no lo inyecta); el `warn` sin volcar contenido
-  permanece solo en `resumeOnStartup`. Se documenta la desviación del RFC S142 y
-  se añade un test que pine que el GET no emite `warn` (idle tolerante).
+  `idle` sin logger (el use case no lo inyecta y no emite `warn`); el `warn` sin
+  volcar contenido permanece solo en `resumeOnStartup`. Se documenta la
+  desviación del RFC S142 y el test de JSON corrupto en GET pinea `idle` sin
+  mutar `settings` (silencio y sin efectos laterales).
 - **N4 — cleanup en `finally`.** La limpieza de `activeRun` se expresa en una sola
   vía (`finally` sobre el run, o `.finally` equivalente) en lugar del doble
   `.then(ok, err)`. Comportamiento idéntico hoy; test de que tras un throw el run
@@ -217,9 +222,9 @@ y etiquetas), no la calidad del retrieval.
       `pending` antes que `running`.
 - [ ] N1: `resumeOnStartup()` usa `interrupted` solo para `running`; `pending`
       reanuda sin código; tests separados.
-- [ ] N2: tope de polling canónico en 4 min, constante/test/prosa alineados.
+- [ ] N2: tope de polling canónico en 4 min, decisión documentada en S143.
 - [ ] N3: GET con JSON corrupto → `idle` silencioso; `warn` solo en
-      `resumeOnStartup`; test que pine la ausencia de `warn` en GET.
+      `resumeOnStartup`; test que pine `idle` sin mutar `settings` en GET.
 - [ ] N4: `activeRun = null` en un `finally` (una sola vía); test de que un throw
       libera el run y un `runNow()` posterior arranca limpio.
 - [ ] NN1: manual-desactivado documentado fuera del `try/catch`; test que pine el
@@ -232,17 +237,19 @@ y etiquetas), no la calidad del retrieval.
       `pnpm eval` en verde.
 - [ ] `CHANGELOG` bajo `[Unreleased]` (inglés); sin bump de versión ni release.
 
-## Decisiones abiertas (requieren aprobación)
+## Decisiones aprobadas (2026-12-14)
 
-Recomendaciones del RFC; el usuario las confirma al aprobar. Ya confirmado el
-2026-12-14: **retries/backoff** y **coste/ventana remoto** se difieren (fuera de
-alcance de S143).
+Revisadas y aprobadas en nombre del usuario (revisión delegada del RFC el
+2026-12-14; el usuario confirmó explícitamente diferir retries/backoff y
+coste/ventana remoto):
 
-- **N2 polling cap:** adoptar 4 min. Alternativa: cambiar a 5 min (constante+test).
-- **N3 warn policy:** GET en silencio, `warn` solo en `resumeOnStartup`.
+- **Retries/backoff y coste/ventana remoto:** diferir (fuera de alcance).
+- **N2 polling cap:** adoptar 4 min, documentado en S143.
+- **N3 warn policy:** GET en silencio e `idle` sin mutar `settings`; `warn` solo
+  en `resumeOnStartup`.
 - **N1 label semantics:** `interrupted` solo para `running`; `pending` limpio.
-- **N4:** aplicar `finally` defensivo (vs. documentar "no es bug").
-- **NN1:** dejar manual-desactivado fuera del `try/catch` (vs. meterlo dentro).
+- **N4:** aplicar `finally` defensivo para liberar `activeRun`.
+- **NN1:** dejar manual-desactivado fuera del `try/catch`, justificado y testeado.
 
 ## Red tests
 
