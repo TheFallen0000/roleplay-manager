@@ -4,6 +4,7 @@
 **Rama:** `chore/S145-nits` (borrada tras el squash merge)
 **HEAD auditado:** `cd4d5bb` (`docs(slice): add S145 docs, review and PR body`); commit final pre-merge con CI verde: `9079541` (run `50523761697`)
 **PR:** #188 — `chore(cleanup): close S144/S143 review nits` — https://github.com/TheFallen0000/roleplay-manager/pull/188 — **MERGED** (squash merge `5b00383`)
+**Cierre documental:** PR #189 — https://github.com/TheFallen0000/roleplay-manager/pull/189 (`docs/S145-closeout`; CI `Checks` run `50524929080` PASS en `a4cfb8f`)
 **Base:** `master` en `b4468de` (`docs(slice): correct S144 closeout status (#187)`)
 **Fecha:** 2026-12-19
 **Actualización post-push:** 2026-12-19 (ver `## Actualización post-push`)
@@ -94,8 +95,9 @@ no ejecutado. El estado posterior a push/PR/dry-run/CI se registra en
   publish; sin cambios de dependencias/migraciones/`EXPORT_SCHEMA_VERSION`/
   `CHANGELOG.md`.
 - **Cierre documental:** esta actualización y el cierre de `S145-progress.md` /
-  `S145-pr-body.md` viajan en un PR de docs aparte desde `docs/S145-closeout`
-  (su propio squash merge queda pendiente; no afecta al slice ya merged).
+  `S145-pr-body.md` se integran mediante el PR **#189**
+  (`docs/S145-closeout`, https://github.com/TheFallen0000/roleplay-manager/pull/189);
+  CI `Checks` en verde en la rama (run `50524929080` sobre `a4cfb8f`).
 
 ## Release dry-run (auditoría local inicial — PENDIENTE entonces)
 
@@ -174,8 +176,8 @@ documental posterior (commits `9079541` y cierre):
    **PASS** (run `50523010426`).
 2. `S145-progress.md` y el body reflejan el commit de docs (`cd4d5bb`),
    `9079541`, el CI final (`50523761697` sobre `9079541`) y el squash merge en
-   `5b00383`; no queda ninguna referencia a merge pendiente salvo el PR de cierre
-   documental.
+   `5b00383`; no queda ninguna referencia a merge pendiente del slice; el cierre
+   documental se integra mediante el PR #189 (`docs/S145-closeout`).
 3. El body indica correctamente que no hay bump/CHANGELOG/dependencias/
    migraciones/`EXPORT_SCHEMA_VERSION` y que el formato completo de TS/TSX del
    backend queda fuera de alcance.
@@ -212,8 +214,9 @@ documental posterior (commits `9079541` y cierre):
       `chore/S145-nits` borrada en local y remoto.
 - **No aplica en esta slice:** bump de versión, tag, release o publish; el
   lote de release se prepara aparte.
-- **Cierre documental:** el PR de docs desde `docs/S145-closeout` queda pendiente
-  de su propio merge (no bloquea el slice ya merged).
+- **Cierre documental:** se integra mediante el PR **#189**
+  (`docs/S145-closeout`, https://github.com/TheFallen0000/roleplay-manager/pull/189);
+  CI `Checks` en verde (run `50524929080` sobre `a4cfb8f`).
 
 ## Conclusión
 
@@ -225,5 +228,5 @@ borrada en local y remoto. El alcance está contenido: solo cambia el script
 `format` de `packages/backend/package.json` (sin versión ni dependencias), 25
 JSON de migraciones con semántica idéntica, cambios funcionales acotados y docs;
 raíz en `1.59.0`; `CHANGELOG.md` intacto; árbol limpio tras el build. No se creó
-tag ni release, no se hizo bump ni publish. Solo queda pendiente el merge del PR
-documental de cierre desde `docs/S145-closeout`.
+tag ni release, no se hizo bump ni publish. El cierre documental se integra
+mediante el PR #189 (`docs/S145-closeout`).

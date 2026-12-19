@@ -765,6 +765,7 @@ Decisiones implementadas y su justificación (todas dentro del RFC aprobado):
 10. `5b00383` `chore(cleanup): close S144/S143 review nits (#188)` (squash merge en `master`)
 
 PR **#188** merged vía squash merge en `5b00383` (`master` limpio; rama
-`chore/S145-nits` borrada). Este cierre documental viaja en su propio PR de docs
-desde `docs/S145-closeout` (commit de closeout `docs(slice): mark S145 complete
-after merge`; hash no inventado; su squash merge queda pendiente).
+`chore/S145-nits` borrada). Este cierre documental se integra mediante el PR
+**#189** (`https://github.com/TheFallen0000/roleplay-manager/pull/189`,
+`docs/S145-closeout`, commit `a4cfb8f` `docs(slice): mark S145 complete after
+merge`).
