@@ -1297,6 +1297,20 @@ export const en = {
     embeddingReindexRequestFailed: "The reindex could not be requested",
     embeddingLoadFailed: "The embedding configuration could not be loaded",
     embeddingSaveFailed: "The embedding configuration could not be saved",
+    embeddingRetryLabel: "Retry transient errors",
+    embeddingRetryHint:
+      "Retries embedding calls on temporary errors (network, timeout, 429 or 5xx).",
+    embeddingRetryMaxAttemptsLabel: "Maximum attempts",
+    embeddingRemoteReindexLimitLabel: "Memories limit per remote reindex",
+    embeddingRemoteReindexLimitHint:
+      "Maximum memories reindexed per run against a remote provider.",
+    embeddingReindexLimitReached:
+      "Limit reached; press Reindex to continue.",
+    embeddingRemoteConfirmTitle: "Confirm remote reindex",
+    embeddingRemoteConfirmDescription:
+      "Pending memories: {count}. They will be sent to a remote provider. Do you want to continue?",
+    embeddingRemoteConfirmAction: "Confirm",
+    embeddingRemoteConfirmCancel: "Cancel",
   },
   summaries: {
     generateNow: "Generate summary now",

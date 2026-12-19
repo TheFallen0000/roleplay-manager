@@ -1314,6 +1314,21 @@ export const es: Dictionary = {
     embeddingReindexRequestFailed: "No se pudo solicitar la reindexación",
     embeddingLoadFailed: "No se pudo cargar la configuración de embeddings",
     embeddingSaveFailed: "No se pudo guardar la configuración de embeddings",
+    embeddingRetryLabel: "Reintentar errores transitorios",
+    embeddingRetryHint:
+      "Reintenta las llamadas de embeddings ante errores temporales (red, timeout, 429 o 5xx).",
+    embeddingRetryMaxAttemptsLabel: "Intentos máximos",
+    embeddingRemoteReindexLimitLabel:
+      "Límite de memorias por reindexación remota",
+    embeddingRemoteReindexLimitHint:
+      "Cuántas memorias se reindexan como máximo por ejecución contra un proveedor remoto.",
+    embeddingReindexLimitReached:
+      "Límite alcanzado; pulsa Reindexar para continuar.",
+    embeddingRemoteConfirmTitle: "Confirmar reindexación remota",
+    embeddingRemoteConfirmDescription:
+      "Memorias pendientes: {count}. Se enviarán a un proveedor remoto. ¿Quieres continuar?",
+    embeddingRemoteConfirmAction: "Confirmar",
+    embeddingRemoteConfirmCancel: "Cancelar",
   },
   summaries: {
     generateNow: "Generar resumen ahora",

@@ -16,7 +16,10 @@ export interface ProviderPort {
   getModelContextWindow?(model: string): Promise<number | null>
   /** Rich capability claims from runtime introspection or the provider API. */
   resolveCapabilities?(model: string): Promise<CapabilityClaim[]>
-  /** Optional: providers that can produce text embeddings (S137). */
+  /**
+   * Optional: providers that can produce text embeddings (S137). Failures
+   * throw `EmbeddingProviderError` with a structured `kind`/`httpStatus`.
+   */
   embed?(input: EmbedRequest): Promise<EmbedResult>
   /** Cheap capability check for callers that prefer not to attempt `embed`. */
   supportsEmbeddings?(): boolean

@@ -32,6 +32,11 @@ export function EmbeddingReindexStatus({
           <AlertTitle>{t("providers.embeddingReindexFailed")}</AlertTitle>
         </Alert>
       ) : null}
+      {reindex.limitReached === true ? (
+        <span className="text-xs text-muted-foreground">
+          {t("providers.embeddingReindexLimitReached")}
+        </span>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <span>

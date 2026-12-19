@@ -8,6 +8,7 @@ export interface ApiErrorBody {
   error: {
     code: string
     message: string
+    details?: Record<string, unknown>
   }
 }
 
@@ -139,7 +140,11 @@ export const buildErrorHandler = (logger: Logger): ErrorRequestHandler => {
         message: err.message,
       })
       const body: ApiErrorBody = {
-        error: { code: err.code, message: err.message },
+        error: {
+          code: err.code,
+          message: err.message,
+          ...(err.details ? { details: err.details } : {}),
+        },
       }
       res.status(err.statusCode).json(body)
       return

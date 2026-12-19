@@ -255,6 +255,7 @@ export class MemoryEmbeddingReindexService {
         failed: result.failed,
         missing: result.missing,
         errorCode,
+        ...(result.limitReached ? { limitReached: true } : {}),
       })
       this.deps.logger.info("Memory embedding reindex completed", {
         provider: target.provider,

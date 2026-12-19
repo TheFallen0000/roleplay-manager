@@ -25,6 +25,9 @@ const config: EmbeddingConfigDTO = {
   enabled: true,
   dimension: 8,
   status: { indexed: 2, missing: 1 },
+  targetLocality: "local",
+  retry: { enabled: true, maxAttempts: 3 },
+  remoteReindexLimit: 200,
   reindex: {
     status: "completed",
     target: {
@@ -136,7 +139,124 @@ describe("settings embedding routes", () => {
     })
 
     expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({
+      error: { code: "VALIDATION_ERROR" },
+    })
     expect(execute).not.toHaveBeenCalled()
+  })
+
+  it("PUT /embeddings accepts guardrail fields and the remote confirmation flag", async () => {
+    const execute = vi.fn(async () => {})
+    const updated: EmbeddingConfigDTO = {
+      ...config,
+      provider: "openai-compatible",
+      providerInstanceId: "inst-1",
+      models: { openaiCompatible: "text-embedding-3-small" },
+      targetLocality: "remote",
+      retry: { enabled: false, maxAttempts: 4 },
+      remoteReindexLimit: 500,
+    }
+    const base = await start({
+      getEmbeddingConfig: { execute: vi.fn(async () => updated) },
+      configureEmbedding: { execute },
+      embeddingReindex: { runNow: vi.fn() },
+    })
+    const payload = {
+      provider: "openai-compatible",
+      providerInstanceId: "inst-1",
+      models: { openaiCompatible: "text-embedding-3-small" },
+      retry: { enabled: false, maxAttempts: 4 },
+      remoteReindexLimit: 500,
+      confirmRemoteReindex: true,
+    }
+
+    const response = await fetch(`${base}/settings/embeddings`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    })
+
+    expect(response.status).toBe(200)
+    expect(execute).toHaveBeenCalledWith(payload)
+    expect(await response.json()).toEqual(updated)
+  })
+
+  it.each([
+    ["maxAttempts below min", { retry: { maxAttempts: 0 } }],
+    ["maxAttempts above max", { retry: { maxAttempts: 6 } }],
+    ["maxAttempts wrong type", { retry: { maxAttempts: "abc" } }],
+    ["remoteReindexLimit below min", { remoteReindexLimit: 0 }],
+    ["remoteReindexLimit above max", { remoteReindexLimit: 10001 }],
+  ])("PUT /embeddings rejects %s with 400 VALIDATION_ERROR", async (_label, extra) => {
+    const execute = vi.fn()
+    const base = await start({
+      getEmbeddingConfig: { execute: vi.fn(async () => config) },
+      configureEmbedding: { execute },
+      embeddingReindex: { runNow: vi.fn() },
+    })
+
+    const response = await fetch(`${base}/settings/embeddings`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        provider: "ollama",
+        providerInstanceId: null,
+        models: { ollama: "nomic-embed-text" },
+        ...extra,
+      }),
+    })
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({
+      error: { code: "VALIDATION_ERROR" },
+    })
+    expect(execute).not.toHaveBeenCalled()
+  })
+
+  it("PUT /embeddings keeps the pending reindex state returned after a target change", async () => {
+    const pendingConfig: EmbeddingConfigDTO = {
+      ...config,
+      provider: "openai-compatible",
+      providerInstanceId: "inst-1",
+      models: { openaiCompatible: "text-embedding-3-small" },
+      targetLocality: "remote",
+      reindex: {
+        ...config.reindex,
+        status: "pending",
+        target: {
+          provider: "openai-compatible",
+          providerInstanceId: "inst-1",
+          model: "text-embedding-3-small",
+        },
+        startedAt: null,
+        finishedAt: null,
+        indexed: 0,
+        failed: 0,
+        missing: null,
+      },
+    }
+    const execute = vi.fn(async () => {})
+    const base = await start({
+      getEmbeddingConfig: { execute: vi.fn(async () => pendingConfig) },
+      configureEmbedding: { execute },
+      embeddingReindex: { runNow: vi.fn() },
+    })
+
+    const response = await fetch(`${base}/settings/embeddings`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        provider: "openai-compatible",
+        providerInstanceId: "inst-1",
+        models: { openaiCompatible: "text-embedding-3-small" },
+        confirmRemoteReindex: true,
+      }),
+    })
+
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as EmbeddingConfigDTO
+    expect(body).toEqual(pendingConfig)
+    expect(body.reindex.status).toBe("pending")
   })
 
   it("POST /embeddings/reindex goes through the single-flight scheduler", async () => {

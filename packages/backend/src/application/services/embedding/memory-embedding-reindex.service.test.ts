@@ -812,4 +812,57 @@ describe("MemoryEmbeddingReindexService", () => {
     expect(JSON.stringify(readState())).not.toContain(SENTINEL)
     expect(JSON.stringify(logger.info.mock.calls)).not.toContain(SENTINEL)
   })
+
+  it("persists limitReached on completed runs and returns the flag from runNow", async () => {
+    const execute = vi.fn(async () =>
+      result({ indexed: 200, missing: 300, failed: 0, limitReached: true }),
+    )
+    const { service, readState } = buildService({ execute })
+
+    const value = await service.runNow()
+
+    expect(value).toEqual(
+      result({ indexed: 200, missing: 300, failed: 0, limitReached: true }),
+    )
+    expect(value.limitReached).toBe(true)
+    expect(readState()).toMatchObject({
+      status: "completed",
+      indexed: 200,
+      missing: 300,
+      errorCode: null,
+      limitReached: true,
+    })
+  })
+
+  it("does not relaunch a completed run that reached the remote limit on startup", async () => {
+    const execute = vi.fn(async () => result())
+    const completedLimited: EmbeddingReindexStateDTO = {
+      ...idleState,
+      status: "completed",
+      target: activeTarget,
+      startedAt: "2026-12-06T10:00:00.000Z",
+      finishedAt: "2026-12-06T10:00:05.000Z",
+      indexed: 200,
+      failed: 0,
+      missing: 300,
+      errorCode: null,
+      limitReached: true,
+    }
+    const { service, readState } = buildService({
+      execute,
+      initial: {
+        [REINDEX_STATE_KEY]: JSON.stringify(completedLimited),
+      },
+    })
+
+    await service.resumeOnStartup()
+    await service.whenIdle()
+
+    expect(execute).not.toHaveBeenCalled()
+    expect(readState()).toMatchObject({
+      status: "completed",
+      missing: 300,
+      limitReached: true,
+    })
+  })
 })

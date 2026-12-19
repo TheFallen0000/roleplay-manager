@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 
 import type { EmbeddingReindexStateDTO } from "@workspace/shared/types/embedding"
 
+import type { EmbeddingRepository } from "../../../domain/ports/embedding.repository"
 import type { ProviderInstanceRecord, ProviderInstanceRepository } from "../../../domain/ports/provider-instance.repository"
 import type { SettingsRepository } from "../../../domain/ports/settings.repository"
 import { ConfigureEmbeddingUseCase } from "./configure-embedding.use-case"
@@ -36,12 +37,24 @@ const buildInstance = (
 
 const buildSettings = (
   stored: Record<string, string | null> = {},
-): SettingsRepository => ({
-  get: vi.fn(async (key) => stored[key] ?? null),
-  getMany: vi.fn(async () => stored),
-  set: vi.fn(async () => {}),
-  setMany: vi.fn(async () => {}),
-})
+): SettingsRepository => {
+  const values = new Map<string, string | null>(Object.entries(stored))
+  const settings: SettingsRepository = {
+    get: vi.fn(async (key: string) => values.get(key) ?? null),
+    getMany: vi.fn(async (keys: string[]) =>
+      Object.fromEntries(keys.map((key) => [key, values.get(key) ?? null])),
+    ),
+    set: vi.fn(async (key: string, value: string) => {
+      values.set(key, value)
+    }),
+    setMany: vi.fn(async (entries: Record<string, string>) => {
+      for (const [key, value] of Object.entries(entries)) {
+        values.set(key, value)
+      }
+    }),
+  }
+  return settings
+}
 
 const buildInstanceRepository = (
   instances: Record<string, ProviderInstanceRecord> = {
@@ -67,12 +80,23 @@ const buildUseCase = (
       model: string
     }) => void
     onTargetCleared?: () => void
+    resolveLocality?: () => Promise<"local" | "remote" | null>
+    embeddingRepository?: Pick<EmbeddingRepository, "countStatusGlobal">
   } = {},
 ) =>
   new ConfigureEmbeddingUseCase(settings, instanceRepository, {
     onTargetChanged: options.onTargetChanged,
     onTargetCleared: options.onTargetCleared,
+    resolveLocality: options.resolveLocality,
+    embeddingRepository: options.embeddingRepository,
   })
+
+const lastSetManyEntries = (
+  settings: SettingsRepository,
+): Record<string, string> => {
+  const calls = vi.mocked(settings.setMany).mock.calls
+  return (calls[calls.length - 1]?.[0] ?? {}) as Record<string, string>
+}
 
 const dimensionWasCleared = (settings: SettingsRepository): boolean => {
   const clearedBySet = vi
@@ -398,5 +422,324 @@ describe("ConfigureEmbeddingUseCase", () => {
     expect(JSON.stringify(onTargetChanged.mock.calls)).not.toContain(
       "sk-secret-value",
     )
+  })
+
+  describe("embedding guardrails", () => {
+    const storedTarget = {
+      embeddings_provider: "ollama",
+      embeddings_provider_instance_id: "",
+      embeddings_model_ollama: "nomic-embed-text",
+      embeddings_model_openai_compatible: "",
+      embeddings_dimension: "768",
+    }
+    const unchangedTargetInput = {
+      provider: "ollama" as const,
+      providerInstanceId: null,
+      models: { ollama: "nomic-embed-text" },
+    }
+
+    const buildConfirmationEmbeddingRepository = (missing: number) => {
+      const countStatusGlobal = vi.fn(async () => ({ indexed: 3, missing }))
+      return {
+        repository: { countStatusGlobal } as unknown as Pick<
+          EmbeddingRepository,
+          "countStatusGlobal"
+        >,
+        countStatusGlobal,
+      }
+    }
+
+    it("persists only the guardrail keys when the target is unchanged", async () => {
+      const storedState = JSON.stringify({
+        ...IDLE_STATE,
+        status: "completed",
+        target: {
+          provider: "ollama",
+          providerInstanceId: null,
+          model: "nomic-embed-text",
+        },
+        startedAt: now,
+        finishedAt: now,
+        indexed: 3,
+      })
+      const settings = buildSettings({
+        ...storedTarget,
+        [REINDEX_STATE_KEY]: storedState,
+      })
+      const onTargetChanged = vi.fn()
+      const onTargetCleared = vi.fn()
+      const { repository, countStatusGlobal } =
+        buildConfirmationEmbeddingRepository(9)
+      const resolveLocality = vi.fn(async () => "remote" as const)
+      const useCase = buildUseCase(settings, undefined, {
+        onTargetChanged,
+        onTargetCleared,
+        resolveLocality,
+        embeddingRepository: repository,
+      })
+
+      await useCase.execute({
+        ...unchangedTargetInput,
+        retry: { enabled: false, maxAttempts: 4 },
+        remoteReindexLimit: 500,
+      })
+
+      expect(lastSetManyEntries(settings)).toEqual({
+        embeddings_retry_enabled: "false",
+        embeddings_retry_max_attempts: "4",
+        embeddings_reindex_remote_limit: "500",
+      })
+      expect(await settings.get("embeddings_dimension")).toBe("768")
+      expect(await settings.get(REINDEX_STATE_KEY)).toBe(storedState)
+      expect(onTargetChanged).not.toHaveBeenCalled()
+      expect(onTargetCleared).not.toHaveBeenCalled()
+      expect(countStatusGlobal).not.toHaveBeenCalled()
+    })
+
+    it("writes only the provided guardrail fields and preserves the rest", async () => {
+      const settings = buildSettings({
+        ...storedTarget,
+        embeddings_retry_enabled: "false",
+        embeddings_retry_max_attempts: "4",
+        embeddings_reindex_remote_limit: "300",
+      })
+      const useCase = buildUseCase(settings)
+
+      await useCase.execute({
+        ...unchangedTargetInput,
+        retry: { enabled: true },
+      })
+      expect(lastSetManyEntries(settings)).toEqual({
+        embeddings_retry_enabled: "true",
+      })
+
+      await useCase.execute({
+        ...unchangedTargetInput,
+        retry: { maxAttempts: 2 },
+      })
+      expect(lastSetManyEntries(settings)).toEqual({
+        embeddings_retry_max_attempts: "2",
+      })
+
+      await useCase.execute({
+        ...unchangedTargetInput,
+        remoteReindexLimit: 750,
+      })
+      expect(lastSetManyEntries(settings)).toEqual({
+        embeddings_reindex_remote_limit: "750",
+      })
+
+      expect(await settings.get("embeddings_retry_enabled")).toBe("true")
+      expect(await settings.get("embeddings_retry_max_attempts")).toBe("2")
+      expect(await settings.get("embeddings_reindex_remote_limit")).toBe("750")
+    })
+
+    it.each([
+      [0, "1"],
+      [99, "5"],
+      [3, "3"],
+    ])("clamps maxAttempts %s to %s in the use case", async (attempts, stored) => {
+      const settings = buildSettings(storedTarget)
+      const useCase = buildUseCase(settings)
+
+      await useCase.execute({
+        ...unchangedTargetInput,
+        retry: { maxAttempts: attempts },
+      })
+
+      expect(lastSetManyEntries(settings)).toEqual({
+        embeddings_retry_max_attempts: stored,
+      })
+    })
+
+    it.each([
+      [0, "1"],
+      [999999, "10000"],
+      [250, "250"],
+    ])(
+      "clamps remoteReindexLimit %s to %s in the use case",
+      async (limit, stored) => {
+        const settings = buildSettings(storedTarget)
+        const useCase = buildUseCase(settings)
+
+        await useCase.execute({
+          ...unchangedTargetInput,
+          remoteReindexLimit: limit,
+        })
+
+        expect(lastSetManyEntries(settings)).toEqual({
+          embeddings_reindex_remote_limit: stored,
+        })
+      },
+    )
+  })
+
+  describe("remote reindex confirmation", () => {
+    const remoteInput = {
+      provider: "openai-compatible" as const,
+      providerInstanceId: "inst-1",
+      models: { openaiCompatible: "text-embedding-3-small" },
+    }
+    const storedOllama = {
+      embeddings_provider: "ollama",
+      embeddings_provider_instance_id: "",
+      embeddings_model_ollama: "nomic-embed-text",
+      embeddings_dimension: "768",
+    }
+
+    const buildConfirmationEmbeddingRepository = (missing: number) => {
+      const countStatusGlobal = vi.fn(async () => ({ indexed: 2, missing }))
+      return {
+        repository: { countStatusGlobal } as unknown as Pick<
+          EmbeddingRepository,
+          "countStatusGlobal"
+        >,
+        countStatusGlobal,
+      }
+    }
+
+    it("rejects a remote target change without confirmRemoteReindex with the pending memory count", async () => {
+      const settings = buildSettings(storedOllama)
+      const onTargetChanged = vi.fn()
+      const { repository, countStatusGlobal } =
+        buildConfirmationEmbeddingRepository(7)
+      const useCase = buildUseCase(settings, undefined, {
+        onTargetChanged,
+        resolveLocality: vi.fn(async () => "remote" as const),
+        embeddingRepository: repository,
+      })
+
+      await expect(useCase.execute(remoteInput)).rejects.toMatchObject({
+        code: "REMOTE_REINDEX_CONFIRMATION_REQUIRED",
+        statusCode: 409,
+        details: { pendingMemories: 7 },
+      })
+
+      expect(countStatusGlobal).toHaveBeenCalledTimes(1)
+      expect(countStatusGlobal).toHaveBeenCalledWith({
+        provider: "openai-compatible",
+        model: "text-embedding-3-small",
+        dimension: null,
+      })
+      expect(settings.setMany).not.toHaveBeenCalled()
+      expect(onTargetChanged).not.toHaveBeenCalled()
+    })
+
+    it("accepts a confirmed remote target change and queues a pending reindex without counting", async () => {
+      const settings = buildSettings(storedOllama)
+      const onTargetChanged = vi.fn()
+      const { repository, countStatusGlobal } =
+        buildConfirmationEmbeddingRepository(7)
+      const useCase = buildUseCase(settings, undefined, {
+        onTargetChanged,
+        resolveLocality: vi.fn(async () => "remote" as const),
+        embeddingRepository: repository,
+      })
+
+      await expect(
+        useCase.execute({ ...remoteInput, confirmRemoteReindex: true }),
+      ).resolves.toBeUndefined()
+
+      expect(countStatusGlobal).not.toHaveBeenCalled()
+      expect(onTargetChanged).toHaveBeenCalledTimes(1)
+      expect(onTargetChanged).toHaveBeenCalledWith({
+        provider: "openai-compatible",
+        providerInstanceId: "inst-1",
+        model: "text-embedding-3-small",
+      })
+      expect(reindexStateWritten(settings)).toEqual({
+        status: "pending",
+        target: {
+          provider: "openai-compatible",
+          providerInstanceId: "inst-1",
+          model: "text-embedding-3-small",
+        },
+        startedAt: null,
+        finishedAt: null,
+        indexed: 0,
+        failed: 0,
+        missing: null,
+        errorCode: null,
+      })
+    })
+
+    it("does not ask for confirmation when the target changes to a local one", async () => {
+      const settings = buildSettings({
+        ...storedOllama,
+        embeddings_model_ollama: "nomic-embed-text",
+      })
+      const onTargetChanged = vi.fn()
+      const { repository, countStatusGlobal } =
+        buildConfirmationEmbeddingRepository(7)
+      const useCase = buildUseCase(settings, undefined, {
+        onTargetChanged,
+        resolveLocality: vi.fn(async () => "local" as const),
+        embeddingRepository: repository,
+      })
+
+      await expect(
+        useCase.execute({
+          provider: "ollama",
+          providerInstanceId: null,
+          models: { ollama: "mxbai-embed-large" },
+        }),
+      ).resolves.toBeUndefined()
+
+      expect(countStatusGlobal).not.toHaveBeenCalled()
+      expect(onTargetChanged).toHaveBeenCalledWith({
+        provider: "ollama",
+        providerInstanceId: null,
+        model: "mxbai-embed-large",
+      })
+    })
+
+    it("does not ask for confirmation or count when the target does not change", async () => {
+      const settings = buildSettings({
+        ...storedOllama,
+        embeddings_provider: "openai-compatible",
+        embeddings_provider_instance_id: "inst-1",
+        embeddings_model_openai_compatible: "text-embedding-3-small",
+      })
+      const onTargetChanged = vi.fn()
+      const onTargetCleared = vi.fn()
+      const { repository, countStatusGlobal } =
+        buildConfirmationEmbeddingRepository(7)
+      const useCase = buildUseCase(settings, undefined, {
+        onTargetChanged,
+        onTargetCleared,
+        resolveLocality: vi.fn(async () => "remote" as const),
+        embeddingRepository: repository,
+      })
+
+      await expect(useCase.execute(remoteInput)).resolves.toBeUndefined()
+
+      expect(countStatusGlobal).not.toHaveBeenCalled()
+      expect(onTargetChanged).not.toHaveBeenCalled()
+      expect(onTargetCleared).not.toHaveBeenCalled()
+      expect(dimensionStayed(settings)).toBe(true)
+    })
+
+    it("disables embeddings without asking for confirmation or counting", async () => {
+      const settings = buildSettings(storedOllama)
+      const onTargetCleared = vi.fn()
+      const { repository, countStatusGlobal } =
+        buildConfirmationEmbeddingRepository(7)
+      const useCase = buildUseCase(settings, undefined, {
+        onTargetCleared,
+        resolveLocality: vi.fn(async () => "remote" as const),
+        embeddingRepository: repository,
+      })
+
+      await expect(
+        useCase.execute({
+          provider: null,
+          providerInstanceId: null,
+          models: {},
+        }),
+      ).resolves.toBeUndefined()
+
+      expect(countStatusGlobal).not.toHaveBeenCalled()
+      expect(onTargetCleared).toHaveBeenCalledTimes(1)
+    })
   })
 })
