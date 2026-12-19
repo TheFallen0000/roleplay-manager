@@ -97,9 +97,12 @@ export const clampContextOverride = (
   value: number,
 ): number => {
   const { min, max } = CONTEXT_OVERRIDE_LIMITS[section]
-  if (!Number.isFinite(value)) {
-    return value === Number.POSITIVE_INFINITY ? max : min
-  }
+  // Deterministic defensive mapping for non-finite inputs. NaN and -Infinity
+  // clamp to min (0 = disable the section) rather than yielding a garbage token
+  // count; +Infinity clamps to max. NaN is unreachable in practice (Zod .int()
+  // on the PATCH, JSON has no NaN, and every caller guards null first).
+  if (Number.isNaN(value) || value === Number.NEGATIVE_INFINITY) return min
+  if (value === Number.POSITIVE_INFINITY) return max
   return Math.min(max, Math.max(min, Math.round(value)))
 }
 
