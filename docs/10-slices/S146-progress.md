@@ -1,6 +1,6 @@
 # S146 — Guardrails del reindex de embeddings: reintentos con backoff y límite de coste/ventana remoto
 
-**Estado:** Draft
+**Estado:** Aprobado
 **Inicio:** 2026-12-19
 **Fin:** —
 
