@@ -24,7 +24,7 @@ const manifest: ContextManifestDTO = {
     compactionThreshold: 80,
     compactionTarget: 60,
   },
-  compaction: { needed: true, applied: false, threshold: 80 },
+  compaction: { needed: true, applied: false, threshold: 80, explicit: false },
   summary: {
     id: null,
     firstMessageId: null,
@@ -111,7 +111,7 @@ describe("ContextManifestView", () => {
   it("shows applied when compaction ran", () => {
     renderView({
       ...manifest,
-      compaction: { needed: true, applied: true, threshold: 80 },
+      compaction: { needed: true, applied: true, threshold: 80, explicit: false },
     })
 
     expect(screen.getByText(/applied/)).toBeTruthy()
@@ -202,10 +202,42 @@ describe("ContextManifestView policy budget", () => {
     expect(screen.getAllByText(/Policy/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/Deep/).length).toBeGreaterThan(0)
     expect(screen.getByText("Policy budget")).toBeTruthy()
-    expect(screen.getByText("Memory cap: 1440 tokens")).toBeTruthy()
-    expect(screen.getByText("Summary output cap: 1200 tokens")).toBeTruthy()
-    expect(screen.getByText("Summary memory cap: 1440 tokens")).toBeTruthy()
+    expect(screen.getByText("Memory cap: 1440 tokens (policy)")).toBeTruthy()
+    expect(
+      screen.getByText("Summary output cap: 1200 tokens (policy)"),
+    ).toBeTruthy()
+    expect(
+      screen.getByText("Summary memory cap: 1440 tokens (policy)"),
+    ).toBeTruthy()
     expect(screen.getByText("Compaction: 90% → 70%")).toBeTruthy()
+  })
+
+  it("distinguishes manual caps from policy caps and marks clipped overrides", () => {
+    renderView({
+      ...manifest,
+      contextPolicy: "balanced",
+      budget: {
+        window: 4_000,
+        outputReserve: 500,
+        memory: 3_000,
+        summaryOutput: 500,
+        summaryMemory: 480,
+        compactionThreshold: 80,
+        compactionTarget: 60,
+        overrides: {
+          memory: { requested: 3_000, applied: 3_000, clipped: false },
+          summaryOutput: { requested: 3_000, applied: 500, clipped: true },
+        },
+      },
+    })
+
+    expect(screen.getByText("Memory cap: 3000 tokens (manual)")).toBeTruthy()
+    expect(
+      screen.getByText("Summary output cap: 500 tokens (manual, clipped)"),
+    ).toBeTruthy()
+    expect(
+      screen.getByText("Summary memory cap: 480 tokens (policy)"),
+    ).toBeTruthy()
   })
 
   it("shows tokens and cap for a section at its cap", () => {

@@ -68,6 +68,11 @@ const origin = Conversation.create({
   memoryDecayAgeThreshold: 40,
   memoryDecaySpeed: 5,
   contextPolicy: "deep",
+  compactionThreshold: 85,
+  compactionThresholdExplicit: true,
+  memoryOverride: 1111,
+  summaryOutputOverride: 222,
+  summaryMemoryOverride: 333,
   createdAt: now,
   updatedAt: now,
 })
@@ -250,6 +255,11 @@ describe("BranchConversationUseCase", () => {
     expect(result.memoryDecayAgeThreshold).toBe(40)
     expect(result.memoryDecaySpeed).toBe(5)
     expect(result.contextPolicy).toBe("deep")
+    expect(result.compactionThreshold).toBe(85)
+    expect(result.compactionThresholdExplicit).toBe(true)
+    expect(result.memoryOverride).toBe(1111)
+    expect(result.summaryOutputOverride).toBe(222)
+    expect(result.summaryMemoryOverride).toBe(333)
   })
 
   it("no copia resúmenes cuyo rango queda fuera de la rama", async () => {
@@ -298,6 +308,11 @@ describe("BranchConversationUseCase", () => {
     expect(created.characterDialogueColor).toBe("#ec4899")
     expect(created.userDialogueColor).toBe("#0ea5e9")
     expect(created.contextPolicy).toBe("deep")
+    expect(created.compactionThreshold).toBe(85)
+    expect(created.compactionThresholdExplicit).toBe(true)
+    expect(created.memoryOverride).toBe(1111)
+    expect(created.summaryOutputOverride).toBe(222)
+    expect(created.summaryMemoryOverride).toBe(333)
   })
 
   it("lanza ConversationNotFoundError si el origen no existe", async () => {

@@ -441,4 +441,96 @@ describe("ApplySettingsTemplateUseCase", () => {
       expect.objectContaining({ contextPolicy: "balanced", temperature: 0.4 }),
     )
   })
+
+  it("copies the context overrides and explicit flag from a template", async () => {
+    const { useCase, updateSettings } = buildUseCase()
+
+    const result = await useCase.execute({
+      characterId: "char-1",
+      settings: {
+        memoryOverride: 1000,
+        summaryOutputOverride: null,
+        summaryMemoryOverride: 0,
+        compactionThreshold: 85,
+        compactionThresholdExplicit: true,
+        temperature: 0.5,
+      },
+    })
+
+    expect(result.warnings).toEqual([])
+    expect(updateSettings.execute.mock.calls[0][1]).toEqual(
+      expect.objectContaining({
+        memoryOverride: 1000,
+        summaryOutputOverride: null,
+        summaryMemoryOverride: 0,
+        compactionThreshold: 85,
+        compactionThresholdExplicit: true,
+        temperature: 0.5,
+      }),
+    )
+  })
+
+  it("derives and canonicalizes the explicit flag when the template omits it or sends false", async () => {
+    const { useCase, updateSettings } = buildUseCase()
+
+    await useCase.execute({
+      characterId: "char-1",
+      settings: { compactionThreshold: 85 },
+    })
+    expect(updateSettings.execute.mock.calls[0][1]).toEqual(
+      expect.objectContaining({
+        compactionThreshold: 85,
+        compactionThresholdExplicit: true,
+      }),
+    )
+
+    updateSettings.execute.mockClear()
+    await useCase.execute({
+      characterId: "char-1",
+      settings: { compactionThreshold: 80 },
+    })
+    expect(updateSettings.execute.mock.calls[0][1]).toEqual(
+      expect.objectContaining({
+        compactionThreshold: 80,
+        compactionThresholdExplicit: false,
+      }),
+    )
+
+    updateSettings.execute.mockClear()
+    await useCase.execute({
+      characterId: "char-1",
+      settings: { compactionThreshold: 85, compactionThresholdExplicit: false },
+    })
+    expect(updateSettings.execute.mock.calls[0][1]).toEqual(
+      expect.objectContaining({
+        compactionThreshold: 80,
+        compactionThresholdExplicit: false,
+      }),
+    )
+  })
+
+  it("clamps invalid overrides in the template without aborting the apply", async () => {
+    const { useCase, updateSettings } = buildUseCase()
+
+    const result = await useCase.execute({
+      characterId: "char-1",
+      settings: {
+        memoryOverride: 9999,
+        summaryOutputOverride: 5000,
+        summaryMemoryOverride: -5,
+        temperature: 0.4,
+      },
+    })
+
+    expect(result.applied).toBe(2)
+    expect(result.warnings).toEqual([])
+    expect(updateSettings.execute.mock.calls[0][1]).toEqual(
+      expect.objectContaining({
+        memoryOverride: 8192,
+        summaryOutputOverride: 4096,
+        summaryMemoryOverride: 0,
+        temperature: 0.4,
+      }),
+    )
+  })
 })

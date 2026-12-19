@@ -345,6 +345,15 @@ describe("ImportCharacterUseCase", () => {
     expect(DEFAULT_EXPORT_SETTINGS.contextPolicy).toBe("balanced")
   })
 
+  it("defaults the S144 fields in the shared export settings", () => {
+    expect(DEFAULT_EXPORT_SETTINGS).toMatchObject({
+      compactionThresholdExplicit: false,
+      memoryOverride: null,
+      summaryOutputOverride: null,
+      summaryMemoryOverride: null,
+    })
+  })
+
   it("importa un export antiguo sin contextPolicy como balanced", async () => {
     const repos = buildRepos()
     const {
@@ -365,6 +374,87 @@ describe("ImportCharacterUseCase", () => {
       repos.conversationRepository.create as ReturnType<typeof vi.fn>
     ).mock.calls[0][0]
     expect(created.contextPolicy).toBe("balanced")
+  })
+
+  it("imports explicit 80 and the context overrides round-trip", async () => {
+    const repos = buildRepos()
+    const payload = buildPayload({
+      conversations: [
+        exportConversation({
+          settings: {
+            ...DEFAULT_EXPORT_SETTINGS,
+            compactionThreshold: 80,
+            compactionThresholdExplicit: true,
+            memoryOverride: 1000,
+            summaryOutputOverride: 0,
+            summaryMemoryOverride: 500,
+          },
+        }),
+      ],
+    })
+
+    await buildUseCase(repos).execute({ payload })
+
+    const created = (
+      repos.conversationRepository.create as ReturnType<typeof vi.fn>
+    ).mock.calls[0][0]
+    expect(created.compactionThreshold).toBe(80)
+    expect(created.compactionThresholdExplicit).toBe(true)
+    expect(created.memoryOverride).toBe(1000)
+    expect(created.summaryOutputOverride).toBe(0)
+    expect(created.summaryMemoryOverride).toBe(500)
+  })
+
+  it("imports a legacy v1 payload without flag deriving explicit and canonicalizing", async () => {
+    const repos = buildRepos()
+    const legacySettings: Record<string, unknown> = {
+      ...DEFAULT_EXPORT_SETTINGS,
+    }
+    delete legacySettings.compactionThresholdExplicit
+    delete legacySettings.memoryOverride
+    delete legacySettings.summaryOutputOverride
+    delete legacySettings.summaryMemoryOverride
+
+    const payload = buildPayload({
+      conversations: [
+        exportConversation({
+          id: "old-conv-80",
+          settings: { ...legacySettings, compactionThreshold: 80 } as never,
+        }),
+        exportConversation({
+          id: "old-conv-85",
+          settings: { ...legacySettings, compactionThreshold: 85 } as never,
+        }),
+        exportConversation({
+          id: "old-conv-canonical",
+          settings: {
+            ...legacySettings,
+            compactionThreshold: 85,
+            compactionThresholdExplicit: false,
+          } as never,
+        }),
+      ],
+    })
+
+    await buildUseCase(repos).execute({ payload })
+
+    const created = (
+      repos.conversationRepository.create as ReturnType<typeof vi.fn>
+    ).mock.calls.map((call) => call[0])
+    expect(created[0].compactionThreshold).toBe(80)
+    expect(created[0].compactionThresholdExplicit).toBe(false)
+    expect(created[0].memoryOverride).toBeNull()
+    expect(created[0].summaryOutputOverride).toBeNull()
+    expect(created[0].summaryMemoryOverride).toBeNull()
+
+    expect(created[1].compactionThreshold).toBe(85)
+    expect(created[1].compactionThresholdExplicit).toBe(true)
+    expect(created[1].memoryOverride).toBeNull()
+    expect(created[1].summaryOutputOverride).toBeNull()
+    expect(created[1].summaryMemoryOverride).toBeNull()
+
+    expect(created[2].compactionThreshold).toBe(80)
+    expect(created[2].compactionThresholdExplicit).toBe(false)
   })
 
   it("importa solo la definición (sin imagen ni conversaciones)", async () => {

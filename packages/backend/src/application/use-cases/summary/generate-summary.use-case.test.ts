@@ -642,6 +642,55 @@ describe("GenerateSummaryUseCase", () => {
     },
   )
 
+  it("honors summaryOutputOverride and summaryMemoryOverride from the plan", async () => {
+    capturedOptions = []
+    let capturedInput: MemoryHybridRetrievalInput | undefined
+    const retrieve = vi.fn(async (input: MemoryHybridRetrievalInput) => {
+      capturedInput = input
+      return {
+        memories: [],
+        selection: [],
+        tokens: 0,
+        budget: input.budget ?? 0,
+      }
+    })
+    const retrieval: GenerateSummaryRetrievalDeps = {
+      memoryHybridRetrieval: {
+        retrieve,
+      } as unknown as MemoryHybridRetrievalService,
+      resolveEmbeddingConfig: async () => ({
+        provider: "ollama",
+        providerInstanceId: null,
+        model: "fake-embed",
+        dimension: 3,
+      }),
+    }
+    const conversation = buildConversationEntity({
+      contextWindow: 8_000,
+      contextPolicy: "balanced",
+      summaryOutputOverride: 456,
+      summaryMemoryOverride: 333,
+    })
+
+    await buildUseCase(
+      true,
+      10,
+      true,
+      5,
+      false,
+      true,
+      0,
+      conversation,
+      buildMemoryRepo(5),
+      undefined,
+      retrieval,
+    ).execute("conv-1", { locale: "es" })
+
+    expect(capturedOptions).toHaveLength(1)
+    expect(capturedOptions[0].maxTokens).toBe(456)
+    expect(capturedInput?.budget).toBe(333)
+  })
+
   it("caps the summary memory section and uses the same retrieval as the chat", async () => {
     capturedContext = null
     const conversation = buildConversationEntity({

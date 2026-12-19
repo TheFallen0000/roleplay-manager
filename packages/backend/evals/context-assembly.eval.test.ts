@@ -79,6 +79,7 @@ const mkConversation = (
   overrides: {
     contextWindow?: number | null
     compactionThreshold?: number
+    compactionThresholdExplicit?: boolean
     memoryDecayMode?: "silent" | "manual" | "off"
     memoryDecayThreshold?: number
     memoryDecaySpeed?: number
@@ -98,6 +99,9 @@ const mkConversation = (
       "contextWindow" in overrides ? overrides.contextWindow : 8_000,
     compactionThreshold:
       "compactionThreshold" in overrides ? overrides.compactionThreshold : 80,
+    ...(overrides.compactionThresholdExplicit !== undefined
+      ? { compactionThresholdExplicit: overrides.compactionThresholdExplicit }
+      : {}),
     temperature: 0.7,
     maxTokens: 2_048,
     topP: 0.9,
@@ -434,7 +438,11 @@ const pendingOoc: Fixture = {
 
 const compactionNeeded: Fixture = {
   name: "compaction needed",
-  conversation: mkConversation({ contextWindow: 400, compactionThreshold: 50 }),
+  conversation: mkConversation({
+    contextWindow: 400,
+    compactionThreshold: 50,
+    compactionThresholdExplicit: true,
+  }),
   characterVersion: mkVersion(),
   character: mkCharacter(),
   messages: [
@@ -588,6 +596,7 @@ describe("context assembly evals", () => {
       needed: true,
       applied: false,
       threshold: 50,
+      explicit: true,
     })
   })
 

@@ -359,6 +359,7 @@ describe("preview/send context parity", () => {
     const conversation = buildConversation({
       contextWindow: 400,
       compactionThreshold: 50,
+      compactionThresholdExplicit: true,
     })
     const repos = buildRepos(messages, conversation)
     const builder = new PromptContextBuilderImpl()
@@ -382,6 +383,7 @@ describe("preview/send context parity", () => {
       needed: true,
       applied: false,
       threshold: 50,
+      explicit: true,
     })
   })
 })
@@ -527,5 +529,20 @@ describe("preview/manifest parity with a working window", () => {
     expect(manifest.contextWindow).toBe(5_735)
     expect(manifest.outputReserve).toBe(0)
     expect(manifest.estimatedTotalTokens).toBe(manifest.estimatedInputTokens)
+    expect(manifest.budget).toEqual({
+      window: 5_735,
+      outputReserve: 0,
+      memory: 688,
+      summaryOutput: 573,
+      summaryMemory: 688,
+      compactionThreshold: 80,
+      compactionTarget: 60,
+    })
+    expect(manifest.compaction).toEqual({
+      needed: false,
+      applied: false,
+      threshold: 80,
+      explicit: false,
+    })
   })
 })

@@ -12,6 +12,12 @@ import type { PromptContextLorebook } from "../../src/domain/ports/prompt-contex
 
 const now = new Date("2026-11-28T12:00:00.000Z")
 
+export interface ContextSectionOverridesFixture {
+  memory?: number | null
+  summaryOutput?: number | null
+  summaryMemory?: number | null
+}
+
 export interface ContextPolicyEvalFixture {
   name: string
   policy: ContextPolicyId
@@ -24,6 +30,8 @@ export interface ContextPolicyEvalFixture {
   memories: Memory[]
   summary: Summary | null
   lorebook?: PromptContextLorebook
+  overrides?: ContextSectionOverridesFixture
+  compactionThresholdExplicit?: boolean
   relevantIds: string[]
   irrelevantIds: string[]
   /** The policy budget is expected to drop eligible memories. */
@@ -68,6 +76,9 @@ export const makePolicyConversation = (params: {
   contextWindow: number | null
   maxTokens?: number
   workingWindow?: number | null
+  overrides?: ContextSectionOverridesFixture
+  compactionThreshold?: number
+  compactionThresholdExplicit?: boolean
 }): Conversation =>
   Conversation.create({
     id: params.id,
@@ -82,6 +93,21 @@ export const makePolicyConversation = (params: {
     contextWindow: params.contextWindow,
     workingWindow: params.workingWindow ?? null,
     maxTokens: params.maxTokens ?? 2_048,
+    ...(params.compactionThreshold !== undefined
+      ? { compactionThreshold: params.compactionThreshold }
+      : {}),
+    ...(params.compactionThresholdExplicit !== undefined
+      ? { compactionThresholdExplicit: params.compactionThresholdExplicit }
+      : {}),
+    ...(params.overrides?.memory !== undefined
+      ? { memoryOverride: params.overrides.memory }
+      : {}),
+    ...(params.overrides?.summaryOutput !== undefined
+      ? { summaryOutputOverride: params.overrides.summaryOutput }
+      : {}),
+    ...(params.overrides?.summaryMemory !== undefined
+      ? { summaryMemoryOverride: params.overrides.summaryMemory }
+      : {}),
     contextPolicy: params.policy,
     temperature: 0.7,
     topP: 0.9,
@@ -182,11 +208,14 @@ const pending = (conversationId: string): Message =>
 const buildFixture = (params: {
   name: string
   policy: ContextPolicyId
-  contextWindow: number
+  contextWindow: number | null
   memoryCount: number
   withSummary: boolean
   withLorebook?: boolean
   maxTokens?: number
+  overrides?: ContextSectionOverridesFixture
+  compactionThreshold?: number
+  compactionThresholdExplicit?: boolean
 }): ContextPolicyEvalFixture => {
   const id = `conv-${params.name.replace(/[^a-z0-9]+/gi, "-")}`
   const conversation = makePolicyConversation({
@@ -194,6 +223,9 @@ const buildFixture = (params: {
     policy: params.policy,
     contextWindow: params.contextWindow,
     maxTokens: params.maxTokens,
+    overrides: params.overrides,
+    compactionThreshold: params.compactionThreshold,
+    compactionThresholdExplicit: params.compactionThresholdExplicit,
   })
   const messages = baseMessages(id)
   const memories = makeMemories(id, params.memoryCount)
@@ -208,6 +240,12 @@ const buildFixture = (params: {
     pendingMessage: pending(id),
     memories,
     summary: params.withSummary ? makeSummary(id, "msg-2") : null,
+    overrides: params.overrides ?? {
+      memory: null,
+      summaryOutput: null,
+      summaryMemory: null,
+    },
+    compactionThresholdExplicit: params.compactionThresholdExplicit ?? false,
     ...(params.withLorebook ? { lorebook: makeLorebook() } : {}),
     relevantIds: memories.map((memory) => memory.id),
     irrelevantIds: [],
@@ -279,6 +317,86 @@ export const contextPolicyFixtures: ContextPolicyEvalFixture[] = [
     contextWindow: 8_000,
     memoryCount: 3,
     withSummary: true,
+  }),
+]
+
+export const contextOverridesFixtures: ContextPolicyEvalFixture[] = [
+  buildFixture({
+    name: "balanced 8k in-range overrides",
+    policy: "balanced",
+    contextWindow: 8_000,
+    memoryCount: 5,
+    withSummary: true,
+    overrides: { memory: 1_500, summaryOutput: 600, summaryMemory: 900 },
+  }),
+  buildFixture({
+    name: "balanced 32k many memories in-range overrides",
+    policy: "balanced",
+    contextWindow: 32_000,
+    memoryCount: 40,
+    withSummary: true,
+    overrides: { memory: 3_000, summaryOutput: 1_200, summaryMemory: 2_000 },
+  }),
+  buildFixture({
+    name: "balanced 4k overflow overrides",
+    policy: "balanced",
+    contextWindow: 4_000,
+    memoryCount: 20,
+    withSummary: false,
+    maxTokens: 500,
+    overrides: { memory: 3_000, summaryOutput: 3_000, summaryMemory: 500 },
+  }),
+  buildFixture({
+    name: "deep 8k unknown window fixed overrides",
+    policy: "deep",
+    contextWindow: null,
+    memoryCount: 10,
+    withSummary: true,
+    overrides: { memory: 700, summaryOutput: 400, summaryMemory: 600 },
+  }),
+  buildFixture({
+    name: "balanced 8k zero overrides",
+    policy: "balanced",
+    contextWindow: 8_000,
+    memoryCount: 20,
+    withSummary: false,
+    overrides: { memory: 0, summaryOutput: 0, summaryMemory: 0 },
+  }),
+  buildFixture({
+    name: "fast 8k explicit 80",
+    policy: "fast",
+    contextWindow: 8_000,
+    memoryCount: 5,
+    withSummary: false,
+    compactionThreshold: 80,
+    compactionThresholdExplicit: true,
+  }),
+  buildFixture({
+    name: "deep 8k explicit 80",
+    policy: "deep",
+    contextWindow: 8_000,
+    memoryCount: 5,
+    withSummary: false,
+    compactionThreshold: 80,
+    compactionThresholdExplicit: true,
+  }),
+  buildFixture({
+    name: "fast 8k policy 80",
+    policy: "fast",
+    contextWindow: 8_000,
+    memoryCount: 5,
+    withSummary: false,
+    compactionThreshold: 80,
+    compactionThresholdExplicit: false,
+  }),
+  buildFixture({
+    name: "deep 8k policy 80",
+    policy: "deep",
+    contextWindow: 8_000,
+    memoryCount: 5,
+    withSummary: false,
+    compactionThreshold: 80,
+    compactionThresholdExplicit: false,
   }),
 ]
 

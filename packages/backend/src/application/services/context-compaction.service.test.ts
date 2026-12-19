@@ -37,6 +37,10 @@ const conversation = (overrides: {
   workingWindow?: number | null
   maxTokens?: number
   compactionThreshold?: number
+  compactionThresholdExplicit?: boolean
+  memoryOverride?: number | null
+  summaryOutputOverride?: number | null
+  summaryMemoryOverride?: number | null
 } = {}) =>
   Conversation.create({
     id: "conv-1",
@@ -502,6 +506,10 @@ describe("ContextCompactionService context policy", () => {
     policy: Policy,
     overrides: {
       compactionThreshold?: number
+      compactionThresholdExplicit?: boolean
+      summaryOutputOverride?: number | null
+      memoryOverride?: number | null
+      summaryMemoryOverride?: number | null
       recentMessageCount?: number
       summaryFrequency?: number
     } = {},
@@ -532,6 +540,18 @@ describe("ContextCompactionService context policy", () => {
       ...(overrides.compactionThreshold !== undefined
         ? { compactionThreshold: overrides.compactionThreshold }
         : {}),
+      ...(overrides.compactionThresholdExplicit !== undefined
+        ? { compactionThresholdExplicit: overrides.compactionThresholdExplicit }
+        : {}),
+      ...(overrides.summaryOutputOverride !== undefined
+        ? { summaryOutputOverride: overrides.summaryOutputOverride }
+        : {}),
+      ...(overrides.memoryOverride !== undefined
+        ? { memoryOverride: overrides.memoryOverride }
+        : {}),
+      ...(overrides.summaryMemoryOverride !== undefined
+        ? { summaryMemoryOverride: overrides.summaryMemoryOverride }
+        : {}),
     })
 
   const policyInput = (
@@ -539,6 +559,10 @@ describe("ContextCompactionService context policy", () => {
     count: number,
     overrides: {
       compactionThreshold?: number
+      compactionThresholdExplicit?: boolean
+      summaryOutputOverride?: number | null
+      memoryOverride?: number | null
+      summaryMemoryOverride?: number | null
       recentMessageCount?: number
       summaryFrequency?: number
     } = {},
@@ -596,6 +620,51 @@ describe("ContextCompactionService context policy", () => {
     },
   )
 
+  it.each(["fast", "deep"] as const)(
+    "lets an explicit 80 threshold win over the %s policy threshold",
+    async (policy) => {
+      const service = buildService()
+
+      // Explicit 80% of 3500 = 2800 tokens; 110 + 23 * 114 = 2732 / 2846.
+      expect(
+        await service.needsCompaction(
+          policyInput(policy, 23, {
+            compactionThreshold: 80,
+            compactionThresholdExplicit: true,
+          }),
+        ),
+      ).toBe(false)
+      expect(
+        await service.needsCompaction(
+          policyInput(policy, 24, {
+            compactionThreshold: 80,
+            compactionThresholdExplicit: true,
+          }),
+        ),
+      ).toBe(true)
+    },
+  )
+
+  it("uses summaryOutputOverride as the summary budget", async () => {
+    const execute = vi.fn(async () => ({ summary: summaryDTO }))
+    const service = new ContextCompactionService(
+      builder(),
+      { execute } as unknown as GenerateSummaryUseCase,
+      logger,
+    )
+
+    const result = await service.compact(
+      policyInput("balanced", 31, { summaryOutputOverride: 777 }),
+    )
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(execute).toHaveBeenCalledWith(
+      "conv-1",
+      expect.objectContaining({ maxTokens: 777 }),
+    )
+  })
+
   it.each(["fast", "balanced", "deep"] as const)(
     "lets a saved threshold win over the %s policy threshold",
     async (policy) => {
@@ -604,12 +673,18 @@ describe("ContextCompactionService context policy", () => {
       // Explicit 85% -> 2975 tokens; 110 + 25 * 114 = 2960 / 3074.
       expect(
         await service.needsCompaction(
-          policyInput(policy, 25, { compactionThreshold: 85 }),
+          policyInput(policy, 25, {
+            compactionThreshold: 85,
+            compactionThresholdExplicit: true,
+          }),
         ),
       ).toBe(false)
       expect(
         await service.needsCompaction(
-          policyInput(policy, 26, { compactionThreshold: 85 }),
+          policyInput(policy, 26, {
+            compactionThreshold: 85,
+            compactionThresholdExplicit: true,
+          }),
         ),
       ).toBe(true)
     },
@@ -654,7 +729,10 @@ describe("ContextCompactionService context policy", () => {
 
     // Balanced summary 350, target 65% = 2275 -> keep 1815 -> 15 raw.
     const result = await service.compact(
-      policyInput("balanced", 31, { compactionThreshold: 85 }),
+      policyInput("balanced", 31, {
+        compactionThreshold: 85,
+        compactionThresholdExplicit: true,
+      }),
     )
 
     expect(result.ok).toBe(true)
@@ -701,7 +779,10 @@ describe("ContextCompactionService context policy", () => {
     // leading assistant trimmed -> 13. Resetting to the deep default (90/70)
     // would keep 15 instead.
     const result = await service.compact(
-      policyInput("deep", 31, { compactionThreshold: 85 }),
+      policyInput("deep", 31, {
+        compactionThreshold: 85,
+        compactionThresholdExplicit: true,
+      }),
     )
 
     expect(result.ok).toBe(true)
