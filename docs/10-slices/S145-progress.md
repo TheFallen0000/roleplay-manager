@@ -1,8 +1,8 @@
 # S145 — Limpieza de NITs de S144/S143
 
-**Estado:** En progreso
+**Estado:** Completado
 **Inicio:** 2026-12-19
-**Fin:** —
+**Fin:** 2026-12-19
 
 > `Draft` → `Aprobado` → `En progreso` → `Completado`.
 > Solo el usuario cambia `Draft` a `Aprobado`.
@@ -549,9 +549,14 @@ registra el delta exacto en `## Verificación`).
       `packages/backend/package.json`): run `50523010426` **success** con
       `publish=false` (publish skipped); cinco targets
       `win-x64/linux-x64/linux-arm64/mac-arm64/mac-x64` pasaron.
-- [x] CI `Checks` verde (run `50523017431`, success, ~2m5s, commit `6dc5d35`);
-      el commit de sincronización de docs re-dispara CI y se re-verifica sobre el
-      commit final antes del merge.
+- [x] CI `Checks` verde en el commit final: run `50523761697` **success**
+      (~1m58s) sobre `9079541` (incluye quality gates, audit de dependencias de
+      producción, tests de backend, evals de backend, tests de frontend y build).
+      Run inicial `50523017431` en `6dc5d35` como contexto previo.
+- [x] Merge: PR #188 merged vía **squash merge** en `5b00383`
+      (`chore(cleanup): close S144/S143 review nits (#188)`) el 2026-12-19; rama
+      `chore/S145-nits` borrada en local y remoto; `master` local limpio en
+      `5b00383`.
 
 ## Red tests
 
@@ -692,8 +697,8 @@ Decisiones implementadas y su justificación (todas dentro del RFC aprobado):
 - **`pnpm audit --prod`:** PASS (`No known vulnerabilities found`).
 - **`pnpm --filter @workspace/backend exec prettier --check "**/*.json"`:** PASS
   (27 JSON del backend).
-- **Auditoría de release:** `docs/10-slices/S145-release.md` — **READY WITH
-  NOTES** (auditoría local).
+- **Auditoría de release:** `docs/10-slices/S145-release.md` — **CERRADO —
+  MERGED** (local, dry-run y CI PASS; squash merge `5b00383`).
 - **Push y PR:** rama `chore/S145-nits` pusheada a origin; PR **#188** abierto
   (`https://github.com/TheFallen0000/roleplay-manager/pull/188`, título
   `chore(cleanup): close S144/S143 review nits`).
@@ -701,13 +706,19 @@ Decisiones implementadas y su justificación (todas dentro del RFC aprobado):
   **success** con `publish=false` (publish skipped); los cinco targets
   `win-x64/linux-x64/linux-arm64/mac-arm64/mac-x64` pasaron y Quality gates +
   backend/frontend tests pasaron.
-- **CI `Checks` del PR #188:** run **`50523017431`**
-  (`https://github.com/TheFallen0000/roleplay-manager/actions/runs/50523017431`)
-  **success** (~2m5s) en el commit `6dc5d35`. El commit de sincronización de docs
-  re-dispara CI; la verificación final de CI sobre el commit final queda
-  pendiente antes del merge.
-- **Pendiente:** aprobación humana para el squash merge del PR #188 y borrado de
-  la rama. Sin bump/tag/release/publish.
+- **CI `Checks` del PR #188 (final):** run **`50523761697`**
+  (`https://github.com/TheFallen0000/roleplay-manager/actions/runs/50523761697`)
+  **success** (~1m58s) sobre el commit final pre-merge `9079541`: job `Checks`
+  en verde (quality gates, audit de dependencias de producción, tests de backend,
+  evals de backend, tests de frontend y build). Contexto previo: run inicial
+  `50523017431` success (~2m5s) en `6dc5d35`.
+- **Squash merge y cierre:** PR **#188** merged vía **squash merge** el
+  2026-12-19T18:37:39Z en el commit **`5b00383`**
+  (`5b003835005b9c088ecd2dd40d551b5f82c716a4`, título
+  `chore(cleanup): close S144/S143 review nits (#188)`); rama `chore/S145-nits`
+  borrada en local y remoto; `master` local limpio en `5b00383`. Sin
+  bump/tag/release/publish; sin cambios de dependencias/migraciones/
+  `EXPORT_SCHEMA_VERSION`/CHANGELOG.
 - **Prueba manual:** ninguna sesión de navegador registrada.
 
 ## Review
@@ -733,13 +744,12 @@ Decisiones implementadas y su justificación (todas dentro del RFC aprobado):
 - **NIT #2 (review) — redacción del comentario.** “every caller guards null
   first” es ligeramente imprecisa (el parámetro es `number`); se mantiene tal
   cual la redacción aprobada en el RFC, sin cambio.
-- **Checks locales, dry-run y CI completados; merge pendiente de aprobación
-  humana.** `pnpm build`, `pnpm audit --prod`, `prettier --check "**/*.json"` y el
-  resto de checks locales pasan (ver `docs/10-slices/S145-release.md`, READY WITH
-  NOTES local). El dry-run de release en la rama (run `50523010426`, cinco
-  targets) y el CI `Checks` inicial (run `50523017431`) pasaron. Queda pendiente
-  de aprobación humana el squash merge del PR #188 y el borrado de la rama; CI
-  se re-verifica tras el commit de sincronización de docs.
+- **Cierre completado.** Checks locales (`pnpm build`, `pnpm audit --prod`,
+  `prettier --check "**/*.json"` y resto; ver `docs/10-slices/S145-release.md`),
+  dry-run de release en la rama (run `50523010426`, cinco targets) y CI `Checks`
+  final (run `50523761697` sobre `9079541`) completados en verde; PR #188 merged
+  vía squash merge en `5b00383` y rama borrada. Slice cerrado; sin
+  bump/tag/release/publish.
 
 ## Commits
 
@@ -751,10 +761,10 @@ Decisiones implementadas y su justificación (todas dentro del RFC aprobado):
 6. `e03aa47` `chore(backend): format migration JSON in backend format script`
 7. `705e759` `refactor(frontend): extract use-model-settings from settings panel`
 8. `cd4d5bb` `docs(slice): add S145 docs, review and PR body`
+9. `9079541` `docs(slice): record S145 dry-run and CI results`
+10. `5b00383` `chore(cleanup): close S144/S143 review nits (#188)` (squash merge en `master`)
 
-PR **#188** abierto (`https://github.com/TheFallen0000/roleplay-manager/pull/188`);
-dry-run de release (run `50523010426`) y CI `Checks` inicial (run `50523017431`)
-en verde. Quedan pendientes de aprobación humana el commit de sincronización de
-docs de release (`S145-release.md` y esta actualización), la re-verificación final
-de CI sobre ese commit y el squash merge del PR #188 (más borrado de rama). No se
-inventan hashes para commits aún no creados.
+PR **#188** merged vía squash merge en `5b00383` (`master` limpio; rama
+`chore/S145-nits` borrada). Este cierre documental viaja en su propio PR de docs
+desde `docs/S145-closeout` (commit de closeout `docs(slice): mark S145 complete
+after merge`; hash no inventado; su squash merge queda pendiente).
