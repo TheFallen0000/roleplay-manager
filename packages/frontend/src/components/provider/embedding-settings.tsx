@@ -7,10 +7,16 @@ import {
 } from "lucide-react"
 
 import type {
+  ConfigureEmbeddingInput,
   EmbeddingConfigDTO,
   EmbeddingModelsDTO,
+  EmbeddingRetryConfig,
 } from "@workspace/shared/types/embedding"
 import type { ProviderId } from "@workspace/shared/types/provider"
+import {
+  EMBEDDING_REINDEX_REMOTE_LIMIT,
+  EMBEDDING_RETRY,
+} from "@workspace/shared/lib/embedding-guardrails"
 import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/alert"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -31,6 +37,7 @@ import {
 } from "@workspace/ui/components/select"
 import { Spinner } from "@workspace/ui/components/spinner"
 
+import { ApiClientError } from "@/lib/api/client"
 import {
   getEmbeddingConfig,
   reindexMemoryEmbeddings,
@@ -39,7 +46,12 @@ import {
 import { formatApiError } from "@/lib/format-api-error"
 import { useTranslation } from "@/lib/hooks/use-translation"
 
+import {
+  EmbeddingGuardrails,
+  type EmbeddingGuardrailsUpdate,
+} from "./embedding-guardrails"
 import { EmbeddingReindexStatus } from "./embedding-reindex-status"
+import { EmbeddingRemoteConfirmDialog } from "./embedding-remote-confirm-dialog"
 import { useEmbeddingReindexPolling } from "./use-embedding-reindex-polling"
 
 const DISABLED_PROVIDER = "disabled"
@@ -75,11 +87,24 @@ export function EmbeddingSettings() {
   const [reindexing, setReindexing] = useState(false)
   const [reindexError, setReindexError] = useState<Error | null>(null)
   const [reindexDone, setReindexDone] = useState(false)
+  const [retry, setRetry] = useState<EmbeddingRetryConfig>({
+    enabled: EMBEDDING_RETRY.enabledDefault,
+    maxAttempts: EMBEDDING_RETRY.defaultMaxAttempts,
+  })
+  const [remoteReindexLimit, setRemoteReindexLimit] = useState<number>(
+    EMBEDDING_REINDEX_REMOTE_LIMIT.default,
+  )
+  const [pendingRemoteConfirm, setPendingRemoteConfirm] = useState<{
+    input: ConfigureEmbeddingInput
+    pendingMemories: number
+  } | null>(null)
 
   const applyConfig = useCallback((next: EmbeddingConfigDTO) => {
     setConfig(next)
     setProvider(next.provider)
     setModels(next.models)
+    setRetry(next.retry)
+    setRemoteReindexLimit(next.remoteReindexLimit)
   }, [])
 
   const loadConfig = useCallback(async () => {
@@ -151,24 +176,61 @@ export function EmbeddingSettings() {
     setSaveError(null)
   }
 
-  const handleSave = async () => {
+  const handleGuardrailsChange = (update: EmbeddingGuardrailsUpdate) => {
+    setRetry(update.retry)
+    setRemoteReindexLimit(update.remoteReindexLimit)
+    setSaveError(null)
+  }
+
+  const buildInput = (confirmRemoteReindex = false): ConfigureEmbeddingInput => ({
+    provider,
+    providerInstanceId:
+      provider === "openai-compatible"
+        ? (config?.providerInstanceId ?? null)
+        : null,
+    models,
+    retry,
+    remoteReindexLimit,
+    ...(confirmRemoteReindex ? { confirmRemoteReindex: true } : {}),
+  })
+
+  const saveConfig = async (input: ConfigureEmbeddingInput) => {
     setSaving(true)
     setSaveError(null)
     try {
-      const updated = await setEmbeddingConfig({
-        provider,
-        providerInstanceId:
-          provider === "openai-compatible"
-            ? (config?.providerInstanceId ?? null)
-            : null,
-        models,
-      })
+      const updated = await setEmbeddingConfig(input)
       applyConfig(updated)
+      setPendingRemoteConfirm(null)
     } catch (error) {
-      setSaveError(error as Error)
+      if (
+        error instanceof ApiClientError &&
+        error.code === "REMOTE_REINDEX_CONFIRMATION_REQUIRED"
+      ) {
+        const pendingMemories = error.details?.pendingMemories
+        setPendingRemoteConfirm({
+          input,
+          pendingMemories:
+            typeof pendingMemories === "number" ? pendingMemories : 0,
+        })
+      } else {
+        setPendingRemoteConfirm(null)
+        setSaveError(error as Error)
+      }
     } finally {
       setSaving(false)
     }
+  }
+
+  const handleSave = async () => {
+    await saveConfig(buildInput())
+  }
+
+  const handleConfirmRemote = async () => {
+    if (!pendingRemoteConfirm) return
+    await saveConfig({
+      ...pendingRemoteConfirm.input,
+      confirmRemoteReindex: true,
+    })
   }
 
   const handleReindex = async () => {
@@ -187,7 +249,7 @@ export function EmbeddingSettings() {
     }
   }
 
-  const isRemote = provider === "openai-compatible"
+  const isRemote = config?.targetLocality === "remote"
 
   return (
     <Card className="gap-0 py-0">
@@ -294,6 +356,13 @@ export function EmbeddingSettings() {
               </Field>
             </FieldGroup>
 
+            {config ? (
+              <EmbeddingGuardrails
+                config={{ ...config, retry, remoteReindexLimit }}
+                onChange={handleGuardrailsChange}
+              />
+            ) : null}
+
             {isRemote ? (
               <Alert>
                 <ShieldAlertIcon />
@@ -385,6 +454,14 @@ export function EmbeddingSettings() {
           </>
         )}
       </div>
+
+      <EmbeddingRemoteConfirmDialog
+        open={pendingRemoteConfirm !== null}
+        pendingMemories={pendingRemoteConfirm?.pendingMemories ?? 0}
+        confirming={saving}
+        onConfirm={() => void handleConfirmRemote()}
+        onCancel={() => setPendingRemoteConfirm(null)}
+      />
     </Card>
   )
 }

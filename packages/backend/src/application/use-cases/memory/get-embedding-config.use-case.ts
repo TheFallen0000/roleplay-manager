@@ -1,17 +1,21 @@
 import type {
   EmbeddingConfigDTO,
   EmbeddingModelsDTO,
+  EmbeddingTargetLocality,
 } from "@workspace/shared/types/embedding"
 import type { ProviderId } from "@workspace/shared/types/provider"
 
 import type { EmbeddingRepository } from "../../../domain/ports/embedding.repository"
 import type { ProviderInstanceRepository } from "../../../domain/ports/provider-instance.repository"
 import type { SettingsRepository } from "../../../domain/ports/settings.repository"
+import type { EmbeddingRuntimeConfig } from "../../services/embedding/embedding-config"
 import {
   EMBEDDING_MODEL_KEYS,
   EMBEDDING_SETTINGS_KEYS,
   isProviderId,
   parseEmbeddingDimension,
+  parseEmbeddingRemoteReindexLimit,
+  readEmbeddingRetryConfig,
 } from "../../services/embedding/embedding-config"
 import {
   EMBEDDING_REINDEX_STATE_KEY,
@@ -27,6 +31,9 @@ export class GetEmbeddingConfigUseCase {
     private readonly settings: SettingsRepository,
     private readonly providerInstanceRepository: ProviderInstanceRepository,
     private readonly embeddingRepository: EmbeddingRepository,
+    private readonly resolveLocality?: (
+      config: EmbeddingRuntimeConfig,
+    ) => Promise<EmbeddingTargetLocality | null>,
   ) {}
 
   async execute(): Promise<EmbeddingConfigDTO> {
@@ -36,6 +43,9 @@ export class GetEmbeddingConfigUseCase {
       EMBEDDING_SETTINGS_KEYS.modelOllama,
       EMBEDDING_SETTINGS_KEYS.modelOpenAICompatible,
       EMBEDDING_SETTINGS_KEYS.dimension,
+      EMBEDDING_SETTINGS_KEYS.retryEnabled,
+      EMBEDDING_SETTINGS_KEYS.retryMaxAttempts,
+      EMBEDDING_SETTINGS_KEYS.reindexRemoteLimit,
       EMBEDDING_REINDEX_STATE_KEY,
     ])
 
@@ -50,6 +60,10 @@ export class GetEmbeddingConfigUseCase {
     const dimension = parseEmbeddingDimension(
       stored[EMBEDDING_SETTINGS_KEYS.dimension],
     )
+    const retry = readEmbeddingRetryConfig(stored)
+    const remoteReindexLimit = parseEmbeddingRemoteReindexLimit(
+      stored[EMBEDDING_SETTINGS_KEYS.reindexRemoteLimit],
+    )
     const reindex = parseEmbeddingReindexState(
       stored[EMBEDDING_REINDEX_STATE_KEY],
     )
@@ -63,6 +77,9 @@ export class GetEmbeddingConfigUseCase {
         enabled: false,
         dimension,
         status: { indexed: 0, missing: 0 },
+        targetLocality: null,
+        retry,
+        remoteReindexLimit,
         reindex,
       }
     }
@@ -84,9 +101,22 @@ export class GetEmbeddingConfigUseCase {
         enabled: false,
         dimension,
         status: { indexed: 0, missing: 0 },
+        targetLocality: null,
+        retry,
+        remoteReindexLimit,
         reindex,
       }
     }
+
+    const targetLocality = this.resolveLocality
+      ? await this.resolveLocality({
+          provider,
+          providerInstanceId,
+          model,
+          dimension,
+          retry,
+        })
+      : null
 
     const status = await this.embeddingRepository.countStatusGlobal({
       provider,
@@ -101,6 +131,9 @@ export class GetEmbeddingConfigUseCase {
       enabled: true,
       dimension,
       status,
+      targetLocality,
+      retry,
+      remoteReindexLimit,
       reindex,
     }
   }

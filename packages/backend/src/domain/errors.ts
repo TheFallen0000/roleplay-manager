@@ -1,4 +1,6 @@
 export class DomainError extends Error {
+  details?: Record<string, unknown>
+
   constructor(
     public readonly code: string,
     message: string,
@@ -195,5 +197,33 @@ export class EmbeddingUnavailableError extends DomainError {
   constructor(message = "The embedding provider is not available.") {
     super("EMBEDDING_UNAVAILABLE", message, 503)
     this.name = "EmbeddingUnavailableError"
+  }
+}
+
+export type EmbeddingProviderErrorKind =
+  | "transient"
+  | "invalid-response"
+  | "permanent"
+
+export class EmbeddingProviderError extends DomainError {
+  constructor(
+    public readonly kind: EmbeddingProviderErrorKind,
+    message: string,
+    public readonly httpStatus: number | null = null,
+  ) {
+    super("EMBEDDING_PROVIDER_ERROR", message, 502)
+    this.name = "EmbeddingProviderError"
+  }
+}
+
+export class RemoteReindexConfirmationRequiredError extends DomainError {
+  constructor(public readonly pendingMemories: number) {
+    super(
+      "REMOTE_REINDEX_CONFIRMATION_REQUIRED",
+      "Switching to a remote embedding target requires confirmation.",
+      409,
+    )
+    this.name = "RemoteReindexConfirmationRequiredError"
+    this.details = { pendingMemories }
   }
 }
