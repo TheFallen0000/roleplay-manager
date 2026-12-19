@@ -297,8 +297,9 @@ export interface CanonicalCompactionThreshold {
 }
 
 /**
- * Canonical pair invariant: explicit=false always stores the legacy 80/true
- * shape so older readers (`threshold != 80`) keep interpreting it as policy.
+ * Canonical pair invariant: explicit=false always stores the
+ * `{ threshold: 80, explicit: false }` shape so older readers
+ * (`threshold != 80`) keep interpreting it as policy.
  */
 export const canonicalizeCompactionExplicit = (
   compactionThreshold: number | null | undefined,
