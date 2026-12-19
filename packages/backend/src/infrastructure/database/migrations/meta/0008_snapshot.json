@@ -56,12 +56,8 @@
           "name": "character_assets_character_id_characters_id_fk",
           "tableFrom": "character_assets",
           "tableTo": "characters",
-          "columnsFrom": [
-            "character_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["character_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -123,12 +119,8 @@
           "name": "character_cards_version_id_character_versions_id_fk",
           "tableFrom": "character_cards",
           "tableTo": "character_versions",
-          "columnsFrom": [
-            "version_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["version_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -217,12 +209,8 @@
           "name": "character_versions_character_id_characters_id_fk",
           "tableFrom": "character_versions",
           "tableTo": "characters",
-          "columnsFrom": [
-            "character_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["character_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -454,12 +442,8 @@
           "name": "conversations_version_id_character_versions_id_fk",
           "tableFrom": "conversations",
           "tableTo": "character_versions",
-          "columnsFrom": [
-            "version_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["version_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -467,12 +451,8 @@
           "name": "conversations_provider_instance_id_provider_instances_id_fk",
           "tableFrom": "conversations",
           "tableTo": "provider_instances",
-          "columnsFrom": [
-            "provider_instance_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["provider_instance_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -559,10 +539,7 @@
       "indexes": {
         "memories_title_unique": {
           "name": "memories_title_unique",
-          "columns": [
-            "conversation_id",
-            "title"
-          ],
+          "columns": ["conversation_id", "title"],
           "isUnique": true
         }
       },
@@ -571,12 +548,8 @@
           "name": "memories_conversation_id_conversations_id_fk",
           "tableFrom": "memories",
           "tableTo": "conversations",
-          "columnsFrom": [
-            "conversation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["conversation_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -682,12 +655,8 @@
           "name": "memory_change_proposals_conversation_id_conversations_id_fk",
           "tableFrom": "memory_change_proposals",
           "tableTo": "conversations",
-          "columnsFrom": [
-            "conversation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["conversation_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -695,12 +664,8 @@
           "name": "memory_change_proposals_target_memory_id_memories_id_fk",
           "tableFrom": "memory_change_proposals",
           "tableTo": "memories",
-          "columnsFrom": [
-            "target_memory_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["target_memory_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -784,12 +749,8 @@
           "name": "messages_conversation_id_conversations_id_fk",
           "tableFrom": "messages",
           "tableTo": "conversations",
-          "columnsFrom": [
-            "conversation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["conversation_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -855,10 +816,7 @@
       "indexes": {
         "provider_instances_kind_name_unique": {
           "name": "provider_instances_kind_name_unique",
-          "columns": [
-            "kind",
-            "name"
-          ],
+          "columns": ["kind", "name"],
           "isUnique": true
         }
       },
@@ -971,12 +929,8 @@
           "name": "summaries_conversation_id_conversations_id_fk",
           "tableFrom": "summaries",
           "tableTo": "conversations",
-          "columnsFrom": [
-            "conversation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["conversation_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -984,12 +938,8 @@
           "name": "summaries_first_message_id_messages_id_fk",
           "tableFrom": "summaries",
           "tableTo": "messages",
-          "columnsFrom": [
-            "first_message_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["first_message_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -997,12 +947,8 @@
           "name": "summaries_last_message_id_messages_id_fk",
           "tableFrom": "summaries",
           "tableTo": "messages",
-          "columnsFrom": [
-            "last_message_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["last_message_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
