@@ -30,6 +30,18 @@ export type EmbeddingReindexErrorCode =
   | "provider-unavailable"
   | "unknown"
 
+export type EmbeddingTargetLocality = "local" | "remote"
+
+export interface EmbeddingRetryConfig {
+  enabled: boolean
+  maxAttempts: number
+}
+
+export interface EmbeddingRetryInput {
+  enabled?: boolean
+  maxAttempts?: number
+}
+
 export interface EmbeddingReindexTargetDTO {
   provider: ProviderId
   providerInstanceId: string | null
@@ -47,6 +59,8 @@ export interface EmbeddingReindexStateDTO {
   /** Memories without a valid vector when the run finished; null while running. */
   missing: number | null
   errorCode: EmbeddingReindexErrorCode | null
+  /** True when a remote run stopped at the per-run memory limit. Omitted unless true. */
+  limitReached?: boolean
 }
 
 /** Per-provider embedding model slots; empty slots are omitted. */
@@ -67,6 +81,12 @@ export interface EmbeddingConfigDTO {
   enabled: boolean
   dimension: number | null
   status: EmbeddingIndexStatusDTO
+  /** Effective target locality; null when embeddings are disabled or incomplete. */
+  targetLocality: EmbeddingTargetLocality | null
+  /** Effective retry policy (defaults when unset or corrupt). */
+  retry: EmbeddingRetryConfig
+  /** Effective per-run memory limit for remote reindexes. */
+  remoteReindexLimit: number
   reindex: EmbeddingReindexStateDTO
 }
 
@@ -74,6 +94,9 @@ export interface ConfigureEmbeddingInput {
   provider: ProviderId | null
   providerInstanceId: string | null
   models: EmbeddingModelsDTO
+  retry?: EmbeddingRetryInput
+  remoteReindexLimit?: number
+  confirmRemoteReindex?: boolean
 }
 
 export interface ReindexEmbeddingsResultDTO {
@@ -83,4 +106,6 @@ export interface ReindexEmbeddingsResultDTO {
   missing: number
   /** Memories whose batch failed; counted per memory, not per batch. */
   failed: number
+  /** True when a remote run stopped at the per-run memory limit. */
+  limitReached?: boolean
 }
