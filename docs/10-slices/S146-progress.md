@@ -1,6 +1,6 @@
 # S146 — Guardrails del reindex de embeddings: reintentos con backoff y límite de coste/ventana remoto
 
-**Estado:** Aprobado
+**Estado:** En progreso
 **Inicio:** 2026-12-19
 **Fin:** —
 
@@ -529,59 +529,59 @@ Decisiones confirmadas por el usuario (2026-12-19); son definitivas:
 
 ## Criterios de aceptación
 
-- [ ] `domain/errors.ts` expone `EmbeddingProviderError { kind, httpStatus }` y
+- [x] `domain/errors.ts` expone `EmbeddingProviderError { kind, httpStatus }` y
       `RemoteReindexConfirmationRequiredError` (409,
       `REMOTE_REINDEX_CONFIRMATION_REQUIRED`, `details.pendingMemories`); `DomainError`
       gana `details?` opcional; `error-handler.ts` emite
       `{ error: { code, message, details? } }` sin secretos.
-- [ ] Los adaptadores `embed` (ollama y openai-compatible) traducen sus errores a
+- [x] Los adaptadores `embed` (ollama y openai-compatible) traducen sus errores a
       `EmbeddingProviderError` con `kind`/`httpStatus` correctos (timeout/429/5xx/
       408/connection → transient; 4xx/forma inválida → permanent/
       invalid-response); sin regex/message matching en la clasificación.
-- [ ] `MemoryEmbeddingService.embedTexts` aplica la política compartida (perfiles
+- [x] `MemoryEmbeddingService.embedTexts` aplica la política compartida (perfiles
       `reindex` e `interactive`, default `interactive`, `baseDelayMs=250` y
       `deadlineMs≈2000` en interactivo) con `sleep`/`random` inyectables,
       `shouldStop` entre intentos, retry por lote (no por texto) y fallo final →
       `null` (fallback léxico intacto). Eager/retrieval no reintentan timeouts
       largos; el deadline no aborta la petición en vuelo. Kill-switch off = 1
       intento.
-- [ ] Un reintento que triunfa cuenta `indexed`; logs solo con `provider`/`model`/
+- [x] Un reintento que triunfa cuenta `indexed`; logs solo con `provider`/`model`/
       counts/`errorClass`/`code`/`httpStatus`/`kind`/`attempt` (nunca texto/
       título/descripción/vector/API key). Sin contador aditivo persistido.
-- [ ] `shared/src/lib/embedding-guardrails.ts` expone los límites/defaults
+- [x] `shared/src/lib/embedding-guardrails.ts` expone los límites/defaults
       (`EMBEDDING_RETRY`, `EMBEDDING_REINDEX_REMOTE_LIMIT`, clamps) y Zod/UI/use
       case los usan sin divergir.
-- [ ] PUT `/api/settings/embeddings` acepta `retry?: { enabled?, maxAttempts? }`,
+- [x] PUT `/api/settings/embeddings` acepta `retry?: { enabled?, maxAttempts? }`,
       `remoteReindexLimit?` y `confirmRemoteReindex?` (Zod con límites de shared);
       persiste guardrails en `settings` sin tocar target/dimension/estado ni
       disparar reindex/confirmación; omitir campos conserva valores; lectura
       tolerante de corruptos/fuera de rango → default/clamp. El contrato S142/S143
       del PUT (pending al cambiar target) queda intacto.
-- [ ] `EmbeddingConfigDTO` gana (aditivo) `targetLocality: "local"|"remote"|null`,
+- [x] `EmbeddingConfigDTO` gana (aditivo) `targetLocality: "local"|"remote"|null`,
       `retry: { enabled, maxAttempts }`, `remoteReindexLimit: number`;
       `EmbeddingReindexStateDTO` gana `limitReached?: boolean` (opcional, default
       false, rollback-compatible, serializa solo cuando true);
       `ConfigureEmbeddingInput` gana los tres campos nuevos;
       `ReindexEmbeddingsResultDTO` gana `limitReached?: boolean`. Sin secretos.
-- [ ] `resolveEmbeddingConfig` lee las claves de retry y expone
+- [x] `resolveEmbeddingConfig` lee las claves de retry y expone
       `EmbeddingRuntimeConfig.retry` (opcional con defaults); `MemoryEmbeddingService`
       obtiene la política sin I/O extra por embed; los literales de fixtures/tests
       compilan sin cambios.
-- [ ] Un único resolvedor de localidad en `application/services/embedding/`
+- [x] Un único resolvedor de localidad en `application/services/embedding/`
       (URL efectiva instancia/global/`OLLAMA_BASE_URL`), cableado una vez en
       `app-container.ts` y compartido por Configure/Get/reindex; clasificación
       conservadora (desconocido → remote); expuesto en DTO.
-- [ ] PUT a target remoto sin `confirmRemoteReindex` → 409 con
+- [x] PUT a target remoto sin `confirmRemoteReindex` → 409 con
       `details.pendingMemories` (y `countStatusGlobal` solo en ese camino); con
       flag → 200 + reindex `pending`. Cambios a local y target sin cambios no
       piden confirmación ni consultan el conteo.
-- [ ] Tope de memorias por run para targets remotos con truncado exacto del
+- [x] Tope de memorias por run para targets remotos con truncado exacto del
       último lote (`indexed+failed ≤ limit`); `limitReached:true` solo si el tope
       impidió procesar pendientes; `completed` + `missing` restante; sin
       auto-resume en bucle; manual y automático aplican el mismo tope; el botón
       manual continúa por lotes; single-flight/cancelación/`finally`/coalesce/
       resume intactos; el scheduler persiste `limitReached`.
-- [ ] UI: extracción de `embedding-guardrails.tsx` + `embedding-remote-confirm-dialog.tsx`
+- [x] UI: extracción de `embedding-guardrails.tsx` + `embedding-remote-confirm-dialog.tsx`
       en `components/provider/`; se sustituye `isRemote = provider ===
       "openai-compatible"` por `config.targetLocality`; diálogo accesible con
       `pendingMemories`; aviso «límite alcanzado; pulsa Reindexar para continuar»
@@ -590,7 +590,10 @@ Decisiones confirmadas por el usuario (2026-12-19); son definitivas:
 - [ ] Tests/evals deterministas sin red; `pnpm check`, tests backend/frontend,
       `pnpm build`, `pnpm audit --prod` y `pnpm eval` en verde; fallback léxico
       bit-igual (regresión S136/S137) y escenario target-change S142 sin cambios.
-- [ ] `CHANGELOG` bajo `[Unreleased]` en inglés; sin bump de versión ni release
+      Verificado `pnpm check`, suites backend/frontend y eval; `pnpm build` y
+      `pnpm audit --prod` quedan pendientes de la etapa de release checks (no se
+      han ejecutado todavía).
+- [x] `CHANGELOG` bajo `[Unreleased]` en inglés; sin bump de versión ni release
       (`1.60.0` intacta).
 
 ## Red tests
@@ -621,28 +624,238 @@ Decisiones confirmadas por el usuario (2026-12-19); son definitivas:
 
 ## Decisiones
 
-Decisiones tomadas durante la implementación y su justificación. Si cambia el
-RFC, explica por qué.
+Implementación fiel al RFC aprobado; decisiones y detalles no obvios observados
+en el diff:
+
+- **Errores de dominio y body 409.** `EmbeddingProviderError` (`kind:
+  "transient" | "invalid-response" | "permanent"`, `httpStatus: number | null`,
+  `code: "EMBEDDING_PROVIDER_ERROR"`, status 502) traduce fallos del proveedor;
+  `RemoteReindexConfirmationRequiredError` fija code
+  `REMOTE_REINDEX_CONFIRMATION_REQUIRED` y status 409 con
+  `details = { pendingMemories }`. `DomainError.details` es opcional y
+  `error-handler` solo emite `details` cuando está presente, manteniendo el
+  shape previo del resto de errores. El `message` del 409 es fijo y sin
+  secretos.
+- **Clasificación de errores por adaptador (sin strings).**
+  - Ollama: cualquier fallo de `fetchWithTimeout` (incluido `AbortError`) →
+    `transient` con `httpStatus: null`; `!response.ok` → `transient` para 408,
+    429 y `>= 500`, `permanent` con status para el resto de 4xx; body no-JSON,
+    `embeddings` ausente o vector inválido → `invalid-response`. Los vectores se
+    validan (array no vacío de números finitos) antes de normalizar.
+  - OpenAI-compatible: `translateEmbeddingError` inspecciona `instanceof` de
+    las clases del SDK (`APIConnectionTimeoutError`/`APIConnectionError` →
+    `transient` sin status; `RateLimitError` → `transient` con `status ?? 429`;
+    `InternalServerError` → `transient`; `BadRequestError`/`AuthenticationError`/
+    `PermissionDeniedError`/`NotFoundError` → `permanent`), cae a clasificar por
+    `status` (408/429/5xx `transient`, resto `permanent`) y, si no hay status ni
+    clase reconocida, `permanent` por defecto. Los payloads con `data`
+    no-array, longitud distinta a `texts` o vectores inválidos →
+    `invalid-response`. `embed` re-lanza tal cual un `EmbeddingProviderError`
+    ya lanzado dentro del `try`.
+  - El clasificador (`isRetryableEmbeddingError`) solo acepta `instanceof
+    EmbeddingProviderError && kind === "transient"`; cualquier error no
+    reconocido o `EmbeddingUnavailableError` no se reintenta. El perfil
+    interactivo excluye además `transient` con `httpStatus === null`
+    (`retryOnTimeout: false`).
+- **Perfiles, backoff, jitter y deadline.** `EMBEDDING_RETRY_PROFILES`:
+  `reindex` (`baseDelayMs: 500`, `maxDelayMs: 5000`, `deadlineMs: null`,
+  `retryOnTimeout: true`) e `interactive` (`baseDelayMs: 250`, `maxDelayMs:
+  5000`, `deadlineMs: 2000`, `retryOnTimeout: false`). `embedTexts` recibe
+  opciones aditivas `{ profile = "interactive", shouldStop? }`; `maxAttempts`
+  efectivo es `!enabled ⇒ 1`, `interactive ⇒ min(configured, 2)`, `reindex ⇒
+  configured`. El delay es `min(maxDelayMs, round(min(maxDelayMs,
+  base × 2^(n-1)) × (0.5 + random())))`, de modo que `random()=0.5` da el
+  exponencial puro y tests inyectan `sleep`/`random` sin timers reales. El
+  deadline solo decide si el **siguiente** intento (espera + arranque) cabe
+  (`Date.now() + delay > startedAt + deadlineMs`), no aborta la petición en
+  vuelo; `shouldStop` se consulta antes de reintentar y también después de
+  `await sleep(delay)`. La validación de la respuesta (`parseEmbedResult`)
+  convierte vectores ausentes/mismatched/no finitos o dimensión ≤ 0/desalineada
+  en `EmbeddingProviderError("invalid-response", …, null)` dentro del mismo
+  bucle, por lo que tampoco se reintentan.
+- **Logs seguros.** `logFailedAttempt` emite `logger.warn` con `provider`,
+  `model`, `attempt`, `maxAttempts` y, para `EmbeddingProviderError`,
+  `errorClass`/`code`/`kind`/`httpStatus`; para otros errores solo `errorClass`.
+  El éxito tras reintento hace `logger.debug` con `provider`/`model`/`attempt`/
+  `maxAttempts`. Nunca se loguea mensaje, texto, título, descripción, vector ni
+  API key; no hay contador persistido de reintentos. `MemoryEmbeddingServiceDeps`
+  gana `logger?`, `sleep?` y `random?` opcionales; el container cablea el
+  `logger` y deja `sleep`/`random` por defecto en producción.
+- **Localidad conservadora y resolvedor único.**
+  `resolveEmbeddingTargetLocality` resuelve la URL efectiva (`ollamaBaseUrl`
+  para Ollama; `instance.url` vía `providerInstanceRepository.findById` para
+  OpenAI-compatible con instancia; setting `provider_openai_compatible_url` si
+  no hay instancia) y `classifyEmbeddingTargetUrl` devuelve `local` para
+  loopback (`localhost`/`*.localhost`, `127/8`, `::1`, `::`), RFC1918
+  (`10/8`, `172.16/12`, `192.168/16`), link-local (`169.254/16`, `fe80::/10`,
+  incluidas IPv4-mapped), CGNAT Tailscale `100.64.0.0/10`, `*.local`, `*.ts.net`
+  y cualquier label que contenga `tailscale`. Todo lo demás, vacío, nulo,
+  irresoluble o con instancia no encontrada (resolvedor → `null`) se trata como
+  `remote`/desconocido (`Configure` no exige confirmación cuando la localidad es
+  `null`; el tope solo se aplica con `"remote"`). El resolvedor se crea una sola
+  vez en `app-container.ts` con el mismo `ollamaBaseUrl`/repositorio de
+  instancias/`settings` que usan los adaptadores reales y se comparte con
+  Configure, Get y Reindex.
+- **Claves de settings y lectura tolerante.** Nuevas claves KV:
+  `embeddings_retry_enabled` (`"true"|"false"`, default `true`),
+  `embeddings_retry_max_attempts` (`1..5`, default `3`) y
+  `embeddings_reindex_remote_limit` (`1..10000`, default `200`); sin columnas
+  ni migración. `parseEmbeddingRetryEnabled` normaliza trim/lowercase y cae al
+  default ante cualquier otro valor; los enteros se parsean solo si cumplen
+  `/^-?\d+$/` y se clampan con `clampEmbeddingMaxAttempts`/
+  `clampRemoteReindexLimit` (default si no son enteros). `readEmbeddingRetryConfig`
+  alimenta tanto `resolveEmbeddingConfig` (que añade `retry?` a
+  `EmbeddingRuntimeConfig`, con defaults si el literal no lo trae) como
+  `GetEmbeddingConfigUseCase` (que expone `targetLocality`, `retry` y
+  `remoteReindexLimit`; con embeddings desactivados/incompletos devuelve
+  `targetLocality: null` y los valores persistidos/default). Los límites y
+  clamps viven en `packages/shared/src/lib/embedding-guardrails.ts`; el Zod de
+  la ruta usa `min`/`max` enteros y rechaza con 400, el use case re-clampa de
+  forma defensiva y la UI usa los mismos `min`/`max` y clampa al cambiar.
+- **PUT aditivo que solo toca guardrails.** `ConfigureEmbeddingUseCase` solo
+  escribe las claves presentes en el input (`retry.enabled`,
+  `retry.maxAttempts`, `remoteReindexLimit`); si se omiten, no las toca. Los
+  campos de target (`provider`, `providerInstanceId`, `modelOllama`,
+  `modelOpenAICompatible`) solo se escriben si `targetFieldsDiffer` respecto a
+  lo persistido; así un PUT que solo cambia guardrails no altera
+  `dimension`/estado y no llama `onTargetChanged`/`onTargetCleared`.
+  `changed` y `pendingTarget` siguen basados solo en provider/instancia/modelo
+  activo (contrato `pending` S142/S143 intacto). `setMany` ni se llama si no
+  hay claves que escribir.
+- **Confirmación backend (orden y coste).** Solo cuando existe `pendingTarget`
+  y `!confirmRemoteReindex` se invoca `resolveLocality`; si devuelve `"remote"`,
+  se consulta `countStatusGlobal({ provider, model, dimension: null })` y se
+  lanza el 409 con `details.pendingMemories = status.missing`. Con
+  `confirmRemoteReindex: true`, target local, target sin cambios o
+  desactivación no se llama al conteo. Si no hay `embeddingRepository`
+  inyectado en un test, el conteo cae a `{ indexed: 0, missing: 0 }` para no
+  romper la construcción del error.
+- **Tope exacto del lote y `limitReached` honesto.** El
+  `ReindexMemoryEmbeddingsUseCase` resuelve localidad una vez y, solo si es
+  `"remote"` y hay `resolveRemoteLimit`, clampa el límite. El bucle por
+  conversación usa un cursor con `processed = result.indexed + result.failed`;
+  si `processed >= remoteLimit` marca `limitReached = true` y corta también el
+  bucle exterior evitando conversaciones restantes; si no, trunca el lote a
+  `min(BATCH_SIZE, remainingCandidates, remoteLimit - processed)`, de modo que
+  `indexed + failed ≤ limit` siempre y un lote fallido también consume tope
+  (`result.failed += batch.length`). Al final `result.limitReached` se asigna
+  solo si se aplicó tope (`remoteLimit !== null`); es `false` cuando el run
+  terminó todo justo en el límite o antes, y `true` cuando el tope dejó
+  pendientes. El use case pasa `{ profile: "reindex", shouldStop }` a
+  `embedTexts`; `limitReached` se propaga al scheduler, que lo persiste solo en
+  el estado `completed` (`...(result.limitReached ? { limitReached: true } : {})`).
+  `EmbeddingReindexStateDTO`/`ReindexEmbeddingsResultDTO` ganan `limitReached?`
+  aditivo; `serializeEmbeddingReindexState` solo emite `limitReached: true` y el
+  parser `coerceState` acepta ausente → `false`, exige booleano si está
+  presente (no-booleano → estado inválido → idle) y conserva solo claves
+  conocidas (rollback-compatible).
+- **Frontend: `ApiClientError.details` y flujo 409.** `ApiClientError` y
+  `ApiError` ganan `details?: Record<string, unknown>`; `apiRequest` y los tres
+  `upload*` propagan `err?.details` de forma aditiva. `EmbeddingSettings`
+  construye el input con `retry`/`remoteReindexLimit` y, al recibir
+  `ApiClientError` con `code === "REMOTE_REINDEX_CONFIRMATION_REQUIRED"`, abre
+  el diálogo con `details.pendingMemories` (fallback `0` si no es número) y
+  reenvía el mismo input añadiendo `confirmRemoteReindex: true`; el resto de
+  errores sigue por `saveError`. Se sustituye el heuristic
+  `provider === "openai-compatible"` por `config?.targetLocality === "remote"`
+  para el aviso de privacidad.
+- **Extracción UI y tamaño final.** Se crean
+  `components/provider/embedding-guardrails.tsx` (127 líneas; toggle de retry,
+  input de `maxAttempts` y de `remoteReindexLimit`, con clamp en el cambio y
+  `useId` para labels accesibles) y `embedding-remote-confirm-dialog.tsx` (84
+  líneas; `role="dialog"`, `aria-modal`, `aria-labelledby`/`describedby`, foco
+  inicial, `Escape` para cancelar, botones deshabilitados mientras confirma).
+  `EmbeddingReindexStatus` (62 líneas) muestra el aviso de límite alcanzado
+  cuando `reindex.limitReached === true`. `embedding-settings.tsx` queda en 467
+  líneas (≤500); i18n en/es con tuteo y el test que verifica el uso del
+  diccionario en lugar de copy hardcodeado. Los componentes nuevos viven dentro
+  de `components/provider/` y son importados por la pantalla (dead-file y
+  feature isolation OK; `pnpm check:arch` 7/7).
+- **Sin migración, dependencias ni cambios de umbral.** La configuración nueva
+  vive en `settings`; no hay tablas/columnas ni dependencias nuevas,
+  `EXPORT_SCHEMA_VERSION` sigue en 1, la versión raíz sigue en `1.60.0` y no se
+  tocan `SEMANTIC_WEIGHT`, `SEMANTIC_THRESHOLD`, presupuesto, orden, motivos ni
+  tokenizer. El contrato de error de `ProviderPort.embed` queda documentado en
+  la JSDoc del puerto sin cambiar la firma.
 
 ## Verificación
 
-- Tests: pendiente.
-- `pnpm check`: pendiente.
-- `pnpm build`: pendiente.
-- `pnpm audit --prod`: pendiente.
-- Release dry-run: pendiente (no aplica salvo cambios de packaging/lockfile).
-- Prueba manual: pendiente.
+- **Red tests (previos a la implementación):** backend 15 archivos fallidos —
+  84 failed | 90 passed (174 tests); frontend 4 archivos fallidos — 5 failed |
+  29 passed (34 tests); eval de regresión 7 archivos / 150 tests verdes. Detalle
+  en `## Red tests`.
+- **`pnpm check`:** arquitectura **7/7**; typecheck **5/5** (0 errores, 2 hints
+  preexistentes en archivos ajenos); lint **5/5**.
+- **`pnpm check:arch`:** **7/7**.
+- **`pnpm --filter @workspace/backend test`:** **198 archivos / 1559 tests
+  passed**.
+- **`pnpm --filter @workspace/frontend exec vitest run`:** **103 archivos / 575
+  tests passed**.
+- **`pnpm --filter @workspace/backend eval`:** **7 archivos / 150 tests passed**
+  (paridad S136/S137/S142).
+- **`pnpm build`:** pendiente (etapa de release checks; no ejecutado todavía).
+- **`pnpm audit --prod`:** pendiente (etapa de release checks; no ejecutado
+  todavía).
+- **`git diff --check`:** pendiente (etapa de release checks; no ejecutado
+  todavía).
+- **Release dry-run:** no aplica salvo cambios de packaging/lockfile (no hay
+  cambios de dependencias ni de `package.json`).
+- **Prueba manual:** ninguna sesión de navegador registrada.
 
 ## Review
 
-- **Estado:** pendiente
+- **Estado:** PASS WITH NOTES
 - **Informe:** `docs/10-slices/S146-review.md`
-- **Bloqueantes resueltos:** pendiente.
+- **Bloqueantes resueltos:** ninguno (0 BLOCKER, 0 MAJOR). Notas no bloqueantes: el
+  CHANGELOG `[Unreleased]` quedó pendiente para la etapa docs (resuelto en este
+  mismo cambio), tres huecos de cobertura no críticos y un NIT de clasificación
+  conservadora se recogen en `## Deferred`.
 
 ## Deferred
 
-Notas y nits que no bloquean el slice y dónde se recogen.
+Notas y NITs no bloqueantes del review (`docs/10-slices/S146-review.md`); no
+bloquean el slice ni su merge:
+
+- **Hueco de cobertura — lote fallido consumiendo el tope remoto**
+  (`reindex-memory-embeddings.use-case.test.ts`): el código es correcto
+  (`result.failed += batch.length` y `processed = indexed + failed`), pero no
+  hay un test que combine `resolveRemoteLimit` con un lote que devuelve `null`.
+  Añadir en el futuro un caso `locality: "remote", remoteLimit: 16` con
+  `embedTexts.mockResolvedValueOnce(null)`.
+- **Hueco de cobertura — `shouldStop` activado durante el `sleep`**
+  (`memory-embedding.service.test.ts`): el código consulta `shouldStop` tras
+  `await sleep(delay)` (`memory-embedding.service.ts:137`), pero el test actual
+  usa una bandera ya `true` desde el inicio; falta un caso que la active durante
+  la espera.
+- **Hueco de cobertura — lectura corrupta de `remoteReindexLimit`**:
+  `parseEmbeddingRemoteReindexLimit` no tiene un test específico de lectura
+  tolerante (sí lo tiene `maxAttempts` vía `resolveEmbeddingConfig`), aunque el
+  código cae al default 200 y clampa.
+- **NIT — `classifyEmbeddingTargetUrl` con hostname alfabético sin esquema**
+  (`embedding-target-locality.ts:15-27`): `new URL("localhost:11434")` no lanza
+  y deja `hostname` vacío, por lo que entradas sin esquema como
+  `localhost:11434` se clasifican como `remote`. Es conservador (nunca menos
+  cauteloso) y en la práctica no alcanzable (las URLs configuradas son
+  completas y el adaptador Ollama fallaría igual). Mejora futura opcional:
+  intentar `http://` antes cuando no hay `://`.
+- **Ventana temporal de llamadas por tiempo (rate-limit/ventana deslizante):**
+  diferida por decisión del usuario en el RFC (`## Fuera de alcance`); el tope
+  de memorias por run + la confirmación remota contienen el gasto por run, pero
+  no una ráfaga de runs manuales.
 
 ## Commits
 
-1. `tipo(scope): ...`
+1. `4f6b911` `docs(slice): add S146 RFC`
+2. `3938ed5` `docs(slice): approve S146 RFC`
+3. `f3b1976` `docs(slice): add S146 test plan`
+4. `95d0ae0` `test(backend): add S146 red tests for embedding guardrails`
+5. `3d1e9eb` `test(frontend): add S146 red tests for embedding guardrails`
+6. `a6beb79` `docs(slice): record S146 red tests`
+7. `99e024b` `feat(shared): add embedding guardrail types and i18n`
+8. `e8d2eee` `feat(backend): add embedding retries and remote reindex guardrails`
+9. `f62af79` `feat(frontend): add embedding guardrail controls and remote confirmation`
+10. `463b216` `docs(slice): add S146 review report`
+
+Los commits de documentación de cierre (este `S146-progress.md`, `CHANGELOG.md`
+y `S146-pr-body.md`) y los de release/shypend serán posteriores en la rama y
+no se listan aquí con hash inventado.
