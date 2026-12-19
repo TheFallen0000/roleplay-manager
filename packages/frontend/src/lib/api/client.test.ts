@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, afterEach } from "vitest"
 
-import { getBaseUrl, getCharacterAssetUrl } from "./client"
+import {
+  ApiClientError,
+  apiRequest,
+  getBaseUrl,
+  getCharacterAssetUrl,
+} from "./client"
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -52,6 +57,68 @@ describe("getCharacterAssetUrl", () => {
     expect(getCharacterAssetUrl("char-1", "asset-1", "small")).toBe(
       "/api/characters/char-1/assets/asset-1?variant=small",
     )
+  })
+
+  it("propagates structured error details through ApiClientError", async () => {
+    const details = { pendingMemories: 12 }
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: false,
+        status: 409,
+        statusText: "Conflict",
+        text: async () =>
+          JSON.stringify({
+            error: {
+              code: "REMOTE_REINDEX_CONFIRMATION_REQUIRED",
+              message:
+                "Switching to a remote embedding target requires confirmation.",
+              details,
+            },
+          }),
+      })),
+    )
+
+    let caught: unknown
+    try {
+      await apiRequest("/api/settings/embeddings", { method: "PUT" })
+    } catch (error) {
+      caught = error
+    }
+
+    expect(caught).toBeInstanceOf(ApiClientError)
+    const clientError = caught as ApiClientError
+    expect(clientError.status).toBe(409)
+    expect(clientError.code).toBe("REMOTE_REINDEX_CONFIRMATION_REQUIRED")
+    expect(clientError.message).toBe(
+      "Switching to a remote embedding target requires confirmation.",
+    )
+    expect(clientError.details).toEqual(details)
+    expect(clientError.details?.pendingMemories).toBe(12)
+    expect(typeof clientError.details).toBe("object")
+  })
+
+  it("leaves details undefined when the error body has no details", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: false,
+        status: 400,
+        statusText: "Bad Request",
+        text: async () =>
+          JSON.stringify({ error: { code: "VALIDATION_ERROR", message: "bad" } }),
+      })),
+    )
+
+    let caught: unknown
+    try {
+      await apiRequest("/api/settings/embeddings")
+    } catch (error) {
+      caught = error
+    }
+
+    expect(caught).toBeInstanceOf(ApiClientError)
+    expect((caught as ApiClientError).details).toBeUndefined()
   })
 
   it("stays relative even when PUBLIC_API_URL is configured", () => {
