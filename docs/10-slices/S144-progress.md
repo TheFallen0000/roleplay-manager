@@ -1,8 +1,8 @@
 # S144 — UX de contexto: overrides por sección y umbral 80 explícito
 
-**Estado:** En progreso
+**Estado:** Completado
 **Inicio:** 2026-12-14
-**Fin:** —
+**Fin:** 2026-12-19
 
 > `Draft` → `Aprobado` → `En progreso` → `Completado`.
 > Solo el usuario cambia `Draft` a `Aprobado`.
@@ -611,6 +611,7 @@ RFC, explica por qué.
 - **Release dry-run:** no aplica; el diff no cambia `package.json`, lockfile,
   dependencias, packaging ni módulos nativos. Auditoría completa en
   `docs/10-slices/S144-release.md` (READY WITH NOTES).
+- **CI:** `Checks` verde en el PR #185 (2m45s); squash merge en `be622f2`.
 - **Prueba manual:** no realizada; el contrato está cubierto por tests unitarios,
   de integración y de UI.
 
@@ -657,4 +658,5 @@ Notas y nits del review que no bloquean el slice:
 
 1. `5698fcd` `test(context): add S144 red tests for overrides and explicit threshold`
 2. `c6a80b0` `feat(context): add section overrides and explicit threshold 80`
-3. `docs(slice): add S144 docs, review and release readiness` (este commit)
+3. `135d64c` `docs(slice): add S144 docs, review and release readiness`
+4. `be622f2` `feat(context): add section overrides and explicit threshold 80 (#185)` (squash merge)
