@@ -15,6 +15,7 @@ import {
 import { normalizeDialogueColor } from "@workspace/shared/lib/dialogue-color"
 import { normalizeMessageStyle } from "@workspace/shared/lib/message-style"
 import { clampCompactionThreshold } from "@workspace/shared/lib/compaction"
+import { canonicalizeCompactionExplicit } from "@workspace/shared/lib/context-policy"
 import { isSafeWorkingWindow } from "@workspace/shared/lib/context-window"
 import {
   clampContextWindow,
@@ -373,6 +374,16 @@ export class ImportCharacterUseCase {
       const importedWorkingWindow = isSafeWorkingWindow(importedWindowParams)
         ? importedWindowParams.workingWindow
         : null
+      const rawCompactionThreshold = clampCompactionThreshold(
+        settings.compactionThreshold ?? 80,
+      )
+      const derivedExplicit =
+        settings.compactionThresholdExplicit ??
+        rawCompactionThreshold !== 80
+      const canonicalCompaction = canonicalizeCompactionExplicit(
+        rawCompactionThreshold,
+        derivedExplicit,
+      )
 
       const conversation = Conversation.create({
         id: conversationId,
@@ -386,9 +397,11 @@ export class ImportCharacterUseCase {
         summaryFrequency: settings.summaryFrequency,
         contextWindow: importedContextWindow,
         workingWindow: importedWorkingWindow,
-        compactionThreshold: clampCompactionThreshold(
-          settings.compactionThreshold ?? 80,
-        ),
+        compactionThreshold: canonicalCompaction.threshold,
+        compactionThresholdExplicit: canonicalCompaction.explicit,
+        memoryOverride: settings.memoryOverride ?? null,
+        summaryOutputOverride: settings.summaryOutputOverride ?? null,
+        summaryMemoryOverride: settings.summaryMemoryOverride ?? null,
         contextPolicy: settings.contextPolicy,
         temperature: settings.temperature,
         maxTokens: importedMaxTokens,

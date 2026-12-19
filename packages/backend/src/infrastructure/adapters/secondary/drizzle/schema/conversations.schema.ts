@@ -25,6 +25,12 @@ export const conversations = sqliteTable(
     contextWindow: integer("context_window"),
     workingWindow: integer("working_window"),
     compactionThreshold: integer("compaction_threshold").default(80),
+    compactionThresholdExplicit: integer("compaction_threshold_explicit")
+      .notNull()
+      .default(0),
+    memoryOverride: integer("memory_override"),
+    summaryOutputOverride: integer("summary_output_override"),
+    summaryMemoryOverride: integer("summary_memory_override"),
     contextPolicy: text("context_policy", {
       enum: ["fast", "balanced", "deep"],
     })

@@ -1,6 +1,9 @@
 import { useState } from "react"
 
-import type { ContextManifestDTO } from "@workspace/shared/types/context"
+import type {
+  ContextBudgetOverrideResolutionDTO,
+  ContextManifestDTO,
+} from "@workspace/shared/types/context"
 import type { TranslationKey } from "@workspace/shared/i18n"
 import type { ContextPolicyId } from "@workspace/shared/lib/context-policy"
 import { Badge } from "@workspace/ui/components/badge"
@@ -42,6 +45,15 @@ export function ContextManifestView({
     if (sectionId === "memories") return budget.memory
     if (sectionId === "summary") return budget.summaryOutput
     return null
+  }
+
+  const capModeLabel = (
+    resolution: ContextBudgetOverrideResolutionDTO | undefined,
+  ): string => {
+    if (!resolution) return t("chat.contextBudgetCapPolicy")
+    return resolution.clipped
+      ? `${t("chat.contextBudgetCapManual")}, ${t("chat.contextBudgetCapClipped")}`
+      : t("chat.contextBudgetCapManual")
   }
 
   const sectionAtCap = manifest.sections.some((section) => {
@@ -132,17 +144,20 @@ export function ContextManifestView({
             </span>
           </div>
           <div>
-            {t("chat.contextBudgetMemoryCap", { count: budget.memory })}
+            {t("chat.contextBudgetMemoryCap", { count: budget.memory })}{" "}
+            ({capModeLabel(budget.overrides?.memory)})
           </div>
           <div>
             {t("chat.contextBudgetSummaryOutputCap", {
               count: budget.summaryOutput,
-            })}
+            })}{" "}
+            ({capModeLabel(budget.overrides?.summaryOutput)})
           </div>
           <div>
             {t("chat.contextBudgetSummaryMemoryCap", {
               count: budget.summaryMemory,
-            })}
+            })}{" "}
+            ({capModeLabel(budget.overrides?.summaryMemory)})
           </div>
         </div>
       </div>

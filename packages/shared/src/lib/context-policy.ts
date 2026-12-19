@@ -77,6 +77,50 @@ export const normalizeContextPolicy = (value: unknown): ContextPolicyId =>
 export const getContextPolicy = (value: unknown): ContextPolicy =>
   CONTEXT_POLICIES[normalizeContextPolicy(value)]
 
+export type ContextOverrideSection = "memory" | "summaryOutput" | "summaryMemory"
+
+export const CONTEXT_OVERRIDE_LIMITS: Record<
+  ContextOverrideSection,
+  { min: number; max: number }
+> = {
+  memory: { min: 0, max: 8192 },
+  summaryOutput: { min: 0, max: 4096 },
+  summaryMemory: { min: 0, max: 8192 },
+}
+
+/**
+ * Clamps a manual section override to its shared range. Values are token
+ * counts, so non-integers round like the legacy compaction threshold.
+ */
+export const clampContextOverride = (
+  section: ContextOverrideSection,
+  value: number,
+): number => {
+  const { min, max } = CONTEXT_OVERRIDE_LIMITS[section]
+  if (!Number.isFinite(value)) {
+    return value === Number.POSITIVE_INFINITY ? max : min
+  }
+  return Math.min(max, Math.max(min, Math.round(value)))
+}
+
+export interface ContextSectionOverrides {
+  memory?: number | null
+  summaryOutput?: number | null
+  summaryMemory?: number | null
+}
+
+export interface ContextOverrideResolution {
+  requested: number
+  applied: number
+  clipped: boolean
+}
+
+export interface ContextBudgetOverrides {
+  memory?: ContextOverrideResolution
+  summaryOutput?: ContextOverrideResolution
+  summaryMemory?: ContextOverrideResolution
+}
+
 export interface ContextBudgetPlan {
   /** Effective window used for every ratio; null when unknown. */
   window: number | null
@@ -87,6 +131,8 @@ export interface ContextBudgetPlan {
   summaryMemoryBudget: number
   compactionThreshold: number
   compactionTarget: number
+  /** Resolution of the manual section overrides, when any is set. */
+  overrides?: ContextBudgetOverrides
 }
 
 export interface ResolveContextBudgetInput {
@@ -94,6 +140,7 @@ export interface ResolveContextBudgetInput {
   contextWindow: number | null | undefined
   workingWindow?: number | null
   maxTokens?: number | null
+  overrides?: ContextSectionOverrides
 }
 
 type BudgetRounding = "round" | "floor"
@@ -129,22 +176,91 @@ export const resolveContextBudget = (
     maxTokens: input.maxTokens ?? null,
   })
 
+  const memoryOverride = input.overrides?.memory ?? null
+  const summaryOutputOverride = input.overrides?.summaryOutput ?? null
+  const summaryMemoryOverride = input.overrides?.summaryMemory ?? null
+
+  const policyMemory = sectionBudget(policy.memory, effective.window, "round")
+  const policySummaryOutput = sectionBudget(
+    policy.summaryOutput,
+    effective.window,
+    "floor",
+  )
+  const policySummaryMemory = sectionBudget(
+    policy.summaryMemory,
+    effective.window,
+    "round",
+  )
+
+  const memoryRaw =
+    memoryOverride !== null
+      ? clampContextOverride("memory", memoryOverride)
+      : policyMemory
+  const summaryOutputRaw =
+    summaryOutputOverride !== null
+      ? clampContextOverride("summaryOutput", summaryOutputOverride)
+      : policySummaryOutput
+  const summaryMemoryBudget =
+    summaryMemoryOverride !== null
+      ? clampContextOverride("summaryMemory", summaryMemoryOverride)
+      : policySummaryMemory
+
+  let memoryBudget: number
+  let summaryOutputBudget: number
+  const hasWindowOverride =
+    memoryOverride !== null || summaryOutputOverride !== null
+
+  if (!hasWindowOverride) {
+    // Preserve the S138 plan bit-for-bit when no window override is set.
+    memoryBudget = policyMemory
+    summaryOutputBudget = policySummaryOutput
+  } else if (effective.window === null) {
+    memoryBudget = memoryRaw
+    summaryOutputBudget = summaryOutputRaw
+  } else {
+    // Clip summaryOutput first, then memory: both stay inside the effective
+    // window minus the reply reserve, and clipping is deterministic.
+    const maxSummaryOutput = Math.max(
+      0,
+      effective.window - effective.outputReserve - memoryRaw,
+    )
+    summaryOutputBudget = Math.min(summaryOutputRaw, maxSummaryOutput)
+    const maxMemory = Math.max(0, effective.window - effective.outputReserve)
+    memoryBudget = Math.min(memoryRaw, maxMemory)
+  }
+
+  const overrides: ContextBudgetOverrides = {}
+  if (memoryOverride !== null) {
+    overrides.memory = {
+      requested: memoryRaw,
+      applied: memoryBudget,
+      clipped: memoryBudget !== memoryRaw,
+    }
+  }
+  if (summaryOutputOverride !== null) {
+    overrides.summaryOutput = {
+      requested: summaryOutputRaw,
+      applied: summaryOutputBudget,
+      clipped: summaryOutputBudget !== summaryOutputRaw,
+    }
+  }
+  if (summaryMemoryOverride !== null) {
+    overrides.summaryMemory = {
+      requested: summaryMemoryBudget,
+      applied: summaryMemoryBudget,
+      clipped: false,
+    }
+  }
+
   return {
     window: effective.window,
     outputReserve: effective.outputReserve,
-    memoryBudget: sectionBudget(policy.memory, effective.window, "round"),
-    summaryOutputBudget: sectionBudget(
-      policy.summaryOutput,
-      effective.window,
-      "floor",
-    ),
-    summaryMemoryBudget: sectionBudget(
-      policy.summaryMemory,
-      effective.window,
-      "round",
-    ),
+    memoryBudget,
+    summaryOutputBudget,
+    summaryMemoryBudget,
     compactionThreshold: policy.compaction.threshold,
     compactionTarget: policy.compaction.target,
+    ...(Object.keys(overrides).length > 0 ? { overrides } : {}),
   }
 }
 
@@ -154,9 +270,8 @@ export interface EffectiveCompaction {
 }
 
 /**
- * A threshold that differs from the legacy default is a user-saved value and
- * always wins: its target comes from the standard margin. Otherwise the policy
- * provides the threshold/target pair as-is, without a second margin.
+ * Legacy S138 rule: a threshold that differs from the default is treated as a
+ * user-saved value. Kept for callers that predate the explicit flag.
  */
 export const hasStoredCompactionThreshold = (
   compactionThreshold: number | null | undefined,
@@ -165,12 +280,59 @@ export const hasStoredCompactionThreshold = (
   Number.isFinite(compactionThreshold) &&
   clampCompactionThreshold(compactionThreshold) !== DEFAULT_COMPACTION_THRESHOLD
 
+export const hasExplicitCompactionThreshold = (
+  compactionThreshold: number | null | undefined,
+  explicit: boolean | null | undefined,
+): compactionThreshold is number =>
+  explicit === true &&
+  compactionThreshold != null &&
+  Number.isFinite(compactionThreshold)
+
+export interface CanonicalCompactionThreshold {
+  threshold: number
+  explicit: boolean
+}
+
+/**
+ * Canonical pair invariant: explicit=false always stores the legacy 80/true
+ * shape so older readers (`threshold != 80`) keep interpreting it as policy.
+ */
+export const canonicalizeCompactionExplicit = (
+  compactionThreshold: number | null | undefined,
+  explicit: boolean | null | undefined,
+): CanonicalCompactionThreshold => {
+  if (
+    explicit === true &&
+    compactionThreshold != null &&
+    Number.isFinite(compactionThreshold)
+  ) {
+    return {
+      threshold: clampCompactionThreshold(compactionThreshold),
+      explicit: true,
+    }
+  }
+  return { threshold: DEFAULT_COMPACTION_THRESHOLD, explicit: false }
+}
+
+/**
+ * An explicit threshold always wins, including an explicit 80; otherwise the
+ * policy provides the threshold/target pair as-is. Callers that omit the flag
+ * keep the legacy S138 rule for compatibility.
+ */
 export const resolveEffectiveCompaction = (input: {
   policy: ContextPolicyId | string | null | undefined
   compactionThreshold?: number | null
+  compactionThresholdExplicit?: boolean | null
 }): EffectiveCompaction => {
-  if (hasStoredCompactionThreshold(input.compactionThreshold)) {
-    const threshold = clampCompactionThreshold(input.compactionThreshold)
+  const explicit =
+    input.compactionThresholdExplicit === undefined
+      ? hasStoredCompactionThreshold(input.compactionThreshold)
+      : hasExplicitCompactionThreshold(
+          input.compactionThreshold,
+          input.compactionThresholdExplicit,
+        )
+  if (explicit) {
+    const threshold = clampCompactionThreshold(input.compactionThreshold as number)
     return { threshold, target: resolveCompactionTarget(threshold) }
   }
 

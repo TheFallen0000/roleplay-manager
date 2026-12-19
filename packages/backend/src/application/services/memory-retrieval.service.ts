@@ -232,6 +232,11 @@ export const resolveMemoryBudget = (conversation: Conversation): number =>
     contextWindow: conversation.contextWindow,
     workingWindow: conversation.workingWindow,
     maxTokens: conversation.maxTokens,
+    overrides: {
+      memory: conversation.memoryOverride,
+      summaryOutput: conversation.summaryOutputOverride,
+      summaryMemory: conversation.summaryMemoryOverride,
+    },
   }).memoryBudget
 
 /**

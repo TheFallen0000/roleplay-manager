@@ -59,6 +59,12 @@ export interface ExportSettings {
   contextWindow: number | null
   workingWindow?: number | null
   compactionThreshold: number
+  /** Optional for older exports; derived from threshold when missing. */
+  compactionThresholdExplicit?: boolean
+  /** Optional section overrides; null or missing means use the policy. */
+  memoryOverride?: number | null
+  summaryOutputOverride?: number | null
+  summaryMemoryOverride?: number | null
   /** Optional for older exports; missing means `balanced`. */
   contextPolicy?: ContextPolicyId
   temperature: number
@@ -88,6 +94,10 @@ export const DEFAULT_EXPORT_SETTINGS: ExportSettings = {
   contextWindow: null,
   workingWindow: null,
   compactionThreshold: 80,
+  compactionThresholdExplicit: false,
+  memoryOverride: null,
+  summaryOutputOverride: null,
+  summaryMemoryOverride: null,
   contextPolicy: "balanced",
   temperature: 0.7,
   maxTokens: 2048,

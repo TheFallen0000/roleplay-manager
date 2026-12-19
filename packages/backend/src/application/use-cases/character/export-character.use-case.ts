@@ -75,7 +75,8 @@ export class ExportCharacterUseCase {
       },
     }
 
-    if (selected.has("definition")) {
+    // Conversations need the character definition to be importable again.
+    if (selected.has("definition") || selected.has("conversations")) {
       exportData.definition = toCharacterVersionDTO(currentVersion)
     }
 
@@ -293,6 +294,10 @@ function toSettings(conversation: Conversation): ExportSettings {
     contextWindow: conversation.contextWindow,
     workingWindow: conversation.workingWindow,
     compactionThreshold: conversation.compactionThreshold,
+    compactionThresholdExplicit: conversation.compactionThresholdExplicit,
+    memoryOverride: conversation.memoryOverride,
+    summaryOutputOverride: conversation.summaryOutputOverride,
+    summaryMemoryOverride: conversation.summaryMemoryOverride,
     contextPolicy: conversation.contextPolicy,
     temperature: conversation.temperature,
     maxTokens: conversation.maxTokens,

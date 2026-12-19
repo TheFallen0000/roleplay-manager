@@ -172,10 +172,17 @@ export class ContextCompactionService {
       contextWindow: input.conversation.contextWindow,
       workingWindow: input.conversation.workingWindow,
       maxTokens: input.conversation.maxTokens,
+      overrides: {
+        memory: input.conversation.memoryOverride,
+        summaryOutput: input.conversation.summaryOutputOverride,
+        summaryMemory: input.conversation.summaryMemoryOverride,
+      },
     })
     const compaction = resolveEffectiveCompaction({
       policy: input.conversation.contextPolicy,
       compactionThreshold: input.conversation.compactionThreshold,
+      compactionThresholdExplicit:
+        input.conversation.compactionThresholdExplicit,
     })
     const threshold = window * (compaction.threshold / 100)
     const totalBudget = Math.floor(threshold)
@@ -550,6 +557,7 @@ export class ContextCompactionService {
     return resolveEffectiveCompaction({
       policy: conversation.contextPolicy,
       compactionThreshold: conversation.compactionThreshold,
+      compactionThresholdExplicit: conversation.compactionThresholdExplicit,
     }).threshold
   }
 

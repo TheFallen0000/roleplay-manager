@@ -42,6 +42,12 @@ export interface ConversationDetail {
   workingWindow?: number | null
   /** Percentage of the window that triggers automatic compaction. */
   compactionThreshold: number
+  /** True when the threshold is a manual value (including an explicit 80). */
+  compactionThresholdExplicit: boolean
+  /** Manual section caps; null means use the context policy. */
+  memoryOverride: number | null
+  summaryOutputOverride: number | null
+  summaryMemoryOverride: number | null
   /** How the input window is split between memory, summary and messages. */
   contextPolicy: ContextPolicyId
   temperature: number | null
@@ -93,6 +99,10 @@ export interface ConversationSettingsUpdate {
   contextWindow?: number | null
   workingWindow?: number | null
   compactionThreshold?: number
+  compactionThresholdExplicit?: boolean
+  memoryOverride?: number | null
+  summaryOutputOverride?: number | null
+  summaryMemoryOverride?: number | null
   contextPolicy?: ContextPolicyId
   temperature?: number
   maxTokens?: number

@@ -135,6 +135,7 @@ export class GetPromptContextUseCase {
       compactionThreshold: resolveEffectiveCompaction({
         policy: conversation.contextPolicy,
         compactionThreshold: conversation.compactionThreshold,
+        compactionThresholdExplicit: conversation.compactionThresholdExplicit,
       }).threshold,
       ...(tokenizer ? { tokenizer } : {}),
       ...(toolTokens !== undefined ? { toolTokens } : {}),

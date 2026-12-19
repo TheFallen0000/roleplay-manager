@@ -11,6 +11,8 @@ import type {
   MessageStyle,
   TitleSource,
 } from "@workspace/shared/types/conversation"
+import { clampCompactionThreshold } from "@workspace/shared/lib/compaction"
+import { clampContextOverride } from "@workspace/shared/lib/context-policy"
 import { characterVersions, conversations } from "../schema"
 
 type ConversationRow = typeof conversations.$inferSelect
@@ -45,6 +47,10 @@ const toConversation = (row: ConversationRow): Conversation =>
     contextWindow: row.contextWindow ?? null,
     workingWindow: row.workingWindow ?? null,
     compactionThreshold: row.compactionThreshold ?? 80,
+    compactionThresholdExplicit: row.compactionThresholdExplicit === 1,
+    memoryOverride: row.memoryOverride ?? null,
+    summaryOutputOverride: row.summaryOutputOverride ?? null,
+    summaryMemoryOverride: row.summaryMemoryOverride ?? null,
     contextPolicy: row.contextPolicy ?? "balanced",
     temperature: row.temperature ?? 0.7,
     maxTokens: row.maxTokens ?? 2048,
@@ -85,6 +91,10 @@ export class DrizzleConversationRepository implements ConversationRepository {
       contextWindow: conversation.contextWindow,
       workingWindow: conversation.workingWindow,
       compactionThreshold: conversation.compactionThreshold,
+      compactionThresholdExplicit: conversation.compactionThresholdExplicit ? 1 : 0,
+      memoryOverride: conversation.memoryOverride,
+      summaryOutputOverride: conversation.summaryOutputOverride,
+      summaryMemoryOverride: conversation.summaryMemoryOverride,
       contextPolicy: conversation.contextPolicy,
       temperature: conversation.temperature,
       maxTokens: conversation.maxTokens,
@@ -223,8 +233,45 @@ export class DrizzleConversationRepository implements ConversationRepository {
       values.contextWindow = settings.contextWindow
     if (settings.workingWindow !== undefined)
       values.workingWindow = settings.workingWindow
-    if (settings.compactionThreshold !== undefined)
-      values.compactionThreshold = settings.compactionThreshold
+    if (settings.compactionThresholdExplicit === false) {
+      values.compactionThreshold = 80
+      values.compactionThresholdExplicit = 0
+    } else if (settings.compactionThresholdExplicit === true) {
+      values.compactionThresholdExplicit = 1
+      if (settings.compactionThreshold !== undefined) {
+        values.compactionThreshold = clampCompactionThreshold(
+          settings.compactionThreshold,
+        )
+      }
+    } else if (settings.compactionThreshold !== undefined) {
+      const threshold = clampCompactionThreshold(settings.compactionThreshold)
+      values.compactionThreshold = threshold
+      values.compactionThresholdExplicit = threshold !== 80 ? 1 : 0
+    }
+    if (settings.memoryOverride !== undefined) {
+      values.memoryOverride =
+        settings.memoryOverride === null
+          ? null
+          : clampContextOverride("memory", settings.memoryOverride)
+    }
+    if (settings.summaryOutputOverride !== undefined) {
+      values.summaryOutputOverride =
+        settings.summaryOutputOverride === null
+          ? null
+          : clampContextOverride(
+              "summaryOutput",
+              settings.summaryOutputOverride,
+            )
+    }
+    if (settings.summaryMemoryOverride !== undefined) {
+      values.summaryMemoryOverride =
+        settings.summaryMemoryOverride === null
+          ? null
+          : clampContextOverride(
+              "summaryMemory",
+              settings.summaryMemoryOverride,
+            )
+    }
     if (settings.contextPolicy !== undefined)
       values.contextPolicy = settings.contextPolicy
     if (settings.temperature !== undefined)
