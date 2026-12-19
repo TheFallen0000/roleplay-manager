@@ -7,6 +7,7 @@ import {
   ProviderError,
   ProviderTimeoutError,
 } from "../../primary/middlewares/error-handler"
+import { EmbeddingProviderError } from "../../../../domain/errors"
 import type { Logger } from "../../../../domain/ports/logger.port"
 import type { ProviderPort } from "../../../../domain/ports/provider.port"
 import type { GenerateOptions, PromptContext, StreamChunk } from "../../../../domain/value-objects/prompt-context"
@@ -211,20 +212,54 @@ export class OllamaAdapter implements ProviderPort {
    * cosine similarity is a dot product downstream.
    */
   async embed(input: EmbedRequest): Promise<EmbedResult> {
-    const response = await this.fetchWithTimeout("/api/embed", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model: input.model, input: input.texts }),
-    })
-    if (!response.ok) {
-      throw new ProviderError(
-        "PROVIDER_CONNECTION_FAILED",
-        `Ollama /api/embed returned ${response.status}`,
+    let response: Response
+    try {
+      response = await this.fetchWithTimeout("/api/embed", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model: input.model, input: input.texts }),
+      })
+    } catch (error) {
+      throw new EmbeddingProviderError(
+        "transient",
+        `Ollama embeddings request failed: ${(error as Error).message}`,
+        null,
       )
     }
-    const body = (await response.json()) as { embeddings?: number[][] }
-    const raw = body.embeddings ?? []
-    const vectors = raw.map((vector) => normalizeEmbedding(vector))
+    if (!response.ok) {
+      const status = response.status
+      const transient = status === 408 || status === 429 || status >= 500
+      throw new EmbeddingProviderError(
+        transient ? "transient" : "permanent",
+        `Ollama /api/embed returned ${status}`,
+        status,
+      )
+    }
+
+    let body: unknown
+    try {
+      body = await response.json()
+    } catch {
+      throw new EmbeddingProviderError(
+        "invalid-response",
+        "Ollama /api/embed returned a non-JSON body.",
+        null,
+      )
+    }
+    const raw = (body as { embeddings?: unknown } | null)?.embeddings
+    if (
+      !Array.isArray(raw) ||
+      !raw.every((vector) => isValidEmbeddingVector(vector))
+    ) {
+      throw new EmbeddingProviderError(
+        "invalid-response",
+        "Ollama /api/embed returned an invalid embeddings payload.",
+        null,
+      )
+    }
+    const vectors = (raw as number[][]).map((vector) =>
+      normalizeEmbedding(vector),
+    )
     return {
       vectors,
       model: input.model,
@@ -381,6 +416,13 @@ export class OllamaAdapter implements ProviderPort {
     }
   }
 }
+
+const isValidEmbeddingVector = (value: unknown): value is number[] =>
+  Array.isArray(value) &&
+  value.length > 0 &&
+  value.every(
+    (entry) => typeof entry === "number" && Number.isFinite(entry),
+  )
 
 const normalizeEmbedding = (vector: readonly number[]): number[] => {
   const norm = Math.sqrt(

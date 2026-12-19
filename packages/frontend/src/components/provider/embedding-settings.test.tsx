@@ -39,6 +39,9 @@ const ollamaConfig: EmbeddingConfigDTO = {
   enabled: true,
   dimension: 8,
   status: { indexed: 2, missing: 1 },
+  targetLocality: "local",
+  retry: { enabled: true, maxAttempts: 3 },
+  remoteReindexLimit: 200,
   reindex: idleReindex,
 }
 
@@ -50,6 +53,9 @@ const remoteConfig: EmbeddingConfigDTO = {
   enabled: true,
   dimension: 1536,
   status: { indexed: 1, missing: 0 },
+  targetLocality: "remote",
+  retry: { enabled: true, maxAttempts: 3 },
+  remoteReindexLimit: 200,
   reindex: idleReindex,
 }
 
@@ -70,6 +76,7 @@ interface ReindexFixture {
   failed: number
   missing: number | null
   errorCode: "interrupted" | "provider-unavailable" | "unknown" | null
+  limitReached?: boolean
 }
 
 // The fixture mirrors the required reindex field with a local shape; the
@@ -169,7 +176,6 @@ afterEach(() => {
 describe("EmbeddingSettings", () => {
   it("loads the config and shows the provider, model and index status", async () => {
     renderSettings()
-
     expect(
       await screen.findByRole("heading", { name: /embeddings/i }),
     ).toBeInTheDocument()
@@ -182,12 +188,31 @@ describe("EmbeddingSettings", () => {
 
   it("warns that memory text leaves the device when a remote provider is selected", async () => {
     mocks.getEmbeddingConfig.mockResolvedValue(remoteConfig)
-
     renderSettings()
-
     expect(
       await screen.findByText(/sale del dispositivo/i),
     ).toBeInTheDocument()
+  })
+
+  it("bases the privacy warning on targetLocality rather than the provider id", async () => {
+    mocks.getEmbeddingConfig.mockResolvedValue({ ...ollamaConfig, targetLocality: "remote" })
+    const first = renderSettings()
+    await screen.findByLabelText(/proveedor/i)
+    expect(screen.getByText(/sale del dispositivo/i)).toBeInTheDocument()
+    first.unmount()
+    mocks.getEmbeddingConfig.mockResolvedValue({ ...remoteConfig, targetLocality: "local" })
+    renderSettings()
+    await screen.findByLabelText(/proveedor/i)
+    expect(screen.queryByText(/sale del dispositivo/i)).not.toBeInTheDocument()
+  })
+
+  it("shows the limit reached notice when the reindex stopped at the remote limit", async () => {
+    mocks.getEmbeddingConfig.mockResolvedValue(completedConfig({ indexed: 200, failed: 0, missing: 300, limitReached: true }))
+    renderSettings()
+    await screen.findByLabelText(/proveedor/i)
+    const notice = screen.getByText(/l[ií]mite alcanzado/i)
+    expect(notice).toBeInTheDocument()
+    expect(notice.textContent?.toLowerCase()).toContain("reindexar")
   })
 
   it("reindexes and refreshes the index status", async () => {
@@ -202,14 +227,11 @@ describe("EmbeddingSettings", () => {
         ...ollamaConfig,
         status: { indexed: 3, missing: 0 },
       })
-
     renderSettings()
     await screen.findByRole("heading", { name: /embeddings/i })
-
     await userEvent.click(
       screen.getByRole("button", { name: /reindexar/i }),
     )
-
     await waitFor(() =>
       expect(mocks.reindexMemoryEmbeddings).toHaveBeenCalledWith(),
     )
@@ -219,7 +241,6 @@ describe("EmbeddingSettings", () => {
 
   it("uses the translation dictionary instead of hardcoded copy", async () => {
     renderSettings()
-
     await screen.findByRole("heading", { name: /embeddings/i })
 
     // The Spanish dictionary owns the copy; the component must not print the
@@ -244,9 +265,7 @@ describe("EmbeddingSettings reindex state", () => {
           status === "completed" || status === "failed" ? finished : null,
       }),
     )
-
     renderSettings()
-
     expect(await screen.findByText(translated("es", key))).toBeInTheDocument()
   })
 
@@ -255,9 +274,7 @@ describe("EmbeddingSettings reindex state", () => {
       ...completedConfig({ indexed: 61, failed: 37, missing: 23 }),
       status: { indexed: 1, missing: 99 },
     })
-
     renderSettings()
-
     await screen.findByText(
       translated("es", "providers.embeddingReindexCompleted"),
     )
@@ -270,9 +287,7 @@ describe("EmbeddingSettings reindex state", () => {
     mocks.getEmbeddingConfig.mockResolvedValue(
       failedConfig({ indexed: 4, failed: 2, missing: 8 }),
     )
-
     renderSettings()
-
     expect(
       await screen.findByText(
         translated("es", "providers.embeddingReindexFailed"),
@@ -287,7 +302,6 @@ describe("EmbeddingSettings reindex state", () => {
     mocks.getEmbeddingConfig.mockResolvedValue(
       runningConfig({ indexed: 12, missing: null }),
     )
-
     renderSettings()
 
     const label = translated("es", "providers.embeddingReindexRunning")
@@ -326,6 +340,21 @@ describe("EmbeddingSettings reindex state", () => {
       ).toBeInTheDocument()
     },
   )
+
+  it.each(["es", "en"] as const)(
+    "smoke renders the limit reached notice in %s",
+    async (locale) => {
+      mocks.getEmbeddingConfig.mockResolvedValue(
+        completedConfig({ missing: 4, limitReached: true }),
+      )
+      renderSettings(locale)
+      await screen.findByLabelText(locale === "es" ? /proveedor/i : /provider/i)
+      if (locale === "es") {
+        expect(screen.getByText(/l[ií]mite alcanzado/i)).toBeInTheDocument()
+      }
+      expect(screen.queryByText(/providers\.embedding/)).not.toBeInTheDocument()
+    },
+  )
 })
 
 describe("EmbeddingSettings reindex polling", () => {
@@ -345,16 +374,13 @@ describe("EmbeddingSettings reindex polling", () => {
       .mockResolvedValue(
         completedConfig({ indexed: 16, failed: 0, missing: 0 }),
       )
-
     renderSettings()
     await flushPromises()
     const initialCalls = mocks.getEmbeddingConfig.mock.calls.length
     expect(initialCalls).toBeGreaterThanOrEqual(1)
-
     await advanceTimers(3000)
     const afterFirstPoll = mocks.getEmbeddingConfig.mock.calls.length
     expect(afterFirstPoll).toBeGreaterThan(initialCalls)
-
     await advanceTimers(3000)
     const afterSecondPoll = mocks.getEmbeddingConfig.mock.calls.length
     expect(afterSecondPoll).toBeGreaterThanOrEqual(afterFirstPoll + 1)
@@ -399,7 +425,6 @@ describe("EmbeddingSettings reindex polling", () => {
       missing: 0,
       failed: 0,
     })
-
     renderSettings()
     await flushPromises()
 
@@ -407,7 +432,6 @@ describe("EmbeddingSettings reindex polling", () => {
     await advanceTimers(4 * 60 * 1000)
     const beforeCap = mocks.getEmbeddingConfig.mock.calls.length
     expect(beforeCap).toBeGreaterThan(1)
-
     await advanceTimers(2 * 60 * 1000)
     const afterCap = mocks.getEmbeddingConfig.mock.calls.length
     expect(afterCap).toBe(beforeCap)
@@ -433,7 +457,6 @@ describe("EmbeddingSettings reindex polling", () => {
       .mockResolvedValueOnce(config({ status: "idle" }))
       .mockResolvedValue(pendingConfig())
     mocks.setEmbeddingConfig.mockResolvedValue(pendingConfig())
-
     renderSettings()
     await flushPromises()
 
@@ -446,7 +469,6 @@ describe("EmbeddingSettings reindex polling", () => {
       }),
     )
     await flushPromises()
-
     expect(mocks.setEmbeddingConfig).toHaveBeenCalledTimes(1)
     const afterSave = mocks.getEmbeddingConfig.mock.calls.length
     await advanceTimers(3000)
@@ -457,18 +479,13 @@ describe("EmbeddingSettings reindex polling", () => {
 
   it("stops polling and leaves no timers after unmount", async () => {
     mocks.getEmbeddingConfig.mockResolvedValue(pendingConfig())
-
     const { unmount } = renderSettings()
     await flushPromises()
     await advanceTimers(3000)
-    expect(
-      mocks.getEmbeddingConfig.mock.calls.length,
-    ).toBeGreaterThanOrEqual(2)
-
+    expect(mocks.getEmbeddingConfig.mock.calls.length).toBeGreaterThanOrEqual(2)
     unmount()
     const callsAtUnmount = mocks.getEmbeddingConfig.mock.calls.length
     await advanceTimers(30_000)
-
     expect(mocks.getEmbeddingConfig).toHaveBeenCalledTimes(callsAtUnmount)
     expect(vi.getTimerCount()).toBe(0)
   })

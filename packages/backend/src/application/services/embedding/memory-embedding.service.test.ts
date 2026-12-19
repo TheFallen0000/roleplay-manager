@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
+import type { Logger } from "../../../domain/ports/logger.port"
 import type {
   ProviderInstanceRecord,
   ProviderInstanceRepository,
@@ -14,6 +15,9 @@ import { Memory } from "../../../domain/entities/memory.entity"
 import {
   DETERMINISTIC_EMBEDDING_MODEL,
   createDeterministicEmbeddingProvider,
+  failTransientlyBeforeSuccess,
+  failWith,
+  fakeEmbed,
 } from "../../../test-utils/deterministic-embedding"
 import { MemoryEmbeddingService } from "./memory-embedding.service"
 
@@ -112,6 +116,9 @@ const buildService = (
     registry?: ProviderRegistry
     instanceRepository?: ProviderInstanceRepository
     memories?: Memory[]
+    logger?: Logger
+    sleep?: (ms: number) => Promise<void>
+    random?: () => number
   } = {},
 ) => {
   const memoryRepository = buildMemoryRepository(options.memories)
@@ -121,8 +128,62 @@ const buildService = (
     providerInstanceRepository:
       options.instanceRepository ?? buildInstanceRepository(),
     memoryRepository: memoryRepository.repository,
+    ...(options.logger ? { logger: options.logger } : {}),
+    ...(options.sleep ? { sleep: options.sleep } : {}),
+    ...(options.random ? { random: options.random } : {}),
   })
   return { service, memoryRepository }
+}
+
+const buildEmbedAdapter = (embed: ProviderPort["embed"]): ProviderPort => ({
+  validateConnection: async () => "available",
+  listModels: async () => ({ models: [], manualEntryRequired: false }),
+  async *generateStreaming() {},
+  embed: vi.fn(embed),
+})
+
+const buildLogger = () => {
+  const logger = {
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    child: vi.fn(),
+  }
+  vi.mocked(logger.child).mockReturnValue(logger as unknown as Logger)
+  return logger as unknown as Logger & typeof logger
+}
+
+const makeEmbeddingError = async (
+  kind: "transient" | "invalid-response" | "permanent",
+  message: string,
+  httpStatus: number | null,
+): Promise<Error> => {
+  const errors = (await import("../../../domain/errors")) as unknown as {
+    EmbeddingProviderError?: new (
+      kind: "transient" | "invalid-response" | "permanent",
+      message: string,
+      httpStatus?: number | null,
+    ) => Error
+  }
+  if (!errors.EmbeddingProviderError) {
+    throw new Error("EmbeddingProviderError is not exported from domain/errors")
+  }
+  return new errors.EmbeddingProviderError(kind, message, httpStatus)
+}
+
+const deferred = <T>() => {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((resolver, rejecter) => {
+    resolve = resolver
+    reject = rejecter
+  })
+  return { promise, resolve, reject }
+}
+
+const flushMicrotasks = async (turns = 10): Promise<void> => {
+  for (let index = 0; index < turns; index += 1) await Promise.resolve()
 }
 
 describe("MemoryEmbeddingService", () => {
@@ -435,6 +496,387 @@ describe("MemoryEmbeddingService", () => {
         "mem-1",
       )
       expect(repository.upsert).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe("embedding retry guardrails", () => {
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    const withRetry = (retry: { enabled: boolean; maxAttempts: number }) => ({
+      ...config,
+      retry,
+    })
+
+    it("retries a transient reindex failure up to maxAttempts and returns vectors when a later attempt succeeds", async () => {
+      const adapter = createDeterministicEmbeddingProvider(
+        failTransientlyBeforeSuccess(2),
+      )
+      const sleep: (ms: number) => Promise<void> = vi.fn(async () => {})
+      const { service } = buildService(adapter, buildRepository(), {
+        sleep,
+        random: () => 0.5,
+      })
+
+      const result = await service.embedTexts(
+        {
+          texts: ["El dragón escupe fuego"],
+          config: withRetry({ enabled: true, maxAttempts: 3 }),
+        },
+        { profile: "reindex" },
+      )
+
+      expect(adapter.embedCalls).toBe(3)
+      expect(result).not.toBeNull()
+      expect(result?.vectors).toHaveLength(1)
+      expect(result?.dimension).toBe(8)
+      expect(sleep).toHaveBeenCalledTimes(2)
+    })
+
+    it.each([
+      ["permanent", 400],
+      ["invalid-response", null],
+    ] as const)(
+      "does not retry %s embedding errors and degrades to null immediately",
+      async (kind, httpStatus) => {
+        const adapter = createDeterministicEmbeddingProvider(
+          failWith(kind, httpStatus),
+        )
+        const sleep: (ms: number) => Promise<void> = vi.fn(async () => {})
+        const { service } = buildService(adapter, buildRepository(), {
+          sleep,
+          random: () => 0.5,
+        })
+
+        const result = await service.embedTexts(
+          {
+            texts: ["texto sentinel"],
+            config: withRetry({ enabled: true, maxAttempts: 5 }),
+          },
+          { profile: "reindex" },
+        )
+
+        expect(result).toBeNull()
+        expect(adapter.embedCalls).toBe(1)
+        expect(sleep).not.toHaveBeenCalled()
+      },
+    )
+
+    it("does not retry transient timeouts without status in interactive eager and retrieval paths", async () => {
+      const queryAdapter = createDeterministicEmbeddingProvider(
+        failWith("transient", null),
+      )
+      const querySleep = vi.fn(async () => {})
+      const queryService = buildService(
+        queryAdapter,
+        buildRepository(),
+        { sleep: querySleep, random: () => 0.5 },
+      ).service
+
+      await expect(
+        queryService.embedQuery({
+          text: "consulta",
+          config: withRetry({ enabled: true, maxAttempts: 5 }),
+        }),
+      ).resolves.toBeNull()
+      expect(queryAdapter.embedCalls).toBe(1)
+      expect(querySleep).not.toHaveBeenCalled()
+
+      const memoryAdapter = createDeterministicEmbeddingProvider(
+        failWith("transient", null),
+      )
+      const memorySleep = vi.fn(async () => {})
+      const memory = mkMemory()
+      const repository = buildRepository()
+      const { service: memoryService } = buildService(
+        memoryAdapter,
+        repository,
+        {
+          memories: [memory],
+          sleep: memorySleep,
+          random: () => 0.5,
+        },
+      )
+
+      await expect(
+        memoryService.embedMemory({
+          memory,
+          config: withRetry({ enabled: true, maxAttempts: 5 }),
+        }),
+      ).resolves.toBeNull()
+      expect(memoryAdapter.embedCalls).toBe(1)
+      expect(memorySleep).not.toHaveBeenCalled()
+      expect(repository.upsert).not.toHaveBeenCalled()
+    })
+
+    it.each([429, 503])(
+      "retries interactive transient errors with status %s up to min(maxAttempts, 2)",
+      async (status) => {
+        const adapter = createDeterministicEmbeddingProvider(
+          failWith("transient", status),
+        )
+        const sleep: (ms: number) => Promise<void> = vi.fn(async () => {})
+        const { service } = buildService(adapter, buildRepository(), {
+          sleep,
+          random: () => 0.5,
+        })
+
+        await expect(
+          service.embedQuery({
+            text: "consulta",
+            config: withRetry({ enabled: true, maxAttempts: 5 }),
+          }),
+        ).resolves.toBeNull()
+
+        expect(adapter.embedCalls).toBe(2)
+        expect(sleep).toHaveBeenCalledTimes(1)
+        expect(vi.mocked(sleep).mock.calls[0]?.[0]).toBe(250)
+      },
+    )
+
+    it("defaults to the interactive profile when embedTexts is called without one", async () => {
+      const adapter = createDeterministicEmbeddingProvider(
+        failWith("transient", 429),
+      )
+      const sleep: (ms: number) => Promise<void> = vi.fn(async () => {})
+      const { service } = buildService(adapter, buildRepository(), {
+        sleep,
+        random: () => 0.5,
+      })
+
+      await expect(
+        service.embedTexts({
+          texts: ["texto"],
+          config: withRetry({ enabled: true, maxAttempts: 5 }),
+        }),
+      ).resolves.toBeNull()
+
+      expect(adapter.embedCalls).toBe(2)
+      expect(vi.mocked(sleep).mock.calls.map((call) => call[0])).toEqual([250])
+    })
+
+    it("uses the full maxAttempts in the reindex profile", async () => {
+      const adapter = createDeterministicEmbeddingProvider(
+        failWith("transient", 429),
+      )
+      const sleep: (ms: number) => Promise<void> = vi.fn(async () => {})
+      const { service } = buildService(adapter, buildRepository(), {
+        sleep,
+        random: () => 0.5,
+      })
+
+      await expect(
+        service.embedTexts(
+          {
+            texts: ["texto"],
+            config: withRetry({ enabled: true, maxAttempts: 5 }),
+          },
+          { profile: "reindex" },
+        ),
+      ).resolves.toBeNull()
+
+      expect(adapter.embedCalls).toBe(5)
+      expect(sleep).toHaveBeenCalledTimes(4)
+    })
+
+    it("makes a single attempt when retries are disabled by the kill-switch", async () => {
+      const enabledAdapter = createDeterministicEmbeddingProvider(
+        failWith("transient", 429),
+      )
+      const enabled = buildService(enabledAdapter, buildRepository(), {
+        sleep: vi.fn(async () => {}),
+        random: () => 0.5,
+      }).service
+      await enabled.embedTexts(
+        {
+          texts: ["texto"],
+          config: withRetry({ enabled: true, maxAttempts: 5 }),
+        },
+        { profile: "reindex" },
+      )
+      expect(enabledAdapter.embedCalls).toBe(5)
+
+      const disabledAdapter = createDeterministicEmbeddingProvider(
+        failWith("transient", 429),
+      )
+      const disabledSleep = vi.fn(async () => {})
+      const disabled = buildService(disabledAdapter, buildRepository(), {
+        sleep: disabledSleep,
+        random: () => 0.5,
+      }).service
+      await expect(
+        disabled.embedTexts(
+          {
+            texts: ["texto"],
+            config: withRetry({ enabled: false, maxAttempts: 5 }),
+          },
+          { profile: "reindex" },
+        ),
+      ).resolves.toBeNull()
+      expect(disabledAdapter.embedCalls).toBe(1)
+      expect(disabledSleep).not.toHaveBeenCalled()
+    })
+
+    it("uses exact exponential backoff delays with deterministic neutral jitter", async () => {
+      vi.useFakeTimers()
+      const adapter = createDeterministicEmbeddingProvider(
+        failWith("transient", 429),
+      )
+      const sleep: (ms: number) => Promise<void> = vi.fn(async () => {})
+      const random = vi.fn(() => 0.5)
+      const { service } = buildService(adapter, buildRepository(), {
+        sleep,
+        random,
+      })
+
+      await expect(
+        service.embedTexts(
+          {
+            texts: ["texto"],
+            config: withRetry({ enabled: true, maxAttempts: 4 }),
+          },
+          { profile: "reindex" },
+        ),
+      ).resolves.toBeNull()
+
+      expect(adapter.embedCalls).toBe(4)
+      expect(vi.mocked(sleep).mock.calls.map((call) => call[0])).toEqual([
+        500, 1000, 2000,
+      ])
+      expect(random).toHaveBeenCalled()
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it("stops retrying when shouldStop becomes true between attempts", async () => {
+      const adapter = createDeterministicEmbeddingProvider(
+        failWith("transient", 429),
+      )
+      const sleep: (ms: number) => Promise<void> = vi.fn(async () => {})
+      const { service } = buildService(adapter, buildRepository(), {
+        sleep,
+        random: () => 0.5,
+      })
+
+      await expect(
+        service.embedTexts(
+          {
+            texts: ["texto"],
+            config: withRetry({ enabled: true, maxAttempts: 5 }),
+          },
+          { profile: "reindex", shouldStop: () => true },
+        ),
+      ).resolves.toBeNull()
+
+      expect(adapter.embedCalls).toBe(1)
+      expect(sleep).not.toHaveBeenCalled()
+    })
+
+    it("does not abort an in-flight interactive request at the deadline and skips retry afterwards", async () => {
+      vi.useFakeTimers()
+      const gate = deferred<never>()
+      const embed = vi.fn(async () => gate.promise)
+      const adapter = buildEmbedAdapter(embed)
+      const sleep: (ms: number) => Promise<void> = vi.fn(async () => {})
+      const { service } = buildService(adapter, buildRepository(), {
+        sleep,
+        random: () => 0.5,
+      })
+
+      let settled = false
+      const promise = service
+        .embedTexts({
+          texts: ["texto"],
+          config: withRetry({ enabled: true, maxAttempts: 5 }),
+        })
+        .finally(() => {
+          settled = true
+        })
+      await flushMicrotasks()
+      expect(embed).toHaveBeenCalledTimes(1)
+
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(settled).toBe(false)
+
+      gate.reject(
+        await makeEmbeddingError("transient", "rate limited", 429),
+      )
+      await expect(promise).resolves.toBeNull()
+      expect(embed).toHaveBeenCalledTimes(1)
+      expect(sleep).not.toHaveBeenCalled()
+    })
+
+    it("logs retry failures and success without leaking memory text, vectors or keys", async () => {
+      const sentinel = "S146_SECRET_MEMORY_TEXT"
+      const logger = buildLogger()
+      let calls = 0
+      const adapter = buildEmbedAdapter(async (input) => {
+        calls += 1
+        if (calls === 1) {
+          throw await makeEmbeddingError(
+            "transient",
+            `provider error ${sentinel}`,
+            503,
+          )
+        }
+        return fakeEmbed(input)
+      })
+      const { service } = buildService(adapter, buildRepository(), {
+        logger,
+        sleep: vi.fn(async () => {}),
+        random: () => 0.5,
+      })
+
+      const result = await service.embedTexts(
+        {
+          texts: [`${sentinel} dragon`],
+          config: withRetry({ enabled: true, maxAttempts: 3 }),
+        },
+        { profile: "reindex" },
+      )
+
+      expect(result).not.toBeNull()
+      expect(calls).toBe(2)
+
+      const allCalls = [
+        ...logger.debug.mock.calls,
+        ...logger.info.mock.calls,
+        ...logger.warn.mock.calls,
+        ...logger.error.mock.calls,
+      ]
+      const serialized = JSON.stringify(allCalls, (_key, value) =>
+        value instanceof Error
+          ? `${value.name}:${value.message}:${value.stack ?? ""}`
+          : value,
+      )
+      expect(serialized).not.toContain(sentinel)
+
+      const contexts = [
+        ...logger.debug.mock.calls,
+        ...logger.info.mock.calls,
+        ...logger.warn.mock.calls,
+      ]
+        .map((call) => call[1])
+        .filter(
+          (context): context is Record<string, unknown> =>
+            typeof context === "object" && context !== null,
+        )
+      expect(
+        contexts.some(
+          (context) =>
+            context.provider === config.provider &&
+            context.model === config.model &&
+            context.attempt !== undefined,
+        ),
+      ).toBe(true)
+      expect(
+        contexts.some(
+          (context) =>
+            context.kind === "transient" &&
+            context.httpStatus === 503 &&
+            context.attempt !== undefined,
+        ),
+      ).toBe(true)
     })
   })
 })

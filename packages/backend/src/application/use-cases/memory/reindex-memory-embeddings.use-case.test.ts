@@ -225,6 +225,8 @@ const buildUseCase = (params: {
   service?: ReturnType<typeof buildEmbeddingService>
   config?: typeof runtimeConfig | null
   storedSettings?: Record<string, string | null>
+  locality?: "local" | "remote" | null
+  remoteLimit?: number
 }) => {
   const conversationIds = Object.keys(params.conversations)
   const byConversation = new Map(Object.entries(params.conversations))
@@ -247,6 +249,12 @@ const buildUseCase = (params: {
     resolveConfig: vi.fn(async () =>
       "config" in params ? params.config ?? null : runtimeConfig,
     ),
+    ...(params.locality !== undefined
+      ? { resolveLocality: vi.fn(async () => params.locality ?? null) }
+      : {}),
+    ...(params.remoteLimit !== undefined
+      ? { resolveRemoteLimit: vi.fn(async () => params.remoteLimit!) }
+      : {}),
   })
   return {
     useCase,
@@ -559,5 +567,125 @@ describe("ReindexMemoryEmbeddingsUseCase", () => {
     await useCase.execute()
 
     expect(memoryRepository.findByIds).toHaveBeenCalledTimes(3)
+  })
+
+  it("forwards the reindex retry profile and shouldStop to embedTexts", async () => {
+    const conversationId = "conv-1"
+    const { useCase, service } = buildUseCase({
+      conversations: {
+        [conversationId]: [mkMemory(conversationId, 1)],
+      },
+    })
+    const shouldStop = vi.fn(() => false)
+
+    await useCase.execute({ shouldStop })
+
+    expect(service.embedTexts).toHaveBeenCalledWith(
+      expect.objectContaining({ texts: expect.any(Array) }),
+      expect.objectContaining({ profile: "reindex", shouldStop }),
+    )
+  })
+
+  describe("remote reindex memory limit", () => {
+    const conversationId = "conv-1"
+
+    it("truncates the last batch so a remote run processes exactly the limit", async () => {
+      const memories = Array.from({ length: 500 }, (_, index) =>
+        mkMemory(conversationId, index),
+      )
+      const { useCase, service, rows } = buildUseCase({
+        conversations: { [conversationId]: memories },
+        locality: "remote",
+        remoteLimit: 200,
+      })
+
+      const result = await useCase.execute()
+
+      expect(result).toEqual({
+        indexed: 200,
+        missing: 300,
+        failed: 0,
+        limitReached: true,
+      })
+      expect(result.indexed + result.failed).toBe(200)
+      expect(rows).toHaveLength(200)
+      expect(service.embedTexts).toHaveBeenCalledTimes(13)
+      const batchSizes = service.embedTexts.mock.calls.map(
+        (call) => call[0].texts.length,
+      )
+      expect(batchSizes.slice(0, 12)).toEqual(Array(12).fill(16))
+      expect(batchSizes[12]).toBe(8)
+    })
+
+    it("does not report limitReached when the limit exactly covers all pending memories", async () => {
+      const memories = Array.from({ length: 200 }, (_, index) =>
+        mkMemory(conversationId, index),
+      )
+      const { useCase, service } = buildUseCase({
+        conversations: { [conversationId]: memories },
+        locality: "remote",
+        remoteLimit: 200,
+      })
+
+      const result = await useCase.execute()
+
+      expect(result).toEqual({
+        indexed: 200,
+        missing: 0,
+        failed: 0,
+        limitReached: false,
+      })
+      expect(service.embedTexts).toHaveBeenCalledTimes(13)
+    })
+
+    it("does not apply the limit to a local target", async () => {
+      const memories = Array.from({ length: 40 }, (_, index) =>
+        mkMemory(conversationId, index),
+      )
+      const { useCase, service } = buildUseCase({
+        conversations: { [conversationId]: memories },
+        locality: "local",
+        remoteLimit: 5,
+      })
+
+      const result = await useCase.execute()
+
+      expect(result.indexed).toBe(40)
+      expect(result.failed).toBe(0)
+      expect(result.missing).toBe(0)
+      expect(result.limitReached ?? false).toBe(false)
+      expect(service.embedTexts).toHaveBeenCalledTimes(3)
+    })
+
+    it("reprocesses stale rows and charges them against the remote limit", async () => {
+      const memories = [
+        mkMemory(conversationId, 1),
+        mkMemory(conversationId, 2),
+        mkMemory(conversationId, 3),
+      ]
+      const rows = [
+        validRow(memories[0]!),
+        { ...validRow(memories[1]!), textHash: "stale" },
+      ]
+      const { useCase, service } = buildUseCase({
+        conversations: { [conversationId]: memories },
+        rows,
+        locality: "remote",
+        remoteLimit: 1,
+      })
+
+      const result = await useCase.execute()
+
+      expect(service.embedTexts).toHaveBeenCalledTimes(1)
+      expect(service.embedTexts.mock.calls[0]![0].texts).toEqual([
+        `${memories[1]!.title}\n${memories[1]!.description}`,
+      ])
+      expect(result).toEqual({
+        indexed: 1,
+        missing: 1,
+        failed: 0,
+        limitReached: true,
+      })
+    })
   })
 })

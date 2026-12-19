@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Embeddings**: automatic reindex retries for transient provider errors
+  (network, timeout, 408, 429 and 5xx) with bounded exponential backoff and
+  jitter, structured error classification (transient, permanent and invalid
+  response) and per-profile policies: interactive retrieval/eager calls stay
+  bounded with a short deadline and do not retry long timeouts, while background
+  reindex uses the full profile. Retry diagnostics are logged with
+  provider/model/attempt/error metadata only, never memory text, vectors or API
+  keys. Retrying is configurable globally in `settings`, the Embeddings section
+  and the UI (`embeddings_retry_enabled` and `embeddings_retry_max_attempts`),
+  with defaults of enabled and 3 attempts.
+- **Embeddings**: remote embedding target guardrails. Target locality is
+  resolved from the effective URL (instance URL, global URL or `OLLAMA_BASE_URL`)
+  rather than the provider name, and switching to a remote target that triggers
+  an automatic reindex now requires backend confirmation: the API responds with
+  `409` (`REMOTE_REINDEX_CONFIRMATION_REQUIRED`) and the pending memory count in
+  `details.pendingMemories`, and the new optional `confirmRemoteReindex` flag
+  (handled by the accessible confirmation dialog in the Embeddings section)
+  completes the switch. Remote reindexes are capped per run by
+  `embeddings_reindex_remote_limit` (default 200, editable in the Embeddings
+  section); a capped run finishes as `completed` with the remaining `missing`
+  count and `limitReached: true`, and the manual Reindex button continues from
+  there. DTO and settings fields are additive, no migration is required,
+  `EXPORT_SCHEMA_VERSION` stays unchanged and the existing retrieval/fallback
+  thresholds are untouched.
+
 ## [1.60.0] - 2026-12-19
 
 ### Added

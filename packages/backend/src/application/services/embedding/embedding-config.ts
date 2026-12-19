@@ -1,4 +1,11 @@
+import type { EmbeddingRetryConfig } from "@workspace/shared/types/embedding"
 import type { ProviderId } from "@workspace/shared/types/provider"
+import {
+  EMBEDDING_REINDEX_REMOTE_LIMIT,
+  EMBEDDING_RETRY,
+  clampEmbeddingMaxAttempts,
+  clampRemoteReindexLimit,
+} from "@workspace/shared/lib/embedding-guardrails"
 
 import type { SettingsRepository } from "../../../domain/ports/settings.repository"
 
@@ -8,6 +15,7 @@ export interface EmbeddingRuntimeConfig {
   providerInstanceId: string | null
   model: string
   dimension: number | null
+  retry?: EmbeddingRetryConfig
 }
 
 export const EMBEDDING_SETTINGS_KEYS = {
@@ -16,6 +24,9 @@ export const EMBEDDING_SETTINGS_KEYS = {
   modelOllama: "embeddings_model_ollama",
   modelOpenAICompatible: "embeddings_model_openai_compatible",
   dimension: "embeddings_dimension",
+  retryEnabled: "embeddings_retry_enabled",
+  retryMaxAttempts: "embeddings_retry_max_attempts",
+  reindexRemoteLimit: "embeddings_reindex_remote_limit",
 } as const
 
 export const EMBEDDING_MODEL_KEYS: Record<ProviderId, string> = {
@@ -34,6 +45,55 @@ export const parseEmbeddingDimension = (
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null
 }
 
+export const parseEmbeddingRetryEnabled = (
+  value: string | null | undefined,
+): boolean => {
+  if (value === null || value === undefined) return EMBEDDING_RETRY.enabledDefault
+  const normalized = value.trim().toLowerCase()
+  if (normalized === "true") return true
+  if (normalized === "false") return false
+  return EMBEDDING_RETRY.enabledDefault
+}
+
+const parseStoredInteger = (
+  value: string | null | undefined,
+): number | null => {
+  if (value === null || value === undefined) return null
+  const trimmed = value.trim()
+  if (!/^-?\d+$/.test(trimmed)) return null
+  const parsed = Number(trimmed)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+export const parseEmbeddingRetryMaxAttempts = (
+  value: string | null | undefined,
+): number => {
+  const parsed = parseStoredInteger(value)
+  return parsed === null
+    ? EMBEDDING_RETRY.defaultMaxAttempts
+    : clampEmbeddingMaxAttempts(parsed)
+}
+
+export const parseEmbeddingRemoteReindexLimit = (
+  value: string | null | undefined,
+): number => {
+  const parsed = parseStoredInteger(value)
+  return parsed === null
+    ? EMBEDDING_REINDEX_REMOTE_LIMIT.default
+    : clampRemoteReindexLimit(parsed)
+}
+
+export const readEmbeddingRetryConfig = (
+  stored: Record<string, string | null | undefined>,
+): EmbeddingRetryConfig => ({
+  enabled: parseEmbeddingRetryEnabled(
+    stored[EMBEDDING_SETTINGS_KEYS.retryEnabled],
+  ),
+  maxAttempts: parseEmbeddingRetryMaxAttempts(
+    stored[EMBEDDING_SETTINGS_KEYS.retryMaxAttempts],
+  ),
+})
+
 /**
  * Reads the active embedding target from `settings`. Returns `null` when the
  * feature is disabled or incomplete: in that case retrieval stays lexical and
@@ -48,6 +108,8 @@ export const resolveEmbeddingConfig = async (
     EMBEDDING_SETTINGS_KEYS.modelOllama,
     EMBEDDING_SETTINGS_KEYS.modelOpenAICompatible,
     EMBEDDING_SETTINGS_KEYS.dimension,
+    EMBEDDING_SETTINGS_KEYS.retryEnabled,
+    EMBEDDING_SETTINGS_KEYS.retryMaxAttempts,
   ])
 
   const providerRaw = stored[EMBEDDING_SETTINGS_KEYS.provider]
@@ -65,5 +127,6 @@ export const resolveEmbeddingConfig = async (
     dimension: parseEmbeddingDimension(
       stored[EMBEDDING_SETTINGS_KEYS.dimension],
     ),
+    retry: readEmbeddingRetryConfig(stored),
   }
 }
