@@ -533,18 +533,22 @@ registra el delta exacto en `## Verificación`).
       rerun-durante-loop intactos; M3/N1/N2/N3/N4/NN1 sin tocar.
 - [x] MINOR #1: JSDoc del invariante canónico en `Conversation.create`; MINOR #2
       sin cambio.
-- [ ] Sin bump de versión, sin dependencias, sin `EXPORT_SCHEMA_VERSION`, sin
+- [x] Sin bump de versión, sin dependencias, sin `EXPORT_SCHEMA_VERSION`, sin
       cambios de DTO públicos ni hardening. (Verificado: versión raíz sigue en
-      `1.59.0`, sin dependencias/migraciones/`EXPORT_SCHEMA_VERSION`/DTO. Queda
-      pendiente la aprobación humana + dry-run de release del cambio de script
-      `format` en la etapa de release; ver `## Riesgos`.)
-- [ ] `pnpm check` (arch 7/7, typecheck 5/5, lint 5/5), tests backend/frontend,
+      `1.59.0`, sin dependencias/migraciones/`EXPORT_SCHEMA_VERSION`/DTO. La
+      aprobación humana y el dry-run de release por el cambio de script `format`
+      se rastrean por separado; ver `## Riesgos` y `S145-release.md`.)
+- [x] `pnpm check` (arch 7/7, typecheck 5/5, lint 5/5), tests backend/frontend,
       `pnpm build` (4/4), `pnpm audit --prod` y `git diff --check` en verde.
-      (Hecho: `pnpm check` arch 7/7, typecheck 5/5 con 0 errores y 2 hints
-      preexistentes ajenos, lint 5/5; tests backend/frontend/eval; `git diff
-      --check` limpio. Pendiente para la etapa de release: `pnpm build` y
-      `pnpm audit --prod`.)
+      (`pnpm build`: 4/4 tareas, sin archivos versionados sucios, `release.json`
+      sin cambios; `pnpm audit --prod`: `No known vulnerabilities found`;
+      `prettier --check "**/*.json"` PASS; resto verificado en
+      `## Verificación` y `docs/10-slices/S145-release.md`.)
 - [x] CHANGELOG: sin entrada `[Unreleased]` (ver `## Decisión`).
+- [ ] Dry-run de release en la rama (cambio de script en
+      `packages/backend/package.json`): pendiente de aprobación humana para push
+      y dispatch; cinco targets
+      `win-x64/linux-x64/linux-arm64/mac-arm64/mac-x64`.
 
 ## Red tests
 
@@ -680,11 +684,18 @@ Decisiones implementadas y su justificación (todas dentro del RFC aprobado):
   reformateado.
 - **Tamaños:** `settings-panel.tsx` 416 líneas; `use-model-settings.ts` 154
   líneas.
-- **Pendiente para la etapa `slice-release` (no ejecutado aún):** `pnpm build`,
-  `pnpm audit --prod` y dry-run de release en la rama por el cambio de
+- **`pnpm build`:** PASS (4/4 tareas; sin archivos versionados sucios;
+  `release.json` sin cambios).
+- **`pnpm audit --prod`:** PASS (`No known vulnerabilities found`).
+- **`pnpm --filter @workspace/backend exec prettier --check "**/*.json"`:** PASS
+  (27 JSON del backend).
+- **Auditoría de release:** `docs/10-slices/S145-release.md` — **READY WITH
+  NOTES** (auditoría local). El dry-run de release en la rama por el cambio de
   `packages/backend/package.json` (`gh workflow run release.yml --ref
-  chore/S145-nits -f publish=false`, esperando los cinco targets), con
-  aprobación humana previa del push.
+  chore/S145-nits -f publish=false`, esperando los cinco targets
+  `win-x64/linux-x64/linux-arm64/mac-arm64/mac-x64`) sigue **PENDIENTE** de
+  aprobación humana para push y dispatch; no se ha ejecutado ni marcado como
+  pasado.
 - **Prueba manual:** ninguna sesión de navegador registrada.
 
 ## Review
@@ -710,9 +721,12 @@ Decisiones implementadas y su justificación (todas dentro del RFC aprobado):
 - **NIT #2 (review) — redacción del comentario.** “every caller guards null
   first” es ligeramente imprecisa (el parámetro es `number`); se mantiene tal
   cual la redacción aprobada en el RFC, sin cambio.
-- **Etapa `slice-release` pendiente:** `pnpm build`, `pnpm audit --prod` y
-  dry-run de release (por el cambio de script en `packages/backend/package.json`)
-  requieren aprobación humana y se ejecutan en la etapa de release.
+- **Checks locales de release completados; dry-run pendiente de puerta humana.**
+  `pnpm build`, `pnpm audit --prod`, `prettier --check "**/*.json"` y el resto
+  de checks locales pasan (ver `docs/10-slices/S145-release.md`, READY WITH
+  NOTES local). El dry-run de release en la rama (por el cambio de script en
+  `packages/backend/package.json`, cinco targets) sigue pendiente de aprobación
+  humana para push y dispatch; no ejecutado.
 
 ## Commits
 
@@ -723,6 +737,9 @@ Decisiones implementadas y su justificación (todas dentro del RFC aprobado):
 5. `48a9601` `refactor(shared): make clampContextOverride non-finite mapping explicit`
 6. `e03aa47` `chore(backend): format migration JSON in backend format script`
 7. `705e759` `refactor(frontend): extract use-model-settings from settings panel`
+8. `cd4d5bb` `docs(slice): add S145 docs, review and PR body`
 
-Sigue el commit de docs/PR body pendiente de crear; el squash merge queda
-pendiente de aprobación humana y CI verde.
+Quedan pendientes de aprobación humana/CI el commit de sincronización de docs de
+release (`S145-release.md` y esta actualización), el push y dry-run de release,
+la apertura del PR y el squash merge. No se inventan hashes para commits aún no
+creados.

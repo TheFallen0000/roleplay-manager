@@ -76,9 +76,9 @@ Contract: `docs/10-slices/S145-progress.md`. Review:
 ### Docs
 
 - Updated `docs/10-slices/S145-progress.md` (status, decisions, verification,
-  review, deferred, commits), added `docs/10-slices/S145-review.md` and this PR
-  body. `CHANGELOG.md` is intentionally untouched (no `[Unreleased]` entry per
-  the RFC decision).
+  review, deferred, commits), added `docs/10-slices/S145-review.md`,
+  `docs/10-slices/S145-release.md` and this PR body. `CHANGELOG.md` is
+  intentionally untouched (no `[Unreleased]` entry per the RFC decision).
 
 ## Contract and behavior notes
 
@@ -94,10 +94,11 @@ Contract: `docs/10-slices/S145-progress.md`. Review:
   would reformat ~420 pre-existing TS/TSX files drifted from Prettier. Do not
   run it as part of this PR; only the JSON files were formatted.
 - The `packages/backend/package.json` script change (no version or dependency
-  change) triggers the release-readiness rule: human approval for push and a
-  release dry-run (`gh workflow run release.yml --ref chore/S145-nits -f
-  publish=false`, expecting all five targets) are pending in the
-  `slice-release` stage.
+  change) triggers the release-readiness rule. Local release checks passed (see
+  `docs/10-slices/S145-release.md`, READY WITH NOTES local); the release dry-run
+  on the branch (`gh workflow run release.yml --ref chore/S145-nits -f
+  publish=false`, expecting all five targets) is pending human approval for push
+  and dispatch, and has not been run or marked as passed.
 - Review NIT #1 is recorded in `S145-progress.md` `Decisiones`: `buildUpdate()`
   returns `blocked: { maxTokens, window } | null` instead of the RFC's proposed
   boolean, a beneficial deviation that keeps the toast in the panel without
@@ -118,8 +119,15 @@ Contract: `docs/10-slices/S145-progress.md`. Review:
 - `git diff --check`: clean.
 - JSON semantic comparison vs HEAD for all 25 files: 0 semantic diffs;
   `_journal.json` ends with a newline.
-- Pending for the `slice-release` stage: `pnpm build`, `pnpm audit --prod` and
-  the release dry-run for the `package.json` script change.
+- `pnpm build`: PASS (4/4 tasks; no tracked files dirtied; `release.json`
+  unchanged).
+- `pnpm audit --prod`: PASS (`No known vulnerabilities found`).
+- `pnpm --filter @workspace/backend exec prettier --check "**/*.json"`: PASS
+  (27 backend JSON files).
+- Release audit: `docs/10-slices/S145-release.md` — READY WITH NOTES (local
+  audit). The release dry-run on the branch (for the `package.json` script
+  change) is pending human approval for push and dispatch; five targets
+  `win-x64`/`linux-x64`/`linux-arm64`/`mac-arm64`/`mac-x64`; not run/passed.
 - No manual browser session is recorded.
 
 ## Review
@@ -143,7 +151,10 @@ drift).
 - [x] Commits use the conventional style.
 - [x] No version bump, new dependency, migration/schema change,
       `EXPORT_SCHEMA_VERSION` change, public DTO change or schema hardening.
-- [ ] `pnpm build`, `pnpm audit --prod` and release dry-run (pending in
-      `slice-release`).
+- [x] `pnpm build` (4/4) and `pnpm audit --prod` (clean), plus
+      `prettier --check "**/*.json"`; see `docs/10-slices/S145-release.md`
+      (READY WITH NOTES local).
+- [ ] Release dry-run on branch (five targets) — pending human approval for
+      push/dispatch.
 - [ ] Human approval for push and release dry-run.
 - [ ] CI `Checks` green and squash merge (pending).
