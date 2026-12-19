@@ -159,8 +159,13 @@ import { GetEmbeddingConfigUseCase } from "../application/use-cases/memory/get-e
 import { ReindexMemoryEmbeddingsUseCase } from "../application/use-cases/memory/reindex-memory-embeddings.use-case"
 import { MemoryEmbeddingService } from "../application/services/embedding/memory-embedding.service"
 import { MemoryEmbeddingReindexService } from "../application/services/embedding/memory-embedding-reindex.service"
-import { resolveEmbeddingConfig } from "../application/services/embedding/embedding-config"
-import { EMBEDDING_SETTINGS_KEYS } from "../application/services/embedding/embedding-config"
+import {
+  EMBEDDING_SETTINGS_KEYS,
+  parseEmbeddingRemoteReindexLimit,
+  resolveEmbeddingConfig,
+  type EmbeddingRuntimeConfig,
+} from "../application/services/embedding/embedding-config"
+import { resolveEmbeddingTargetLocality } from "../application/services/embedding/embedding-target-locality"
 import { MemoryHybridRetrievalService } from "../application/services/memory-hybrid-retrieval.service"
 import { GenerateConversationTitleUseCase } from "../application/use-cases/conversation/generate-conversation-title.use-case"
 import { GetPromptContextUseCase } from "../application/use-cases/conversation/get-prompt-context.use-case"
@@ -426,11 +431,24 @@ export const buildContainer = ({
   const tokenCounter = new GptTokenizerCounter(tokenCalibration)
   const providerInstanceRepository: ProviderInstanceRepository =
     new DrizzleProviderInstanceRepository(database)
+  const resolveEmbeddingLocality = (
+    config: EmbeddingRuntimeConfig | null,
+  ) =>
+    resolveEmbeddingTargetLocality(config, {
+      ollamaBaseUrl,
+      settings,
+      providerInstanceRepository,
+    })
+  const resolveEmbeddingRemoteLimit = async (): Promise<number> =>
+    parseEmbeddingRemoteReindexLimit(
+      await settings.get(EMBEDDING_SETTINGS_KEYS.reindexRemoteLimit),
+    )
   const memoryEmbeddingService = new MemoryEmbeddingService({
     repository: embeddingRepository,
     registry: providerRegistry,
     providerInstanceRepository,
     memoryRepository,
+    logger,
   })
   const memoryHybridRetrieval = new MemoryHybridRetrievalService({
     embeddingService: memoryEmbeddingService,
@@ -443,6 +461,8 @@ export const buildContainer = ({
     embeddingService: memoryEmbeddingService,
     settings,
     resolveConfig: resolveEmbeddingTarget,
+    resolveLocality: resolveEmbeddingLocality,
+    resolveRemoteLimit: resolveEmbeddingRemoteLimit,
   })
   const memoryEmbeddingReindex = new MemoryEmbeddingReindexService({
     reindex: reindexMemoryEmbeddings,
@@ -454,6 +474,7 @@ export const buildContainer = ({
     settings,
     providerInstanceRepository,
     embeddingRepository,
+    resolveEmbeddingLocality,
   )
   const configureEmbedding = new ConfigureEmbeddingUseCase(
     settings,
@@ -465,6 +486,8 @@ export const buildContainer = ({
       onTargetCleared: () => {
         memoryEmbeddingReindex.cancel()
       },
+      resolveLocality: resolveEmbeddingLocality,
+      embeddingRepository,
     },
   )
   // Fire-and-forget: a provider failure never blocks or fails the save.

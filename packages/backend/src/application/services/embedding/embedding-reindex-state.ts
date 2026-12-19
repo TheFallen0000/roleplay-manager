@@ -28,6 +28,7 @@ export const createIdleEmbeddingReindexState =
     failed: 0,
     missing: null,
     errorCode: null,
+    limitReached: false,
   })
 
 const isNonNegativeInteger = (value: unknown): value is number =>
@@ -81,6 +82,12 @@ const coerceState = (json: string): EmbeddingReindexStateDTO | null => {
   ) {
     return null
   }
+  if (
+    candidate.limitReached !== undefined &&
+    typeof candidate.limitReached !== "boolean"
+  ) {
+    return null
+  }
   const target = readTarget(candidate.target)
   if (target === false) return null
 
@@ -93,6 +100,7 @@ const coerceState = (json: string): EmbeddingReindexStateDTO | null => {
     failed: candidate.failed,
     missing: candidate.missing as number | null,
     errorCode: candidate.errorCode as EmbeddingReindexErrorCode | null,
+    limitReached: candidate.limitReached === true,
   }
 }
 
@@ -136,4 +144,5 @@ export const serializeEmbeddingReindexState = (
     failed: state.failed,
     missing: state.missing,
     errorCode: state.errorCode,
+    ...(state.limitReached === true ? { limitReached: true } : {}),
   })

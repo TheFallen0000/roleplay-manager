@@ -241,7 +241,7 @@ describe("GetEmbeddingConfigUseCase", () => {
   })
 
   it("returns null locality and persisted guardrails when embeddings are disabled", async () => {
-    const { useCase, resolveLocality } = buildUseCase({
+    const { useCase } = buildUseCase({
       settings: {
         embeddings_retry_enabled: "false",
         embeddings_retry_max_attempts: "4",

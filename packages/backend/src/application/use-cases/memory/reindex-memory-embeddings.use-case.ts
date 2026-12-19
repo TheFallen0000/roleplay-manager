@@ -1,4 +1,6 @@
 import type { ReindexEmbeddingsResultDTO } from "@workspace/shared/types/embedding"
+import type { EmbeddingTargetLocality } from "@workspace/shared/types/embedding"
+import { clampRemoteReindexLimit } from "@workspace/shared/lib/embedding-guardrails"
 
 import type { ConversationRepository } from "../../../domain/ports/conversation.repository"
 import type {
@@ -27,6 +29,10 @@ export interface ReindexMemoryEmbeddingsDeps {
   settings: SettingsRepository
   /** Injectable reader; defaults to the settings-backed resolver. */
   resolveConfig?: () => Promise<EmbeddingRuntimeConfig | null>
+  resolveLocality?: (
+    config: EmbeddingRuntimeConfig,
+  ) => Promise<EmbeddingTargetLocality | null>
+  resolveRemoteLimit?: () => Promise<number>
 }
 
 export interface ReindexMemoryEmbeddingsOptions {
@@ -64,6 +70,14 @@ export class ReindexMemoryEmbeddingsUseCase {
       return { indexed: 0, missing, failed: 0 }
     }
 
+    const locality = this.deps.resolveLocality
+      ? await this.deps.resolveLocality(config)
+      : null
+    const remoteLimit =
+      locality === "remote" && this.deps.resolveRemoteLimit
+        ? clampRemoteReindexLimit(await this.deps.resolveRemoteLimit())
+        : null
+
     const result: ReindexEmbeddingsResultDTO = {
       indexed: 0,
       missing: 0,
@@ -71,6 +85,7 @@ export class ReindexMemoryEmbeddingsUseCase {
     }
     let dimension = config.dimension
     let stopped = false
+    let limitReached = false
 
     for (const conversation of conversations) {
       if (stopped) break
@@ -98,14 +113,32 @@ export class ReindexMemoryEmbeddingsUseCase {
         (memory) => missingIds.has(memory.id) || staleIds.has(memory.id),
       )
 
-      for (let start = 0; start < candidates.length; start += BATCH_SIZE) {
+      let cursor = 0
+      while (cursor < candidates.length) {
         if (options.shouldStop?.()) {
           stopped = true
           break
         }
 
-        const batch = candidates.slice(start, start + BATCH_SIZE)
-        const embedded = await this.tryEmbed(batch, config, dimension)
+        let batchSize = Math.min(BATCH_SIZE, candidates.length - cursor)
+        if (remoteLimit !== null) {
+          const processed = result.indexed + result.failed
+          if (processed >= remoteLimit) {
+            limitReached = true
+            stopped = true
+            break
+          }
+          batchSize = Math.min(batchSize, remoteLimit - processed)
+        }
+
+        const batch = candidates.slice(cursor, cursor + batchSize)
+        cursor += batchSize
+        const embedded = await this.tryEmbed(
+          batch,
+          config,
+          dimension,
+          options.shouldStop,
+        )
         if (!embedded || embedded.vectors.length !== batch.length) {
           result.failed += batch.length
           options.onProgress?.({
@@ -179,6 +212,9 @@ export class ReindexMemoryEmbeddingsUseCase {
       dimension,
     })
     result.missing = status.missing
+    if (remoteLimit !== null) {
+      result.limitReached = limitReached
+    }
 
     return result
   }
@@ -206,15 +242,19 @@ export class ReindexMemoryEmbeddingsUseCase {
     memories: Memory[],
     config: EmbeddingRuntimeConfig,
     dimension: number | null,
+    shouldStop?: () => boolean,
   ): Promise<{ vectors: Float32Array[]; dimension: number } | null> {
     if (memories.length === 0) return { vectors: [], dimension: dimension ?? 0 }
     try {
-      return await this.deps.embeddingService.embedTexts({
-        texts: memories.map(
-          (memory) => `${memory.title}\n${memory.description}`,
-        ),
-        config: { ...config, dimension },
-      })
+      return await this.deps.embeddingService.embedTexts(
+        {
+          texts: memories.map(
+            (memory) => `${memory.title}\n${memory.description}`,
+          ),
+          config: { ...config, dimension },
+        },
+        { profile: "reindex", shouldStop },
+      )
     } catch {
       return null
     }

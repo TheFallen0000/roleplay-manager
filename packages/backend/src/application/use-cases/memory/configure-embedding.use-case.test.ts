@@ -40,14 +40,14 @@ const buildSettings = (
 ): SettingsRepository => {
   const values = new Map<string, string | null>(Object.entries(stored))
   const settings: SettingsRepository = {
-    get: vi.fn(async (key) => values.get(key) ?? null),
+    get: vi.fn(async (key: string) => values.get(key) ?? null),
     getMany: vi.fn(async (keys: string[]) =>
       Object.fromEntries(keys.map((key) => [key, values.get(key) ?? null])),
     ),
-    set: vi.fn(async (key, value) => {
+    set: vi.fn(async (key: string, value: string) => {
       values.set(key, value)
     }),
-    setMany: vi.fn(async (entries) => {
+    setMany: vi.fn(async (entries: Record<string, string>) => {
       for (const [key, value] of Object.entries(entries)) {
         values.set(key, value)
       }

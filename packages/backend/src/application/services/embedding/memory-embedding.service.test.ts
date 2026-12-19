@@ -513,7 +513,7 @@ describe("MemoryEmbeddingService", () => {
       const adapter = createDeterministicEmbeddingProvider(
         failTransientlyBeforeSuccess(2),
       )
-      const sleep = vi.fn(async () => {})
+      const sleep: (ms: number) => Promise<void> = vi.fn(async () => {})
       const { service } = buildService(adapter, buildRepository(), {
         sleep,
         random: () => 0.5,
@@ -543,7 +543,7 @@ describe("MemoryEmbeddingService", () => {
         const adapter = createDeterministicEmbeddingProvider(
           failWith(kind, httpStatus),
         )
-        const sleep = vi.fn(async () => {})
+        const sleep: (ms: number) => Promise<void> = vi.fn(async () => {})
         const { service } = buildService(adapter, buildRepository(), {
           sleep,
           random: () => 0.5,
@@ -616,7 +616,7 @@ describe("MemoryEmbeddingService", () => {
         const adapter = createDeterministicEmbeddingProvider(
           failWith("transient", status),
         )
-        const sleep = vi.fn(async () => {})
+        const sleep: (ms: number) => Promise<void> = vi.fn(async () => {})
         const { service } = buildService(adapter, buildRepository(), {
           sleep,
           random: () => 0.5,
@@ -639,7 +639,7 @@ describe("MemoryEmbeddingService", () => {
       const adapter = createDeterministicEmbeddingProvider(
         failWith("transient", 429),
       )
-      const sleep = vi.fn(async () => {})
+      const sleep: (ms: number) => Promise<void> = vi.fn(async () => {})
       const { service } = buildService(adapter, buildRepository(), {
         sleep,
         random: () => 0.5,
@@ -660,7 +660,7 @@ describe("MemoryEmbeddingService", () => {
       const adapter = createDeterministicEmbeddingProvider(
         failWith("transient", 429),
       )
-      const sleep = vi.fn(async () => {})
+      const sleep: (ms: number) => Promise<void> = vi.fn(async () => {})
       const { service } = buildService(adapter, buildRepository(), {
         sleep,
         random: () => 0.5,
@@ -723,7 +723,7 @@ describe("MemoryEmbeddingService", () => {
       const adapter = createDeterministicEmbeddingProvider(
         failWith("transient", 429),
       )
-      const sleep = vi.fn(async () => {})
+      const sleep: (ms: number) => Promise<void> = vi.fn(async () => {})
       const random = vi.fn(() => 0.5)
       const { service } = buildService(adapter, buildRepository(), {
         sleep,
@@ -752,7 +752,7 @@ describe("MemoryEmbeddingService", () => {
       const adapter = createDeterministicEmbeddingProvider(
         failWith("transient", 429),
       )
-      const sleep = vi.fn(async () => {})
+      const sleep: (ms: number) => Promise<void> = vi.fn(async () => {})
       const { service } = buildService(adapter, buildRepository(), {
         sleep,
         random: () => 0.5,
@@ -777,7 +777,7 @@ describe("MemoryEmbeddingService", () => {
       const gate = deferred<never>()
       const embed = vi.fn(async () => gate.promise)
       const adapter = buildEmbedAdapter(embed)
-      const sleep = vi.fn(async () => {})
+      const sleep: (ms: number) => Promise<void> = vi.fn(async () => {})
       const { service } = buildService(adapter, buildRepository(), {
         sleep,
         random: () => 0.5,

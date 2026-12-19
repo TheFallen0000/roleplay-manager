@@ -1,29 +1,50 @@
 import { createHash } from "node:crypto"
 
+import { EMBEDDING_RETRY } from "@workspace/shared/lib/embedding-guardrails"
+import type { EmbedResult } from "@workspace/shared/types/embedding"
+
 import type { EmbeddingRepository, MemoryEmbeddingRecord } from "../../../domain/ports/embedding.repository"
+import type { Logger } from "../../../domain/ports/logger.port"
 import type { MemoryRepository } from "../../../domain/ports/memory.repository"
 import type { ProviderInstanceRepository } from "../../../domain/ports/provider-instance.repository"
 import type {
   ProviderPort,
   ProviderRegistry,
 } from "../../../domain/ports/provider.port"
-import { EmbeddingUnavailableError } from "../../../domain/errors"
+import {
+  EmbeddingProviderError,
+  EmbeddingUnavailableError,
+} from "../../../domain/errors"
 import type { Memory } from "../../../domain/entities/memory.entity"
 
 import type { EmbeddingRuntimeConfig } from "./embedding-config"
 import { isProviderId } from "./embedding-config"
+import {
+  EMBEDDING_RETRY_PROFILES,
+  computeEmbeddingRetryDelay,
+  isRetryableEmbeddingErrorForProfile,
+  type EmbeddingRetryProfile,
+} from "./embedding-retry"
 
 export interface MemoryEmbeddingServiceDeps {
   repository: EmbeddingRepository
   registry: ProviderRegistry
   providerInstanceRepository: ProviderInstanceRepository
   memoryRepository: MemoryRepository
+  logger?: Logger
+  sleep?: (ms: number) => Promise<void>
+  random?: () => number
 }
 
 export interface EmbedTextsResult {
   vectors: Float32Array[]
   dimension: number
   model?: string
+}
+
+export interface EmbedTextsOptions {
+  profile?: EmbeddingRetryProfile
+  shouldStop?: () => boolean
 }
 
 /**
@@ -43,37 +64,80 @@ export class MemoryEmbeddingService {
       .digest("hex")
   }
 
-  async embedTexts(input: {
-    texts: string[]
-    config: EmbeddingRuntimeConfig
-  }): Promise<EmbedTextsResult | null> {
+  async embedTexts(
+    input: {
+      texts: string[]
+      config: EmbeddingRuntimeConfig
+    },
+    options: EmbedTextsOptions = {},
+  ): Promise<EmbedTextsResult | null> {
     if (input.texts.length === 0) return { vectors: [], dimension: 0 }
 
+    let adapter: ProviderPort | null
     try {
-      const adapter = await this.resolveAdapter(input.config)
-      if (!adapter || typeof adapter.embed !== "function") return null
-
-      const result = await adapter.embed({
-        texts: input.texts,
-        model: input.config.model,
-      })
-      const vectors = result.vectors.map((vector) => normalize(vector))
-      const dimension =
-        result.dimension > 0
-          ? result.dimension
-          : (vectors[0]?.length ?? 0)
-      if (vectors.length !== input.texts.length) return null
-      if (dimension <= 0) return null
-      return {
-        vectors,
-        dimension,
-        ...(result.model ? { model: result.model } : {}),
-      }
+      adapter = await this.resolveAdapter(input.config)
     } catch {
-      // ProviderError, ProviderTimeoutError and provider-specific failures all
-      // degrade to "no vector" without reaching the caller.
       return null
     }
+    if (!adapter || typeof adapter.embed !== "function") return null
+
+    const profile = options.profile ?? "interactive"
+    const policy = EMBEDDING_RETRY_PROFILES[profile]
+    const retryConfig = input.config.retry ?? {
+      enabled: EMBEDDING_RETRY.enabledDefault,
+      maxAttempts: EMBEDDING_RETRY.defaultMaxAttempts,
+    }
+    const configuredAttempts = Math.max(1, retryConfig.maxAttempts)
+    const maxAttempts = !retryConfig.enabled
+      ? 1
+      : profile === "interactive"
+        ? Math.min(configuredAttempts, 2)
+        : configuredAttempts
+    const startedAt = Date.now()
+    const sleep =
+      this.deps.sleep ??
+      ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
+    const random = this.deps.random ?? Math.random
+
+    let attempt = 0
+    while (attempt < maxAttempts) {
+      attempt += 1
+      try {
+        const result = await adapter.embed({
+          texts: input.texts,
+          model: input.config.model,
+        })
+        const parsed = this.parseEmbedResult(result, input.texts)
+        if (attempt > 1) {
+          this.deps.logger?.debug("Embedding succeeded after retry", {
+            provider: input.config.provider,
+            model: input.config.model,
+            attempt,
+            maxAttempts,
+          })
+        }
+        return parsed
+      } catch (error) {
+        this.logFailedAttempt(input.config, attempt, maxAttempts, error)
+        if (
+          attempt >= maxAttempts ||
+          !isRetryableEmbeddingErrorForProfile(error, profile) ||
+          options.shouldStop?.()
+        ) {
+          return null
+        }
+        const delay = computeEmbeddingRetryDelay(profile, attempt, random)
+        if (
+          policy.deadlineMs !== null &&
+          Date.now() + delay > startedAt + policy.deadlineMs
+        ) {
+          return null
+        }
+        await sleep(delay)
+        if (options.shouldStop?.()) return null
+      }
+    }
+    return null
   }
 
   async embedMemory(input: {
@@ -138,6 +202,92 @@ export class MemoryEmbeddingService {
       return null
     }
     return vector
+  }
+
+  private parseEmbedResult(
+    result: EmbedResult,
+    texts: string[],
+  ): EmbedTextsResult {
+    if (!result || !Array.isArray(result.vectors)) {
+      throw new EmbeddingProviderError(
+        "invalid-response",
+        "The embedding provider returned a malformed result.",
+        null,
+      )
+    }
+    if (result.vectors.length !== texts.length) {
+      throw new EmbeddingProviderError(
+        "invalid-response",
+        "The embedding provider returned a mismatched number of vectors.",
+        null,
+      )
+    }
+    if (
+      !result.vectors.every(
+        (vector) =>
+          Array.isArray(vector) &&
+          vector.length > 0 &&
+          vector.every(
+            (value) => typeof value === "number" && Number.isFinite(value),
+          ),
+      )
+    ) {
+      throw new EmbeddingProviderError(
+        "invalid-response",
+        "The embedding provider returned a malformed vector.",
+        null,
+      )
+    }
+    const vectors = result.vectors.map((vector) => normalize(vector))
+    const dimension =
+      result.dimension > 0 ? result.dimension : (vectors[0]?.length ?? 0)
+    if (dimension <= 0) {
+      throw new EmbeddingProviderError(
+        "invalid-response",
+        "The embedding provider returned an empty vector.",
+        null,
+      )
+    }
+    if (
+      result.dimension > 0 &&
+      vectors.some((vector) => vector.length !== result.dimension)
+    ) {
+      throw new EmbeddingProviderError(
+        "invalid-response",
+        "The embedding provider returned mismatched vector dimensions.",
+        null,
+      )
+    }
+    return {
+      vectors,
+      dimension,
+      ...(result.model ? { model: result.model } : {}),
+    }
+  }
+
+  private logFailedAttempt(
+    config: EmbeddingRuntimeConfig,
+    attempt: number,
+    maxAttempts: number,
+    error: unknown,
+  ): void {
+    if (!this.deps.logger) return
+    const details =
+      error instanceof EmbeddingProviderError
+        ? {
+            errorClass: error.name,
+            code: error.code,
+            kind: error.kind,
+            httpStatus: error.httpStatus,
+          }
+        : { errorClass: error instanceof Error ? error.name : "Error" }
+    this.deps.logger.warn("Embedding attempt failed", {
+      provider: config.provider,
+      model: config.model,
+      attempt,
+      maxAttempts,
+      ...details,
+    })
   }
 
   private async resolveAdapter(

@@ -12,6 +12,7 @@ import {
   ProviderError,
   ProviderTimeoutError,
 } from "../../primary/middlewares/error-handler"
+import { EmbeddingProviderError } from "../../../../domain/errors"
 import type { Logger } from "../../../../domain/ports/logger.port"
 import type { ProviderPort } from "../../../../domain/ports/provider.port"
 import type { GenerateOptions, PromptContext, StreamChunk } from "../../../../domain/value-objects/prompt-context"
@@ -275,8 +276,28 @@ export class OpenAICompatibleAdapter implements ProviderPort {
         model: input.model,
         input: input.texts,
       })
-      const vectors = response.data.map((entry) =>
-        normalizeEmbedding(entry.embedding as number[]),
+      const data = (response as { data?: unknown } | null)?.data
+      if (
+        !Array.isArray(data) ||
+        data.length !== input.texts.length ||
+        !data.every((entry) => {
+          const embedding =
+            typeof entry === "object" && entry !== null
+              ? (entry as { embedding?: unknown }).embedding
+              : undefined
+          return isValidEmbeddingVector(embedding)
+        })
+      ) {
+        throw new EmbeddingProviderError(
+          "invalid-response",
+          "OpenAI-compatible embeddings returned an invalid payload.",
+          null,
+        )
+      }
+      const vectors = data.map((entry) =>
+        normalizeEmbedding(
+          (entry as { embedding: number[] }).embedding,
+        ),
       )
       return {
         vectors,
@@ -284,12 +305,52 @@ export class OpenAICompatibleAdapter implements ProviderPort {
         dimension: vectors[0]?.length ?? 0,
       }
     } catch (error) {
-      if (error instanceof ProviderTimeoutError) throw error
-      throw new ProviderError(
-        "PROVIDER_CONNECTION_FAILED",
-        `OpenAI-compatible embeddings failed: ${(error as Error).message}`,
+      if (error instanceof EmbeddingProviderError) throw error
+      throw this.translateEmbeddingError(error)
+    }
+  }
+
+  private translateEmbeddingError(error: unknown): EmbeddingProviderError {
+    const message = `OpenAI-compatible embeddings failed: ${(error as Error)?.message ?? "unknown error"}`
+    const errorClasses = OpenAI as unknown as Record<string, unknown>
+    const isInstanceOf = (name: string): boolean => {
+      const ErrorClass = errorClasses[name]
+      return (
+        typeof ErrorClass === "function" &&
+        error instanceof (ErrorClass as new (...args: never[]) => Error)
       )
     }
+    const status = this.errorStatus(error)
+
+    if (
+      isInstanceOf("APIConnectionTimeoutError") ||
+      isInstanceOf("APIConnectionError")
+    ) {
+      return new EmbeddingProviderError("transient", message, null)
+    }
+    if (isInstanceOf("RateLimitError")) {
+      return new EmbeddingProviderError("transient", message, status ?? 429)
+    }
+    if (isInstanceOf("InternalServerError")) {
+      return new EmbeddingProviderError("transient", message, status ?? null)
+    }
+    if (
+      isInstanceOf("BadRequestError") ||
+      isInstanceOf("AuthenticationError") ||
+      isInstanceOf("PermissionDeniedError") ||
+      isInstanceOf("NotFoundError")
+    ) {
+      return new EmbeddingProviderError("permanent", message, status ?? null)
+    }
+    if (typeof status === "number") {
+      const transient = status === 408 || status === 429 || status >= 500
+      return new EmbeddingProviderError(
+        transient ? "transient" : "permanent",
+        message,
+        status,
+      )
+    }
+    return new EmbeddingProviderError("permanent", message, null)
   }
 
   async *generateStreaming(
@@ -428,6 +489,13 @@ export class OpenAICompatibleAdapter implements ProviderPort {
     return message.includes("stream_options") || message.includes("include_usage")
   }
 }
+
+const isValidEmbeddingVector = (value: unknown): value is number[] =>
+  Array.isArray(value) &&
+  value.length > 0 &&
+  value.every(
+    (entry) => typeof entry === "number" && Number.isFinite(entry),
+  )
 
 const normalizeEmbedding = (vector: readonly number[]): number[] => {
   const norm = Math.sqrt(
