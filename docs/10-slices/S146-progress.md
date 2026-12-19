@@ -1,8 +1,8 @@
 # S146 — Guardrails del reindex de embeddings: reintentos con backoff y límite de coste/ventana remoto
 
-**Estado:** En progreso
+**Estado:** Completado
 **Inicio:** 2026-12-19
-**Fin:** —
+**Fin:** 2026-12-19
 
 > `Draft` → `Aprobado` → `En progreso` → `Completado`.
 > Solo el usuario cambia `Draft` a `Aprobado`.
@@ -855,6 +855,11 @@ bloquean el slice ni su merge:
 9. `f62af79` `feat(frontend): add embedding guardrail controls and remote confirmation`
 10. `463b216` `docs(slice): add S146 review report`
 11. `516c5c0` `docs(slice): update S146 docs, changelog and PR body`
+12. `01b4d53` `docs(slice): record S146 release readiness`
+13. `472c6b9` `feat(embeddings): add reindex retries and remote cost guardrails (#195)` (squash merge en `master`)
 
-Los commits de la auditoría de release (`S146-release.md` y actualización de
-checks) y los de ship/cierre serán posteriores en la rama.
+PR **#195** merged vía squash merge en `472c6b9` (`master` limpio; rama
+`feat/S146-embedding-guardrails` borrada). Checks de CI `Checks` verdes antes
+del merge. Sin bump de versión, tag ni release (`1.60.0` intacta); la entrada
+queda bajo `[Unreleased]`. Este cierre documental se integra mediante un PR de
+solo documentación.
