@@ -146,8 +146,10 @@ Contract: `docs/10-slices/S146-progress.md`. Test plan:
   passed**.
 - `pnpm --filter @workspace/backend eval`: **7 files / 150 tests passed**
   (S136/S137/S142 parity).
-- Pending release checks (not yet run): `pnpm build`, `pnpm audit --prod`,
-  `git diff --check`.
+- `pnpm build`: **4/4 tasks successful**; `pnpm audit --prod`: no known
+  vulnerabilities; `git diff --check`: clean; `git status`: clean.
+- Release readiness audit: `docs/10-slices/S146-release.md` (READY WITH NOTES,
+  no release dry-run required).
 - No manual browser session is recorded.
 
 ## Notes
@@ -185,5 +187,5 @@ Contract: `docs/10-slices/S146-progress.md`. Test plan:
 - [x] Commits use the conventional style.
 - [x] No version bump, new dependency, migration/schema change or
       `EXPORT_SCHEMA_VERSION` change.
-- [ ] Release checks (`pnpm build`, `pnpm audit --prod`, `git diff --check`)
-      pending.
+- [x] Release checks (`pnpm build`, `pnpm audit --prod`, `git diff --check`)
+      pass; audit recorded in `docs/10-slices/S146-release.md`.

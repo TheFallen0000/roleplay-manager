@@ -587,12 +587,11 @@ Decisiones confirmadas por el usuario (2026-12-19); son definitivas:
       `pendingMemories`; aviso «límite alcanzado; pulsa Reindexar para continuar»
       en `EmbeddingReindexStatus` cuando `limitReached`; i18n en/es tuteo; ≤500
       líneas; aislamiento de features; sin secretos.
-- [ ] Tests/evals deterministas sin red; `pnpm check`, tests backend/frontend,
+- [x] Tests/evals deterministas sin red; `pnpm check`, tests backend/frontend,
       `pnpm build`, `pnpm audit --prod` y `pnpm eval` en verde; fallback léxico
       bit-igual (regresión S136/S137) y escenario target-change S142 sin cambios.
-      Verificado `pnpm check`, suites backend/frontend y eval; `pnpm build` y
-      `pnpm audit --prod` quedan pendientes de la etapa de release checks (no se
-      han ejecutado todavía).
+      Verificado también `git diff --check` y `git status` limpio en la auditoría
+      de release (`docs/10-slices/S146-release.md`, READY WITH NOTES).
 - [x] `CHANGELOG` bajo `[Unreleased]` en inglés; sin bump de versión ni release
       (`1.60.0` intacta).
 
@@ -793,13 +792,13 @@ en el diff:
   tests passed**.
 - **`pnpm --filter @workspace/backend eval`:** **7 archivos / 150 tests passed**
   (paridad S136/S137/S142).
-- **`pnpm build`:** pendiente (etapa de release checks; no ejecutado todavía).
-- **`pnpm audit --prod`:** pendiente (etapa de release checks; no ejecutado
-  todavía).
-- **`git diff --check`:** pendiente (etapa de release checks; no ejecutado
-  todavía).
-- **Release dry-run:** no aplica salvo cambios de packaging/lockfile (no hay
-  cambios de dependencias ni de `package.json`).
+- **`pnpm build`:** **4/4 tareas** correctas (website cache hit con `Saved release
+  1.59.0`; sin archivos sucios).
+- **`pnpm audit --prod`:** `No known vulnerabilities found`.
+- **`git diff --check`:** sin salida, exit 0.
+- **Release dry-run:** no aplica (sin cambios de `package.json`, lockfile,
+  dependencias, módulos nativos ni packaging); auditoría completa en
+  `docs/10-slices/S146-release.md` (READY WITH NOTES).
 - **Prueba manual:** ninguna sesión de navegador registrada.
 
 ## Review
@@ -855,7 +854,7 @@ bloquean el slice ni su merge:
 8. `e8d2eee` `feat(backend): add embedding retries and remote reindex guardrails`
 9. `f62af79` `feat(frontend): add embedding guardrail controls and remote confirmation`
 10. `463b216` `docs(slice): add S146 review report`
+11. `516c5c0` `docs(slice): update S146 docs, changelog and PR body`
 
-Los commits de documentación de cierre (este `S146-progress.md`, `CHANGELOG.md`
-y `S146-pr-body.md`) y los de release/shypend serán posteriores en la rama y
-no se listan aquí con hash inventado.
+Los commits de la auditoría de release (`S146-release.md` y actualización de
+checks) y los de ship/cierre serán posteriores en la rama.
