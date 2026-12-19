@@ -1,13 +1,15 @@
 # S144 — Release readiness
 
-**Estado:** READY WITH NOTES
+**Estado:** MERGED (auditoría READY WITH NOTES)
 **Rama:** `feat/S144-context-ux`
 **HEAD auditado:** `c6a80b0` (`feat(context): add section overrides and explicit threshold 80`)
 **Base:** `master` (commits de la slice: `5698fcd` test, `c6a80b0` feat)
+**Merge:** `be622f2` (PR #185) el 2026-12-19; cierre docs `8809949` (PR #186)
 **Fecha:** 2026-12-19
 **Alcance del informe:** auditoría previa a push/PR/merge. No hizo push, merge,
 tag, bump ni publish; los cambios documentales (`CHANGELOG.md` y `S144-*.md`)
-siguen sin commitear.
+estaban sin commitear al auditar y se commitearon en `135d64c`. El estado final
+se actualizó después de los PR #185 y #186.
 
 ## Resultado de comandos
 
@@ -45,8 +47,11 @@ siguen sin commitear.
   (`Saved release 1.59.0`) pero `packages/website/src/data/release.json` **no quedó
   modificado** (`git diff --stat` vacío): el snapshot versionado ya coincide con
   `1.59.0`. No hay archivo generado sucio que restaurar.
-- `CHANGELOG.md` modificado y los cuatro documentos de slice están pendientes de
-  commit; `docs/10-slices/S144-release.md` (este informe) se añade como untracked.
+- `CHANGELOG.md` modificado y los cuatro documentos de slice estaban pendientes de
+  commit; `docs/10-slices/S144-release.md` (este informe) se añadía como untracked.
+- **Resuelto:** `CHANGELOG.md` y los documentos de slice se commitearon en
+  `135d64c`, se mergearon en `be622f2` (PR #185) y el cierre documental quedó en
+  `8809949` (PR #186).
 
 ## Release dry-run
 
@@ -78,13 +83,11 @@ No se ha lanzado ningún workflow ni consultado ningún run de release.
 - **Criterios de contrato, persistencia, API, UI, paridad, eval y CHANGELOG:**
   marcados `[x]` en `docs/10-slices/S144-progress.md` y coherentes con el diff y
   la evidencia de tests/eval/build/audit.
-- **Criterio de checks (`S144-progress.md:516`):** sigue como `[ ]` porque
-  textualmente indicaba "pendientes de la auditoría de release". Esta auditoría
-  deja `pnpm check`, tests backend/frontend, eval, `pnpm build` y
-  `pnpm audit --prod` en verde, por lo que el criterio queda satisfecho; el
-  orquestador/docs debe marcarlo al cerrar (no se editó por ser read-only).
-- **`S144-pr-body.md`:** quedan `[ ]` los ítems de `pnpm build`/`pnpm audit --prod`
-  (ya verdes aquí) y la aprobación humana para push/merge.
+- **Criterio de checks (`S144-progress.md:516`):** marcado `[x]`; `pnpm check`,
+  tests backend/frontend, eval, `pnpm build` y `pnpm audit --prod` quedaron en
+  verde en esta auditoría y en la CI del PR #185.
+- **`S144-pr-body.md`:** todos los ítems marcados `[x]`, incluida la aprobación
+  humana; la CI `Checks` del PR #185 pasó y el merge fue squash en `be622f2`.
 - **Release/bump:** fuera de alcance; sin bump ni release.
 
 ## Review y deuda
@@ -107,7 +110,8 @@ Ninguna afecta a release readiness ni requiere cambios antes de push/merge.
 - `pnpm check` reutilizó caché de Turbo en typecheck y lint (5/5 en cada uno);
   `check:arch` corrió en vivo (7/7). Los tests, eval y build sí ejecutaron.
 - `release.json` no quedó sucio tras el build; no hay nada que restaurar.
-- Los cambios documentales (`CHANGELOG.md`, `S144-*.md`) están sin commitear.
+- Los cambios documentales (`CHANGELOG.md`, `S144-*.md`) se commitearon en
+  `135d64c` y se mergearon en `be622f2` (PR #185); el cierre quedó en `8809949`.
 - Sin dry-run de release: no cambia `package.json`, lockfile, dependencias,
   empaquetado ni módulos nativos.
 - No se creó tag, release ni bump; entradas bajo `[Unreleased]` para el próximo
@@ -115,9 +119,9 @@ Ninguna afecta a release readiness ni requiere cambios antes de push/merge.
 
 ## Conclusión
 
-**READY WITH NOTES.** Todos los checks de release pasan (arquitectura 7/7,
-typecheck/lint 5/5, backend 193/1451, eval 7/150, frontend 101/564, build 4/4,
-audit limpio, `git diff --check` limpio), el alcance está contenido y no aplica
-el dry-run de release. Notas no bloqueantes: observaciones del review y checklist
-documental (`S144-progress.md:516`, PR body) pendiente de marcar por el
-orquestador. No se hizo push, merge, tag, bump ni publish.
+**READY WITH NOTES → MERGED.** Todos los checks de release pasan (arquitectura
+7/7, typecheck/lint 5/5, backend 193/1451, eval 7/150, frontend 101/564, build
+4/4, audit limpio, `git diff --check` limpio), el alcance está contenido y no
+aplica el dry-run de release. El PR #185 se mergeó en `be622f2` el 2026-12-19
+con CI verde (2m45s); el cierre documental está en `8809949` (PR #186). No se
+creó tag, release ni bump de versión.
