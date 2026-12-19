@@ -1,14 +1,18 @@
 # S145 — Release readiness
 
-**Estado:** READY WITH NOTES (dry-run de release **PENDIENTE** de aprobación humana)
-**Rama:** `chore/S145-nits`
-**HEAD auditado:** `cd4d5bb` (`docs(slice): add S145 docs, review and PR body`)
+**Estado:** READY — local, dry-run y CI **PASS**; **squash merge pendiente de aprobación humana**
+**Rama:** `chore/S145-nits` (pusheada, tracking `origin/chore/S145-nits`)
+**HEAD auditado:** `cd4d5bb` (`docs(slice): add S145 docs, review and PR body`); commit con CI verde registrado: `6dc5d35`
+**PR:** #188 — `chore(cleanup): close S144/S143 review nits` — https://github.com/TheFallen0000/roleplay-manager/pull/188 (`mergeStateStatus`: **CLEAN** en la auditoría post-push)
 **Base:** `master` en `b4468de` (`docs(slice): correct S144 closeout status (#187)`)
 **Fecha:** 2026-12-19
-**Alcance del informe:** auditoría local previa a push/PR/merge. No se hizo push,
-no se lanzó el workflow de release, no se creó PR, tag ni release, y no se hizo
-merge ni bump de versión. El dry-run de release queda como puerta humana
-**PENDIENTE** (ver abajo); no se ha ejecutado ni marcado como pasado.
+**Actualización post-push:** 2026-12-19 (ver `## Actualización post-push`)
+**Alcance del informe:** auditoría local inicial previa a push/PR/merge. En el
+momento de esa auditoría no se había hecho push, no se había lanzado el
+workflow de release, no se había creado PR, tag ni release, y no se había hecho
+merge ni bump de versión. El dry-run de release quedó entonces **PENDIENTE** y
+no ejecutado. El estado posterior a push/PR/dry-run/CI se registra en
+`## Actualización post-push`.
 
 ## Resultado de comandos
 
@@ -39,20 +43,46 @@ merge ni bump de versión. El dry-run de release queda como puerta humana
   `packages/website/src/data/release.json` **no quedó modificado** (el snapshot
   versionado ya coincide con `1.59.0`); no hay nada que restaurar ni que dejar
   sucio para el orquestador.
-- La rama sigue siendo solo local (sin tracking/upstream); no se ha hecho push.
+- En la auditoría local inicial la rama era solo local (sin
+  tracking/upstream); tras la aprobación humana se pusheó (ver
+  `## Actualización post-push`).
 
-## Release dry-run
+## Actualización post-push (2026-12-19)
 
-**PENDIENTE de aprobación humana.** El diff toca
+- **Push:** aprobación humana concedida; `chore/S145-nits` pusheada y con
+  tracking `origin/chore/S145-nits`.
+- **PR:** #188 abierto, título `chore(cleanup): close S144/S143 review nits`,
+  https://github.com/TheFallen0000/roleplay-manager/pull/188;
+  `mergeStateStatus` **CLEAN** en el momento de esta auditoría.
+- **Release dry-run:** ejecutado en la rama con
+  `gh workflow run release.yml --repo TheFallen0000/roleplay-manager --ref chore/S145-nits -f publish=false`
+  → run `50523010426`
+  (https://github.com/TheFallen0000/roleplay-manager/actions/runs/50523010426)
+  completado **success** (`publish=false`; job de publish omitido). Jobs:
+  `Decide what to do` ✓; `Quality gates` ✓ (incluye tests de backend/frontend);
+  `Package win-x64` ✓; `Package linux-x64` ✓; `Package linux-arm64` ✓;
+  `Package mac-arm64` ✓; `Package mac-x64` ✓. **Los cinco targets pasaron.**
+- **CI `Checks`:** PR #188, run `50523017431`
+  (https://github.com/TheFallen0000/roleplay-manager/actions/runs/50523017431)
+  completado **success** (job `Checks` en verde, ~2m5s) en el commit
+  `6dc5d35`. **Nota:** un commit posterior solo de docs re-dispara CI; hay que
+  verificar que el run final quede verde antes del merge.
+- **Pendiente única:** aprobación humana del **squash merge** de PR #188 y
+  borrado de la rama. Sin bump de versión, tag, release ni publish.
+
+## Release dry-run (auditoría local inicial — PENDIENTE entonces)
+
+**Estado en la auditoría local inicial: PENDIENTE de aprobación humana** (ya
+ejecutado y superado; ver `## Actualización post-push`). El diff toca
 `packages/backend/package.json` (solo el script `format`, sin cambio de versión
 ni de dependencias), lo que según `AGENTS.md`/slice-workflow activa la regla de
 release-readiness: hace falta aprobación humana del push y ejecutar el dry-run
 de release en la rama, esperando los cinco targets (`win-x64`, `linux-x64`,
 `linux-arm64`, `mac-arm64`, `mac-x64`).
 
-La rama **no está pusheada** y el push no está aprobado; por tanto **no se ha
-lanzado** el workflow. Comandos exactos a ejecutar una vez aprobados el push y
-el dry-run:
+En el momento de la auditoría local inicial la rama **no estaba pusheada** y el
+push no estaba aprobado; por tanto **no se había lanzado** el workflow.
+Comandos exactos a ejecutar una vez aprobados el push y el dry-run:
 
 ```sh
 gh workflow run release.yml --repo TheFallen0000/roleplay-manager --ref chore/S145-nits -f publish=false
@@ -66,7 +96,9 @@ gh run watch <run-id> --repo TheFallen0000/roleplay-manager
 ```
 
 Debe completarse con los cinco targets: `win-x64`, `linux-x64`, `linux-arm64`,
-`mac-arm64` y `mac-x64`. Estado: **no ejecutado / no pasado todavía**.
+`mac-arm64` y `mac-x64`. Estado en la auditoría local inicial: **no ejecutado /
+no pasado todavía** (resultado posterior en `## Actualización post-push`: run
+`50523010426` success, cinco targets en verde).
 
 ## Comprobaciones de alcance
 
@@ -126,31 +158,40 @@ menores, sin bloqueo:
   `pnpm audit --prod`, `git diff --check` y `prettier --check "**/*.json"` en
   verde; paridad de evaluaciones 7/150; sin bump/dependencias/CHANGELOG/
   migraciones/`EXPORT_SCHEMA_VERSION`.
-- **Dry-run de release:** **PENDIENTE** de aprobación humana para push y
-  dispatch; no marcado como pasado.
-- **PR/merge:** pendientes de aprobación humana; el slice no hace bump, tag,
-  release ni publish.
+- **Dry-run de release:** **PASS** en la etapa post-push: run `50523010426`
+  completado success con `publish=false` (publish omitido) y los cinco targets
+  (`win-x64`, `linux-x64`, `linux-arm64`, `mac-arm64`, `mac-x64`) en verde.
+  En la auditoría local inicial estaba pendiente de aprobación humana.
+- **PR/merge:** PR #188 abierto (`mergeStateStatus` CLEAN); CI `Checks` verde
+  (run `50523017431`, commit `6dc5d35`; verificar el run final tras el commit
+  de docs). Queda pendiente la aprobación humana del **squash merge** y borrado
+  de rama; el slice no hace bump, tag, release ni publish.
 
 ## Puertas humanas abiertas
 
-- [ ] Aprobación humana del **push** de `chore/S145-nits`.
-- [ ] Aprobación humana y ejecución del **dry-run de release** en la rama
-      (`gh workflow run release.yml --repo TheFallen0000/roleplay-manager --ref chore/S145-nits -f publish=false`),
-      esperando los cinco targets (`win-x64`, `linux-x64`, `linux-arm64`,
-      `mac-arm64`, `mac-x64`).
-- [ ] Aprobación para abrir/actualizar el PR y para el **merge**.
-- [ ] CI `Checks` verde en el PR.
-- [ ] **Squash merge** y borrado de la rama.
+- [x] Aprobación humana del **push** de `chore/S145-nits` — concedida y
+      ejecutada (`origin/chore/S145-nits`).
+- [x] Aprobación humana y ejecución del **dry-run de release** en la rama
+      (`gh workflow run release.yml --repo TheFallen0000/roleplay-manager --ref chore/S145-nits -f publish=false`)
+      — run `50523010426` success, `publish=false` (publish omitido), cinco
+      targets (`win-x64`, `linux-x64`, `linux-arm64`, `mac-arm64`, `mac-x64`)
+      en verde.
+- [x] **PR abierto:** #188 (`mergeStateStatus` CLEAN).
+- [x] **CI `Checks` verde:** run `50523017431` success (~2m5s) en `6dc5d35`
+      (re-verificar el run final verde tras el commit solo de docs).
+- [ ] Aprobación humana del **squash merge** de PR #188 y **borrado de la rama**.
 - **No aplica en esta slice:** bump de versión, tag, release o publish; el
   lote de release se prepara aparte.
 
 ## Conclusión
 
-**READY WITH NOTES (auditoría local).** Todos los checks locales pasan y el
-alcance está contenido: solo cambia el script `format` de
-`packages/backend/package.json` (sin versión ni dependencias), 25 JSON de
-migraciones con semántica idéntica, cambios funcionales acotados y docs; raíz
-en `1.59.0`; `CHANGELOG.md` intacto; árbol limpio tras el build. Queda
-**PENDIENTE** la aprobación humana del push y el dry-run de release en la rama
-(cinco targets), seguido de PR, CI y squash merge. No se creó tag ni release, no
-se hizo bump ni publish.
+**READY.** Los checks locales, el dry-run de release (run `50523010426`,
+`publish=false`, cinco targets) y la CI `Checks` (run `50523017431`) están en
+verde; PR #188 está abierto y `mergeStateStatus` CLEAN. El alcance está
+contenido: solo cambia el script `format` de `packages/backend/package.json`
+(sin versión ni dependencias), 25 JSON de migraciones con semántica idéntica,
+cambios funcionales acotados y docs; raíz en `1.59.0`; `CHANGELOG.md` intacto;
+árbol limpio tras el build. Queda **PENDIENTE** únicamente la aprobación humana
+del **squash merge** de PR #188 y el borrado de la rama (con la nota de
+verificar el run final de CI tras el commit de docs). No se creó tag ni release,
+no se hizo bump ni publish.

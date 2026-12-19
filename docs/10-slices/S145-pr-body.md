@@ -96,9 +96,8 @@ Contract: `docs/10-slices/S145-progress.md`. Review:
 - The `packages/backend/package.json` script change (no version or dependency
   change) triggers the release-readiness rule. Local release checks passed (see
   `docs/10-slices/S145-release.md`, READY WITH NOTES local); the release dry-run
-  on the branch (`gh workflow run release.yml --ref chore/S145-nits -f
-  publish=false`, expecting all five targets) is pending human approval for push
-  and dispatch, and has not been run or marked as passed.
+  on the branch passed: run `50523010426` **success** with `publish=false`
+  (publish skipped) and all five targets passed.
 - Review NIT #1 is recorded in `S145-progress.md` `Decisiones`: `buildUpdate()`
   returns `blocked: { maxTokens, window } | null` instead of the RFC's proposed
   boolean, a beneficial deviation that keeps the toast in the panel without
@@ -125,9 +124,20 @@ Contract: `docs/10-slices/S145-progress.md`. Review:
 - `pnpm --filter @workspace/backend exec prettier --check "**/*.json"`: PASS
   (27 backend JSON files).
 - Release audit: `docs/10-slices/S145-release.md` — READY WITH NOTES (local
-  audit). The release dry-run on the branch (for the `package.json` script
-  change) is pending human approval for push and dispatch; five targets
-  `win-x64`/`linux-x64`/`linux-arm64`/`mac-arm64`/`mac-x64`; not run/passed.
+  audit).
+- PR #188: `https://github.com/TheFallen0000/roleplay-manager/pull/188`
+  (`chore(cleanup): close S144/S143 review nits`).
+- Release dry-run on the branch: run `50523010426`
+  (`https://github.com/TheFallen0000/roleplay-manager/actions/runs/50523010426`)
+  **success** with `publish=false` (publish skipped); all five targets
+  `win-x64`/`linux-x64`/`linux-arm64`/`mac-arm64`/`mac-x64` passed and Quality
+  gates + backend/frontend tests passed.
+- CI `Checks` on PR #188: run `50523017431`
+  (`https://github.com/TheFallen0000/roleplay-manager/actions/runs/50523017431`)
+  **success** (~2m5s) at commit `6dc5d35`. The docs sync commit re-triggers CI;
+  final CI verification before merge is pending.
+- Pending: human approval for squash merge of PR #188 and branch deletion. No
+  bump/tag/release/publish.
 - No manual browser session is recorded.
 
 ## Review
@@ -154,7 +164,9 @@ drift).
 - [x] `pnpm build` (4/4) and `pnpm audit --prod` (clean), plus
       `prettier --check "**/*.json"`; see `docs/10-slices/S145-release.md`
       (READY WITH NOTES local).
-- [ ] Release dry-run on branch (five targets) — pending human approval for
-      push/dispatch.
-- [ ] Human approval for push and release dry-run.
-- [ ] CI `Checks` green and squash merge (pending).
+- [x] Release dry-run on branch (run `50523010426`, five targets passed,
+      `publish=false`).
+- [x] Human approval for push and release dry-run.
+- [ ] CI `Checks` green on final commit (re-run after docs sync; initial run
+      `50523017431` passed on `6dc5d35`).
+- [ ] Squash merge of PR #188 and branch deletion (pending human approval).

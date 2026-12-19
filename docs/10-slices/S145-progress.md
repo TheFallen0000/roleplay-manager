@@ -545,10 +545,13 @@ registra el delta exacto en `## Verificación`).
       `prettier --check "**/*.json"` PASS; resto verificado en
       `## Verificación` y `docs/10-slices/S145-release.md`.)
 - [x] CHANGELOG: sin entrada `[Unreleased]` (ver `## Decisión`).
-- [ ] Dry-run de release en la rama (cambio de script en
-      `packages/backend/package.json`): pendiente de aprobación humana para push
-      y dispatch; cinco targets
-      `win-x64/linux-x64/linux-arm64/mac-arm64/mac-x64`.
+- [x] Dry-run de release en la rama (cambio de script en
+      `packages/backend/package.json`): run `50523010426` **success** con
+      `publish=false` (publish skipped); cinco targets
+      `win-x64/linux-x64/linux-arm64/mac-arm64/mac-x64` pasaron.
+- [x] CI `Checks` verde (run `50523017431`, success, ~2m5s, commit `6dc5d35`);
+      el commit de sincronización de docs re-dispara CI y se re-verifica sobre el
+      commit final antes del merge.
 
 ## Red tests
 
@@ -690,12 +693,21 @@ Decisiones implementadas y su justificación (todas dentro del RFC aprobado):
 - **`pnpm --filter @workspace/backend exec prettier --check "**/*.json"`:** PASS
   (27 JSON del backend).
 - **Auditoría de release:** `docs/10-slices/S145-release.md` — **READY WITH
-  NOTES** (auditoría local). El dry-run de release en la rama por el cambio de
-  `packages/backend/package.json` (`gh workflow run release.yml --ref
-  chore/S145-nits -f publish=false`, esperando los cinco targets
-  `win-x64/linux-x64/linux-arm64/mac-arm64/mac-x64`) sigue **PENDIENTE** de
-  aprobación humana para push y dispatch; no se ha ejecutado ni marcado como
-  pasado.
+  NOTES** (auditoría local).
+- **Push y PR:** rama `chore/S145-nits` pusheada a origin; PR **#188** abierto
+  (`https://github.com/TheFallen0000/roleplay-manager/pull/188`, título
+  `chore(cleanup): close S144/S143 review nits`).
+- **Dry-run de release en la rama:** run **`50523010426`** (`https://github.com/TheFallen0000/roleplay-manager/actions/runs/50523010426`)
+  **success** con `publish=false` (publish skipped); los cinco targets
+  `win-x64/linux-x64/linux-arm64/mac-arm64/mac-x64` pasaron y Quality gates +
+  backend/frontend tests pasaron.
+- **CI `Checks` del PR #188:** run **`50523017431`**
+  (`https://github.com/TheFallen0000/roleplay-manager/actions/runs/50523017431`)
+  **success** (~2m5s) en el commit `6dc5d35`. El commit de sincronización de docs
+  re-dispara CI; la verificación final de CI sobre el commit final queda
+  pendiente antes del merge.
+- **Pendiente:** aprobación humana para el squash merge del PR #188 y borrado de
+  la rama. Sin bump/tag/release/publish.
 - **Prueba manual:** ninguna sesión de navegador registrada.
 
 ## Review
@@ -721,12 +733,13 @@ Decisiones implementadas y su justificación (todas dentro del RFC aprobado):
 - **NIT #2 (review) — redacción del comentario.** “every caller guards null
   first” es ligeramente imprecisa (el parámetro es `number`); se mantiene tal
   cual la redacción aprobada en el RFC, sin cambio.
-- **Checks locales de release completados; dry-run pendiente de puerta humana.**
-  `pnpm build`, `pnpm audit --prod`, `prettier --check "**/*.json"` y el resto
-  de checks locales pasan (ver `docs/10-slices/S145-release.md`, READY WITH
-  NOTES local). El dry-run de release en la rama (por el cambio de script en
-  `packages/backend/package.json`, cinco targets) sigue pendiente de aprobación
-  humana para push y dispatch; no ejecutado.
+- **Checks locales, dry-run y CI completados; merge pendiente de aprobación
+  humana.** `pnpm build`, `pnpm audit --prod`, `prettier --check "**/*.json"` y el
+  resto de checks locales pasan (ver `docs/10-slices/S145-release.md`, READY WITH
+  NOTES local). El dry-run de release en la rama (run `50523010426`, cinco
+  targets) y el CI `Checks` inicial (run `50523017431`) pasaron. Queda pendiente
+  de aprobación humana el squash merge del PR #188 y el borrado de la rama; CI
+  se re-verifica tras el commit de sincronización de docs.
 
 ## Commits
 
@@ -739,7 +752,9 @@ Decisiones implementadas y su justificación (todas dentro del RFC aprobado):
 7. `705e759` `refactor(frontend): extract use-model-settings from settings panel`
 8. `cd4d5bb` `docs(slice): add S145 docs, review and PR body`
 
-Quedan pendientes de aprobación humana/CI el commit de sincronización de docs de
-release (`S145-release.md` y esta actualización), el push y dry-run de release,
-la apertura del PR y el squash merge. No se inventan hashes para commits aún no
-creados.
+PR **#188** abierto (`https://github.com/TheFallen0000/roleplay-manager/pull/188`);
+dry-run de release (run `50523010426`) y CI `Checks` inicial (run `50523017431`)
+en verde. Quedan pendientes de aprobación humana el commit de sincronización de
+docs de release (`S145-release.md` y esta actualización), la re-verificación final
+de CI sobre ese commit y el squash merge del PR #188 (más borrado de rama). No se
+inventan hashes para commits aún no creados.
