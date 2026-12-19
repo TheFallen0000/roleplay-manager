@@ -9,7 +9,10 @@ import {
   DEFAULT_COMPACTION_THRESHOLD,
 } from "@workspace/shared/lib/compaction"
 import {
+  canonicalizeCompactionExplicit,
+  clampContextOverride,
   normalizeContextPolicy,
+  type ContextOverrideSection,
   type ContextPolicyId,
 } from "@workspace/shared/lib/context-policy"
 import {
@@ -32,6 +35,10 @@ export interface ConversationProps {
   contextWindow?: number | null
   workingWindow?: number | null
   compactionThreshold?: number
+  compactionThresholdExplicit?: boolean
+  memoryOverride?: number | null
+  summaryOutputOverride?: number | null
+  summaryMemoryOverride?: number | null
   contextPolicy?: ContextPolicyId
   temperature: number
   maxTokens: number
@@ -63,18 +70,40 @@ export const DEFAULT_MEMORY_DECAY = {
   speed: 10,
 }
 
+const normalizeOverride = (
+  section: ContextOverrideSection,
+  value: number | null | undefined,
+): number | null =>
+  value === null || value === undefined
+    ? null
+    : clampContextOverride(section, value)
+
 export class Conversation {
   private constructor(private readonly props: ConversationProps) {}
 
   static create(props: ConversationProps): Conversation {
+    const compaction = canonicalizeCompactionExplicit(
+      clampCompactionThreshold(
+        props.compactionThreshold ?? DEFAULT_COMPACTION_THRESHOLD,
+      ),
+      props.compactionThresholdExplicit ?? false,
+    )
     return new Conversation({
       ...props,
       contextWindow: clampContextWindow(props.contextWindow),
       // Kept as a nullable passthrough: 0/negative must reach the resolver so
       // it can fall back instead of looking like a valid net window.
       workingWindow: props.workingWindow ?? null,
-      compactionThreshold: clampCompactionThreshold(
-        props.compactionThreshold ?? DEFAULT_COMPACTION_THRESHOLD,
+      compactionThreshold: compaction.threshold,
+      compactionThresholdExplicit: compaction.explicit,
+      memoryOverride: normalizeOverride("memory", props.memoryOverride),
+      summaryOutputOverride: normalizeOverride(
+        "summaryOutput",
+        props.summaryOutputOverride,
+      ),
+      summaryMemoryOverride: normalizeOverride(
+        "summaryMemory",
+        props.summaryMemoryOverride,
       ),
       contextPolicy: normalizeContextPolicy(props.contextPolicy),
       maxTokens: clampOutputTokens(props.maxTokens),
@@ -105,6 +134,10 @@ export class Conversation {
   get contextWindow(): number | null { return this.props.contextWindow ?? null }
   get workingWindow(): number | null { return this.props.workingWindow ?? null }
   get compactionThreshold(): number { return this.props.compactionThreshold ?? DEFAULT_COMPACTION_THRESHOLD }
+  get compactionThresholdExplicit(): boolean { return this.props.compactionThresholdExplicit === true }
+  get memoryOverride(): number | null { return this.props.memoryOverride ?? null }
+  get summaryOutputOverride(): number | null { return this.props.summaryOutputOverride ?? null }
+  get summaryMemoryOverride(): number | null { return this.props.summaryMemoryOverride ?? null }
   get contextPolicy(): ContextPolicyId { return normalizeContextPolicy(this.props.contextPolicy) }
   get temperature(): number { return this.props.temperature }
   get maxTokens(): number { return this.props.maxTokens }
@@ -141,6 +174,22 @@ export class Conversation {
     return new Conversation({
       ...this.props,
       contextPolicy: normalizeContextPolicy(policy),
+      updatedAt: new Date(),
+    })
+  }
+
+  withCompactionThreshold(
+    threshold: number,
+    explicit: boolean,
+  ): Conversation {
+    const canonical = canonicalizeCompactionExplicit(
+      clampCompactionThreshold(threshold),
+      explicit,
+    )
+    return new Conversation({
+      ...this.props,
+      compactionThreshold: canonical.threshold,
+      compactionThresholdExplicit: canonical.explicit,
       updatedAt: new Date(),
     })
   }

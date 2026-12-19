@@ -8,7 +8,7 @@ import { Conversation } from "../../domain/entities/conversation.entity"
 import { Memory } from "../../domain/entities/memory.entity"
 import { MemoryDecayPolicy } from "../../domain/value-objects/memory-decay-policy"
 import { PromptContextBuilderImpl } from "../../infrastructure/adapters/secondary/prompt-context-builder/prompt-context-builder.impl"
-import { selectMemoriesForPrompt } from "./memory-retrieval.service"
+import { resolveMemoryBudget, selectMemoriesForPrompt } from "./memory-retrieval.service"
 
 const now = new Date("2026-11-21T12:00:00.000Z")
 
@@ -558,7 +558,7 @@ describe("selectMemoriesForPrompt context policy budgets", () => {
 
   const policyConversation = (
     policy: Policy,
-    overrides: { contextWindow?: number | null } = {},
+    overrides: { contextWindow?: number | null; memoryOverride?: number | null } = {},
   ): Conversation =>
     Conversation.create({
       id: "conv-1",
@@ -581,6 +581,9 @@ describe("selectMemoriesForPrompt context policy budgets", () => {
       stopSequences: [],
       memoryProposalMode: "auto",
       contextPolicy: policy,
+      ...("memoryOverride" in overrides
+        ? { memoryOverride: overrides.memoryOverride }
+        : {}),
       createdAt: now,
       updatedAt: now,
     })
@@ -607,6 +610,19 @@ describe("selectMemoriesForPrompt context policy budgets", () => {
     expect(
       select({ conversation: policyConversation("deep"), memories: [] }).budget,
     ).toBe(1_440)
+  })
+
+  it("resolveMemoryBudget applies memoryOverride and treats null as the policy", () => {
+    const overridden = policyConversation("balanced", {
+      memoryOverride: 1_500,
+    })
+    expect(resolveMemoryBudget(overridden)).toBe(1_500)
+    expect(
+      select({ conversation: overridden, memories: [] }).budget,
+    ).toBe(1_500)
+
+    const policy = policyConversation("balanced", { memoryOverride: null })
+    expect(resolveMemoryBudget(policy)).toBe(960)
   })
 
   it("clamps the memory budget to each policy min and max", () => {

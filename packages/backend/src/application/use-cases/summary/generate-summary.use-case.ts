@@ -191,6 +191,11 @@ export class GenerateSummaryUseCase {
       contextWindow: conversation.contextWindow,
       workingWindow: null,
       maxTokens: null,
+      overrides: {
+        memory: conversation.memoryOverride,
+        summaryOutput: conversation.summaryOutputOverride,
+        summaryMemory: conversation.summaryMemoryOverride,
+      },
     })
     const summaryMaxTokens =
       options.maxTokens !== undefined

@@ -1,4 +1,5 @@
 import {
+  hasExplicitCompactionThreshold,
   resolveContextBudget,
   resolveEffectiveCompaction,
 } from "@workspace/shared/lib/context-policy"
@@ -171,6 +172,11 @@ export class ContextCompiler {
       contextWindow: input.conversation.contextWindow,
       workingWindow: input.conversation.workingWindow,
       maxTokens: input.conversation.maxTokens,
+      overrides: {
+        memory: input.conversation.memoryOverride,
+        summaryOutput: input.conversation.summaryOutputOverride,
+        summaryMemory: input.conversation.summaryMemoryOverride,
+      },
     })
     // The plan owns the reply reserve: a caller fallback must not inflate the
     // manifest beyond the conversation's own maximum, but a smaller caller
@@ -181,7 +187,13 @@ export class ContextCompiler {
     const compaction = resolveEffectiveCompaction({
       policy: input.conversation.contextPolicy,
       compactionThreshold: input.conversation.compactionThreshold,
+      compactionThresholdExplicit:
+        input.conversation.compactionThresholdExplicit,
     })
+    const compactionExplicit = hasExplicitCompactionThreshold(
+      input.conversation.compactionThreshold,
+      input.conversation.compactionThresholdExplicit,
+    )
 
     const tokenEstimate = counter
       ? estimateContextWithCounter({
@@ -241,11 +253,13 @@ export class ContextCompiler {
         summaryMemory: plan.summaryMemoryBudget,
         compactionThreshold: compaction.threshold,
         compactionTarget: compaction.target,
+        ...(plan.overrides ? { overrides: plan.overrides } : {}),
       },
       compaction: {
         needed: input.compaction.needed,
         applied: input.compaction.applied,
         threshold: compaction.threshold,
+        explicit: compactionExplicit,
       },
       summary: {
         id: input.summary?.id ?? null,

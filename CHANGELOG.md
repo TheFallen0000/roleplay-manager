@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Context**: per-conversation manual overrides for memory, summary output and
+  summary memory (`memoryOverride`, `summaryOutputOverride`,
+  `summaryMemoryOverride`; `null` follows the policy, `0` disables the section)
+  with policy override precedence, per-field reset and range validation.
+  Compaction can now store an explicit threshold flag, so a hand-picked 80 wins
+  over the `fast`/`deep` defaults while legacy 80 values still mean "use
+  policy". The additive migration `0024_context_overrides` adds the columns and
+  backfills the flag; exports, imports, branches and settings templates preserve
+  the new fields (`EXPORT_SCHEMA_VERSION` stays 1), the conversation settings
+  DTO, manifest and context budget expose the applied resolutions, and the
+  History panel adds the override controls plus policy/manual and clipped
+  indicators.
 - **Memory**: changing the embedding target (provider, instance or active model)
   now queues a single background reindex with persisted progress in `settings`,
   restart recovery, per-memory failure counts and the S137 result contract; the

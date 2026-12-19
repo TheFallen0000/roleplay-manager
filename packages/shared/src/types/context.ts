@@ -64,6 +64,12 @@ export interface ContextManifestMemorySelectionDTO {
   reason: MemorySelectionReason
 }
 
+export interface ContextBudgetOverrideResolutionDTO {
+  requested: number
+  applied: number
+  clipped: boolean
+}
+
 export interface ContextBudgetDTO {
   window: number | null
   outputReserve: number
@@ -72,6 +78,11 @@ export interface ContextBudgetDTO {
   summaryMemory: number
   compactionThreshold: number
   compactionTarget: number
+  overrides?: {
+    memory?: ContextBudgetOverrideResolutionDTO
+    summaryOutput?: ContextBudgetOverrideResolutionDTO
+    summaryMemory?: ContextBudgetOverrideResolutionDTO
+  }
 }
 
 export interface ContextManifestDTO {
@@ -93,6 +104,7 @@ export interface ContextManifestDTO {
     needed: boolean
     applied: boolean
     threshold: number
+    explicit: boolean
   }
   summary: {
     id: string | null

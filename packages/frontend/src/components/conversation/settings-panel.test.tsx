@@ -93,6 +93,10 @@ const baseConversation = (overrides: Partial<ConversationDetail> = {}): Conversa
   contextWindow: null,
   workingWindow: null,
   compactionThreshold: 80,
+  compactionThresholdExplicit: false,
+  memoryOverride: null,
+  summaryOutputOverride: null,
+  summaryMemoryOverride: null,
   contextPolicy: "balanced",
   temperature: null,
   maxTokens: null,
@@ -319,13 +323,21 @@ describe("SettingsPanel", () => {
     expect((screen.getByLabelText("Max tokens") as HTMLInputElement).value).toBe("2048")
   })
 
-  it("saves the compaction threshold from the Historia dialog", async () => {
+  it("saves the compaction threshold from the Historia dialog in manual mode", async () => {
     renderPanel()
     await openSection("Historia")
 
     await userEvent.click(screen.getByRole("button", { name: /Resúmenes/ }))
 
     const threshold = await screen.findByLabelText(/Umbral/)
+    const policySwitch = screen.getByRole("switch", {
+      name: "Usar política para el umbral",
+    })
+    expect(policySwitch).toBeChecked()
+    expect(threshold).toBeDisabled()
+
+    await userEvent.click(policySwitch)
+    expect(threshold).toBeEnabled()
     fireEvent.change(threshold, { target: { value: "60" } })
 
     await userEvent.click(screen.getByRole("button", { name: "Aplicar cambios" }))
@@ -333,6 +345,59 @@ describe("SettingsPanel", () => {
     await waitFor(() => {
       expect(mocks.updateConversationSettings).toHaveBeenCalledWith("conv-1", {
         compactionThreshold: 60,
+        compactionThresholdExplicit: true,
+      })
+    })
+  })
+
+  it("resets the compaction threshold to use the policy", async () => {
+    renderPanel({
+      current: baseConversation({
+        compactionThreshold: 85,
+        compactionThresholdExplicit: true,
+      }),
+    })
+    await openSection("Historia")
+    await userEvent.click(screen.getByRole("button", { name: /Resúmenes/ }))
+
+    const policySwitch = await screen.findByRole("switch", {
+      name: "Usar política para el umbral",
+    })
+    expect(policySwitch).not.toBeChecked()
+    await userEvent.click(policySwitch)
+    await userEvent.click(screen.getByRole("button", { name: "Aplicar cambios" }))
+
+    await waitFor(() => {
+      expect(mocks.updateConversationSettings).toHaveBeenCalledWith("conv-1", {
+        compactionThresholdExplicit: false,
+      })
+    })
+  })
+
+  it("integrates the context overrides card in the Historia dialog", async () => {
+    renderPanel({
+      current: baseConversation({ memoryOverride: 500 }),
+    })
+    await openSection("Historia")
+    await userEvent.click(screen.getByRole("button", { name: /Resúmenes/ }))
+
+    const memory = await screen.findByLabelText("Memoria (tokens)")
+    expect(memory).toHaveValue(500)
+    expect(
+      screen.getByRole("switch", { name: "Usar política para memoria" }),
+    ).not.toBeChecked()
+    expect(
+      screen.getByRole("switch", {
+        name: "Usar política para salida del resumen",
+      }),
+    ).toBeChecked()
+
+    fireEvent.change(memory, { target: { value: "700" } })
+    await userEvent.click(screen.getByRole("button", { name: "Aplicar cambios" }))
+
+    await waitFor(() => {
+      expect(mocks.updateConversationSettings).toHaveBeenCalledWith("conv-1", {
+        memoryOverride: 700,
       })
     })
   })

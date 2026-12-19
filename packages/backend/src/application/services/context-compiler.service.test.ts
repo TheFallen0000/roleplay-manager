@@ -298,6 +298,7 @@ describe("ContextCompiler", () => {
       needed: true,
       applied: false,
       threshold: 80,
+      explicit: false,
     })
 
     const compacted = await compiler.compile(
@@ -307,6 +308,7 @@ describe("ContextCompiler", () => {
       needed: true,
       applied: true,
       threshold: 80,
+      explicit: false,
     })
   })
 
@@ -387,6 +389,11 @@ describe("ContextCompiler policy budget", () => {
       contextWindow?: number | null
       workingWindow?: number | null
       maxTokens?: number
+      compactionThreshold?: number
+      compactionThresholdExplicit?: boolean
+      memoryOverride?: number | null
+      summaryOutputOverride?: number | null
+      summaryMemoryOverride?: number | null
     } = {},
   ) =>
     Conversation.create({
@@ -490,6 +497,76 @@ describe("ContextCompiler policy budget", () => {
       summaryMemory: 688,
       compactionThreshold: 80,
       compactionTarget: 60,
+    })
+  })
+
+  it("exposes applied overrides and the explicit compaction flag in the manifest", async () => {
+    const compiler = new ContextCompiler(fakeBuilder)
+    const { manifest } = await compiler.compile(
+      buildInput({
+        conversation: policyConversation({
+          contextPolicy: "deep",
+          contextWindow: 8_000,
+          maxTokens: 2_048,
+          compactionThreshold: 80,
+          compactionThresholdExplicit: true,
+          memoryOverride: 1_500,
+          summaryOutputOverride: 600,
+          summaryMemoryOverride: 900,
+        }),
+      }),
+    )
+
+    expect(manifest.budget).toEqual({
+      window: 8_000,
+      outputReserve: 2_048,
+      memory: 1_500,
+      summaryOutput: 600,
+      summaryMemory: 900,
+      compactionThreshold: 80,
+      compactionTarget: 60,
+      overrides: {
+        memory: { requested: 1_500, applied: 1_500, clipped: false },
+        summaryOutput: { requested: 600, applied: 600, clipped: false },
+        summaryMemory: { requested: 900, applied: 900, clipped: false },
+      },
+    })
+    expect(manifest.compaction).toEqual({
+      needed: false,
+      applied: false,
+      threshold: 80,
+      explicit: true,
+    })
+  })
+
+  it("exposes clipped override resolutions in the manifest", async () => {
+    const compiler = new ContextCompiler(fakeBuilder)
+    const { manifest } = await compiler.compile(
+      buildInput({
+        conversation: policyConversation({
+          contextWindow: 4_000,
+          maxTokens: 500,
+          memoryOverride: 3_000,
+          summaryOutputOverride: 3_000,
+          summaryMemoryOverride: 500,
+        }),
+      }),
+    )
+
+    expect(manifest.outputReserve).toBe(500)
+    expect(manifest.budget).toEqual({
+      window: 4_000,
+      outputReserve: 500,
+      memory: 3_000,
+      summaryOutput: 500,
+      summaryMemory: 500,
+      compactionThreshold: 80,
+      compactionTarget: 60,
+      overrides: {
+        memory: { requested: 3_000, applied: 3_000, clipped: false },
+        summaryOutput: { requested: 3_000, applied: 500, clipped: true },
+        summaryMemory: { requested: 500, applied: 500, clipped: false },
+      },
     })
   })
 })

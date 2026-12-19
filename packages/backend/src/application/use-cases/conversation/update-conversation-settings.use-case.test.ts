@@ -38,7 +38,7 @@ const version = CharacterVersion.create({
   greeting: "Hello!", versionNumber: 1, createdAt: now, cards: [],
 })
 
-const existingConv = Conversation.create({
+const conversationProps = {
   id: "conv-1",
   versionId: "ver-1",
   title: null,
@@ -56,11 +56,14 @@ const existingConv = Conversation.create({
   frequencyPenalty: 0,
   presencePenalty: 0,
   stopSequences: [],
-  memoryProposalMode: "auto",
+  memoryProposalMode: "auto" as const,
   createdAt: now,
   updatedAt: now,
-})
+}
 
+const existingConv = Conversation.create(conversationProps)
+
+let capturedSettingsId: string | undefined
 let capturedSettings: Record<string, unknown> = {}
 
 const buildConversationRepo = (
@@ -81,7 +84,8 @@ const buildConversationRepo = (
         item.backgroundImageAssetId === assetId,
     ),
   update: async (c) => c,
-  updateSettings: async (_id: string, settings: any) => {
+  updateSettings: async (id: string, settings: any) => {
+    capturedSettingsId = id
     capturedSettings = settings
     return conversation
   },
@@ -183,6 +187,7 @@ function buildUseCase(
   others: Conversation[] = [],
 ) {
   capturedSettings = {}
+  capturedSettingsId = undefined
   deletedAssetIds = []
   return new UpdateConversationSettingsUseCase(
     buildConversationRepo(conv, others),
@@ -534,5 +539,136 @@ describe("UpdateConversationSettingsUseCase", () => {
     await useCase.execute("conv-1", { contextWindow: 4_000 })
 
     expect(capturedSettings.workingWindow).toBeNull()
+  })
+
+  it("clamps overrides at the boundary and keeps null and 0 as explicit values", async () => {
+    await buildUseCase().execute("conv-1", {
+      memoryOverride: 10_000,
+      summaryOutputOverride: 5_000,
+      summaryMemoryOverride: -5,
+    })
+    expect(capturedSettings).toMatchObject({
+      memoryOverride: 8192,
+      summaryOutputOverride: 4096,
+      summaryMemoryOverride: 0,
+    })
+
+    await buildUseCase().execute("conv-1", {
+      memoryOverride: null,
+      summaryOutputOverride: 0,
+      summaryMemoryOverride: 700,
+    })
+    expect(capturedSettings).toMatchObject({
+      memoryOverride: null,
+      summaryOutputOverride: 0,
+      summaryMemoryOverride: 700,
+    })
+  })
+
+  it("returns the context override and explicit threshold fields in the DTO", async () => {
+    const conversation = Conversation.create({
+      ...conversationProps,
+      compactionThreshold: 85,
+      compactionThresholdExplicit: true,
+      memoryOverride: 700,
+      summaryOutputOverride: 400,
+      summaryMemoryOverride: 300,
+    })
+
+    const result = await buildUseCase(conversation).execute("conv-1", {})
+
+    expect(result).toMatchObject({
+      compactionThreshold: 85,
+      compactionThresholdExplicit: true,
+      memoryOverride: 700,
+      summaryOutputOverride: 400,
+      summaryMemoryOverride: 300,
+    })
+  })
+
+  it("derives explicit from a legacy threshold-only update", async () => {
+    await buildUseCase().execute("conv-1", { compactionThreshold: 85 })
+    expect(capturedSettings).toMatchObject({
+      compactionThreshold: 85,
+      compactionThresholdExplicit: true,
+    })
+
+    const explicit85 = Conversation.create({
+      ...conversationProps,
+      compactionThreshold: 85,
+      compactionThresholdExplicit: true,
+    })
+    await buildUseCase(explicit85).execute("conv-1", {
+      compactionThreshold: 80,
+    })
+    expect(capturedSettings).toMatchObject({
+      compactionThreshold: 80,
+      compactionThresholdExplicit: false,
+    })
+  })
+
+  it("keeps the current threshold when only the flag is set to true", async () => {
+    await buildUseCase().execute("conv-1", {
+      compactionThresholdExplicit: true,
+    })
+
+    expect(capturedSettings.compactionThresholdExplicit).toBe(true)
+    expect(capturedSettings.compactionThreshold ?? 80).toBe(80)
+  })
+
+  it("resets to the canonical 80/false pair when the flag is false", async () => {
+    const explicit85 = Conversation.create({
+      ...conversationProps,
+      compactionThreshold: 85,
+      compactionThresholdExplicit: true,
+    })
+
+    await buildUseCase(explicit85).execute("conv-1", {
+      compactionThresholdExplicit: false,
+    })
+    expect(capturedSettings).toMatchObject({
+      compactionThreshold: 80,
+      compactionThresholdExplicit: false,
+    })
+  })
+
+  it("lets the explicit flag win when both threshold and flag are sent", async () => {
+    await buildUseCase().execute("conv-1", {
+      compactionThreshold: 85,
+      compactionThresholdExplicit: false,
+    })
+    expect(capturedSettings).toMatchObject({
+      compactionThreshold: 80,
+      compactionThresholdExplicit: false,
+    })
+
+    await buildUseCase().execute("conv-1", {
+      compactionThreshold: 80,
+      compactionThresholdExplicit: true,
+    })
+    expect(capturedSettings).toMatchObject({
+      compactionThreshold: 80,
+      compactionThresholdExplicit: true,
+    })
+  })
+
+  it("leaves all new fields absent when they are not sent", async () => {
+    const conversation = Conversation.create({
+      ...conversationProps,
+      compactionThreshold: 85,
+      compactionThresholdExplicit: true,
+      memoryOverride: 700,
+      summaryOutputOverride: 400,
+      summaryMemoryOverride: 300,
+    })
+    const result = await buildUseCase(conversation).execute("conv-1", {})
+
+    expect(capturedSettings).not.toHaveProperty("compactionThreshold")
+    expect(capturedSettings).not.toHaveProperty("compactionThresholdExplicit")
+    expect(capturedSettings).not.toHaveProperty("memoryOverride")
+    expect(capturedSettings).not.toHaveProperty("summaryOutputOverride")
+    expect(capturedSettings).not.toHaveProperty("summaryMemoryOverride")
+    expect(capturedSettingsId).toBe("conv-1")
+    expect(result.memoryOverride).toBe(700)
   })
 })

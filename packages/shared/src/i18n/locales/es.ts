@@ -370,6 +370,9 @@ export const es: Dictionary = {
     contextBudgetWindowUnknown:
       "Ventana de contexto desconocida; se usan los valores por defecto de la política.",
     contextBudgetDismiss: "Descartar aviso",
+    contextBudgetCapPolicy: "política",
+    contextBudgetCapManual: "manual",
+    contextBudgetCapClipped: "recortado",
     contextSection: {
       character: "Personaje",
       cards: "Fichas",
@@ -526,6 +529,29 @@ export const es: Dictionary = {
     contextPolicyDeepHint:
       "Para aprovechar más memoria, activa embeddings en los ajustes de proveedores.",
     contextPolicyOpenProviders: "Abrir ajustes de proveedores",
+    compactionPolicySwitch: "Usar política para el umbral",
+    contextOverridesTitle: "Límites por sección",
+    contextOverridesDescription:
+      "Sobrescribe los límites de la política de contexto para esta conversación.",
+    contextOverrideMemoryLabel: "Memoria (tokens)",
+    contextOverrideSummaryOutputLabel: "Salida del resumen (tokens)",
+    contextOverrideSummaryMemoryLabel: "Memoria del resumen (tokens)",
+    contextOverrideMemoryName: "memoria",
+    contextOverrideSummaryOutputName: "salida del resumen",
+    contextOverrideSummaryMemoryName: "memoria del resumen",
+    contextOverrideUsePolicyMemory: "Usar política para memoria",
+    contextOverrideUsePolicySummaryOutput:
+      "Usar política para salida del resumen",
+    contextOverrideUsePolicySummaryMemory:
+      "Usar política para memoria del resumen",
+    contextOverrideResetMemory: "Restablecer memoria",
+    contextOverrideResetSummaryOutput: "Restablecer salida del resumen",
+    contextOverrideResetSummaryMemory: "Restablecer memoria del resumen",
+    contextOverrideRangeError: "Rango permitido: {min}–{max} tokens.",
+    contextOverrideClipped:
+      "{section} recortado a {applied} tokens (pedido: {requested}).",
+    contextOverrideWindowUnknown:
+      "Ventana de contexto desconocida: los límites manuales se aplican como valores fijos.",
     providerLabel: "Proveedor:",
     providersLoadFailed: "No se pudieron cargar los proveedores",
     instanceCreated: "Instancia creada",

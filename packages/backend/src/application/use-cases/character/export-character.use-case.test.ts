@@ -1,6 +1,8 @@
 import { Readable } from "node:stream"
 import { describe, it, expect } from "vitest"
 
+import { EXPORT_SCHEMA_VERSION } from "@workspace/shared/types/export"
+
 import { ExportCharacterUseCase } from "./export-character.use-case"
 import type { CharacterRepository } from "../../../domain/ports/character.repository"
 import type { ConversationRepository } from "../../../domain/ports/conversation.repository"
@@ -80,6 +82,11 @@ const conversationProps = {
   memoryDecayAgeThreshold: 40,
   memoryDecaySpeed: 5,
   contextPolicy: "deep" as const,
+  compactionThreshold: 85,
+  compactionThresholdExplicit: true,
+  memoryOverride: 1234,
+  summaryOutputOverride: 456,
+  summaryMemoryOverride: 789,
   createdAt: now,
   updatedAt: new Date(now.getTime() + 1000),
 }
@@ -271,6 +278,7 @@ describe("ExportCharacterUseCase", () => {
     })
 
     expect(result.schemaVersion).toBe(1)
+    expect(EXPORT_SCHEMA_VERSION).toBe(1)
     expect(result.kind).toBe("character-export")
     expect(result.character.name).toBe("Lyra")
     expect(result.definition?.versionNumber).toBe(2)
@@ -290,6 +298,11 @@ describe("ExportCharacterUseCase", () => {
     expect(exported?.settings?.contextWindow).toBe(8_192)
     expect(exported?.settings?.workingWindow).toBe(5_735)
     expect(exported?.settings?.contextPolicy).toBe("deep")
+    expect(exported?.settings?.compactionThreshold).toBe(85)
+    expect(exported?.settings?.compactionThresholdExplicit).toBe(true)
+    expect(exported?.settings?.memoryOverride).toBe(1234)
+    expect(exported?.settings?.summaryOutputOverride).toBe(456)
+    expect(exported?.settings?.summaryMemoryOverride).toBe(789)
     expect(exported?.settings?.memoryDecayMode).toBe("manual")
     expect(exported?.customProfileImageAssetId).toBe("asset-9")
     expect(exported?.backgroundImageAssetId).toBeNull()
@@ -303,12 +316,51 @@ describe("ExportCharacterUseCase", () => {
     expect(result.standaloneSettings?.temperature).toBe(0.9)
     expect(result.standaloneSettings?.memoryDecayThreshold).toBe(4)
     expect(result.standaloneSettings?.contextPolicy).toBe("deep")
+    expect(result.standaloneSettings?.compactionThreshold).toBe(85)
+    expect(result.standaloneSettings?.compactionThresholdExplicit).toBe(true)
+    expect(result.standaloneSettings?.memoryOverride).toBe(1234)
+    expect(result.standaloneSettings?.summaryOutputOverride).toBe(456)
+    expect(result.standaloneSettings?.summaryMemoryOverride).toBe(789)
     // The template carries the custom chat image (id plus binary).
     expect(result.standaloneSettings?.customProfileImageAssetId).toBe("asset-9")
     expect(result.standaloneSettingsImage?.assetId).toBe("asset-9")
     expect(result.standaloneSettingsImage?.base64).toBe(
       Buffer.from("image-bytes").toString("base64"),
     )
+  })
+
+  it("emits the canonical 80/false pair and null overrides for a default conversation", async () => {
+    const plain = Conversation.create({
+      ...conversationProps,
+      customProfileImageAssetId: null,
+      compactionThreshold: 80,
+      compactionThresholdExplicit: false,
+      memoryOverride: null,
+      summaryOutputOverride: null,
+      summaryMemoryOverride: null,
+    })
+    const result = await buildUseCase(
+      buildConversationRepo([plain]),
+    ).execute({
+      characterId: "char-1",
+      sections: ["conversations", "conversations.settings", "standaloneSettings"],
+    })
+
+    const exportedSettings = result.conversations?.[0].settings
+    expect(exportedSettings).toMatchObject({
+      compactionThreshold: 80,
+      compactionThresholdExplicit: false,
+      memoryOverride: null,
+      summaryOutputOverride: null,
+      summaryMemoryOverride: null,
+    })
+    expect(result.standaloneSettings).toMatchObject({
+      compactionThreshold: 80,
+      compactionThresholdExplicit: false,
+      memoryOverride: null,
+      summaryOutputOverride: null,
+      summaryMemoryOverride: null,
+    })
   })
 
   it("deduplica imágenes compartidas entre ramas y exporta ajuste y velo", async () => {

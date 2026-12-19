@@ -5,9 +5,14 @@ import type {
 import type { ProviderId } from "@workspace/shared/types/provider"
 import { isValidDialogueColor } from "@workspace/shared/lib/dialogue-color"
 import { MESSAGE_STYLES, isMessageStyle } from "@workspace/shared/lib/message-style"
-import { clampCompactionThreshold } from "@workspace/shared/lib/compaction"
+import {
+  DEFAULT_COMPACTION_THRESHOLD,
+  clampCompactionThreshold,
+} from "@workspace/shared/lib/compaction"
 import {
   CONTEXT_POLICY_IDS,
+  canonicalizeCompactionExplicit,
+  clampContextOverride,
   isContextPolicy,
 } from "@workspace/shared/lib/context-policy"
 import { isSafeWorkingWindow } from "@workspace/shared/lib/context-window"
@@ -191,9 +196,51 @@ export class UpdateConversationSettingsUseCase {
     if (input.contextWindow !== undefined) {
       input.contextWindow = clampContextWindow(input.contextWindow)
     }
-    if (input.compactionThreshold !== undefined) {
-      input.compactionThreshold = clampCompactionThreshold(
+    if (
+      input.compactionThreshold !== undefined &&
+      input.compactionThresholdExplicit !== undefined
+    ) {
+      const canonical = canonicalizeCompactionExplicit(
         input.compactionThreshold,
+        input.compactionThresholdExplicit,
+      )
+      input.compactionThreshold = canonical.threshold
+      input.compactionThresholdExplicit = canonical.explicit
+    } else if (input.compactionThreshold !== undefined) {
+      const clamped = clampCompactionThreshold(input.compactionThreshold)
+      const canonical = canonicalizeCompactionExplicit(
+        clamped,
+        clamped !== DEFAULT_COMPACTION_THRESHOLD,
+      )
+      input.compactionThreshold = canonical.threshold
+      input.compactionThresholdExplicit = canonical.explicit
+    } else if (input.compactionThresholdExplicit !== undefined) {
+      const canonical = canonicalizeCompactionExplicit(
+        conv.compactionThreshold,
+        input.compactionThresholdExplicit,
+      )
+      input.compactionThreshold = canonical.threshold
+      input.compactionThresholdExplicit = canonical.explicit
+    }
+    if (input.memoryOverride !== undefined && input.memoryOverride !== null) {
+      input.memoryOverride = clampContextOverride("memory", input.memoryOverride)
+    }
+    if (
+      input.summaryOutputOverride !== undefined &&
+      input.summaryOutputOverride !== null
+    ) {
+      input.summaryOutputOverride = clampContextOverride(
+        "summaryOutput",
+        input.summaryOutputOverride,
+      )
+    }
+    if (
+      input.summaryMemoryOverride !== undefined &&
+      input.summaryMemoryOverride !== null
+    ) {
+      input.summaryMemoryOverride = clampContextOverride(
+        "summaryMemory",
+        input.summaryMemoryOverride,
       )
     }
     const finalWindow =
@@ -333,6 +380,10 @@ export class UpdateConversationSettingsUseCase {
       contextWindow: updated.contextWindow,
       workingWindow: updated.workingWindow,
       compactionThreshold: updated.compactionThreshold,
+      compactionThresholdExplicit: updated.compactionThresholdExplicit,
+      memoryOverride: updated.memoryOverride,
+      summaryOutputOverride: updated.summaryOutputOverride,
+      summaryMemoryOverride: updated.summaryMemoryOverride,
       contextPolicy: updated.contextPolicy,
       temperature: updated.temperature,
       maxTokens: updated.maxTokens,

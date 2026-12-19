@@ -368,6 +368,9 @@ export const en = {
     contextBudgetWindowUnknown:
       "Context window unknown, so policy fallbacks are used.",
     contextBudgetDismiss: "Dismiss warning",
+    contextBudgetCapPolicy: "policy",
+    contextBudgetCapManual: "manual",
+    contextBudgetCapClipped: "clipped",
     contextSection: {
       character: "Character",
       cards: "Cards",
@@ -524,6 +527,27 @@ export const en = {
     contextPolicyDeepHint:
       "To make the most of memory, enable embeddings in the provider settings.",
     contextPolicyOpenProviders: "Open provider settings",
+    compactionPolicySwitch: "Use policy for threshold",
+    contextOverridesTitle: "Section limits",
+    contextOverridesDescription:
+      "Override the context policy caps for this conversation.",
+    contextOverrideMemoryLabel: "Memory (tokens)",
+    contextOverrideSummaryOutputLabel: "Summary output (tokens)",
+    contextOverrideSummaryMemoryLabel: "Summary memory (tokens)",
+    contextOverrideMemoryName: "memory",
+    contextOverrideSummaryOutputName: "summary output",
+    contextOverrideSummaryMemoryName: "summary memory",
+    contextOverrideUsePolicyMemory: "Use policy for memory",
+    contextOverrideUsePolicySummaryOutput: "Use policy for summary output",
+    contextOverrideUsePolicySummaryMemory: "Use policy for summary memory",
+    contextOverrideResetMemory: "Reset memory",
+    contextOverrideResetSummaryOutput: "Reset summary output",
+    contextOverrideResetSummaryMemory: "Reset summary memory",
+    contextOverrideRangeError: "Allowed range: {min}–{max} tokens.",
+    contextOverrideClipped:
+      "{section} clipped to {applied} tokens (requested: {requested}).",
+    contextOverrideWindowUnknown:
+      "Context window unknown: manual limits are applied as fixed values.",
     providerLabel: "Provider:",
     providersLoadFailed: "The providers could not be loaded",
     instanceCreated: "Instance created",

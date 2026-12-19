@@ -12,8 +12,15 @@ import type { ProviderInstanceRepository } from "../../../domain/ports/provider-
 import { CharacterNotFoundError } from "../../../domain/errors"
 import { isValidDialogueColor } from "@workspace/shared/lib/dialogue-color"
 import { isMessageStyle } from "@workspace/shared/lib/message-style"
-import { clampCompactionThreshold } from "@workspace/shared/lib/compaction"
-import { normalizeContextPolicy } from "@workspace/shared/lib/context-policy"
+import {
+  DEFAULT_COMPACTION_THRESHOLD,
+  clampCompactionThreshold,
+} from "@workspace/shared/lib/compaction"
+import {
+  canonicalizeCompactionExplicit,
+  clampContextOverride,
+  normalizeContextPolicy,
+} from "@workspace/shared/lib/context-policy"
 import {
   clampContextWindow,
   clampOutputTokens,
@@ -191,9 +198,44 @@ function toSettingsUpdate(
     update.contextWindow = clampContextWindow(settings.contextWindow)
   }
   if (settings.compactionThreshold !== undefined) {
-    update.compactionThreshold = clampCompactionThreshold(
-      settings.compactionThreshold,
-    )
+    const threshold = clampCompactionThreshold(settings.compactionThreshold)
+    const explicit =
+      settings.compactionThresholdExplicit ??
+      threshold !== DEFAULT_COMPACTION_THRESHOLD
+    const canonical = canonicalizeCompactionExplicit(threshold, explicit)
+    update.compactionThreshold = canonical.threshold
+    update.compactionThresholdExplicit = canonical.explicit
+  } else if (settings.compactionThresholdExplicit !== undefined) {
+    if (settings.compactionThresholdExplicit) {
+      update.compactionThresholdExplicit = true
+    } else {
+      update.compactionThreshold = DEFAULT_COMPACTION_THRESHOLD
+      update.compactionThresholdExplicit = false
+    }
+  }
+  if (settings.memoryOverride !== undefined) {
+    update.memoryOverride =
+      settings.memoryOverride === null
+        ? null
+        : clampContextOverride("memory", settings.memoryOverride)
+  }
+  if (settings.summaryOutputOverride !== undefined) {
+    update.summaryOutputOverride =
+      settings.summaryOutputOverride === null
+        ? null
+        : clampContextOverride(
+            "summaryOutput",
+            settings.summaryOutputOverride,
+          )
+  }
+  if (settings.summaryMemoryOverride !== undefined) {
+    update.summaryMemoryOverride =
+      settings.summaryMemoryOverride === null
+        ? null
+        : clampContextOverride(
+            "summaryMemory",
+            settings.summaryMemoryOverride,
+          )
   }
   if (settings.contextPolicy !== undefined) {
     update.contextPolicy = normalizeContextPolicy(settings.contextPolicy)

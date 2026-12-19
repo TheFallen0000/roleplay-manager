@@ -2,6 +2,7 @@ import { Router } from "express"
 import { z } from "zod"
 
 import { DIALOGUE_COLOR_PATTERN } from "@workspace/shared/lib/dialogue-color"
+import { CONTEXT_OVERRIDE_LIMITS } from "@workspace/shared/lib/context-policy"
 import {
   DEFAULT_MESSAGE_PAGE_SIZE,
   MAX_MESSAGE_PAGE_SIZE,
@@ -89,6 +90,28 @@ const UpdateConversationSettingsSchema = z.object({
     .nullable()
     .optional(),
   compactionThreshold: z.number().int().min(50).max(95).optional(),
+  compactionThresholdExplicit: z.boolean().optional(),
+  memoryOverride: z
+    .number()
+    .int()
+    .min(CONTEXT_OVERRIDE_LIMITS.memory.min)
+    .max(CONTEXT_OVERRIDE_LIMITS.memory.max)
+    .nullable()
+    .optional(),
+  summaryOutputOverride: z
+    .number()
+    .int()
+    .min(CONTEXT_OVERRIDE_LIMITS.summaryOutput.min)
+    .max(CONTEXT_OVERRIDE_LIMITS.summaryOutput.max)
+    .nullable()
+    .optional(),
+  summaryMemoryOverride: z
+    .number()
+    .int()
+    .min(CONTEXT_OVERRIDE_LIMITS.summaryMemory.min)
+    .max(CONTEXT_OVERRIDE_LIMITS.summaryMemory.max)
+    .nullable()
+    .optional(),
   contextPolicy: z.enum(["fast", "balanced", "deep"]).optional(),
   temperature: z.number().min(0).max(2).optional(),
   maxTokens: z.number().int().min(1).max(MAX_OUTPUT_TOKENS).optional(),

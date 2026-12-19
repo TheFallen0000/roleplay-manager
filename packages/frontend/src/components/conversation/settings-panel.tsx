@@ -33,6 +33,7 @@ import type {
   TitleSource,
 } from "@workspace/shared/types/conversation"
 import { clampOutputTokens } from "@workspace/shared/lib/inference"
+import { getContextPolicy, resolveContextBudget } from "@workspace/shared/lib/context-policy"
 
 import { updateConversationSettings } from "@/lib/api/conversations"
 import { ApiClientError } from "@/lib/api/client"
@@ -41,6 +42,7 @@ import { useSummaryStore } from "@/lib/stores/summary.store"
 import { SummaryViewer } from "./summary-viewer"
 import { InferenceParamsCard } from "./inference-params-card"
 import { CompactionSettingsCard } from "./compaction-settings-card"
+import { ContextOverridesCard } from "./context-overrides-card"
 import { ContextPolicyCard } from "./context-policy-card"
 import { MemoryModeCard } from "./memory-mode-card"
 import { MemoryDecayCard } from "./memory-decay-card"
@@ -120,6 +122,8 @@ export function SettingsPanel({
   const historia = useHistoriaSettings(current)
 
   const [saving, setSaving] = useState(false)
+  const policyPlan = resolveContextBudget({ policy: historia.contextPolicy, contextWindow: current.contextWindow, workingWindow: current.workingWindow ?? null, maxTokens: current.maxTokens })
+  const policyCompactionThreshold = getContextPolicy(historia.contextPolicy).compaction.threshold
 
   const pendingCount = useMemoryStore((s) => s.proposals.filter((p) => p.status === "pending").length)
   const summaryCount = useSummaryStore((s) => s.summaries.length)
@@ -354,8 +358,17 @@ export function SettingsPanel({
                   />
                   <CompactionSettingsCard
                     value={historia.compactionThreshold}
+                    policyThreshold={policyCompactionThreshold}
+                    explicit={historia.compactionThresholdExplicit}
                     contextWindow={current.contextWindow}
                     onChange={historia.setCompactionThreshold}
+                    onExplicitChange={historia.setCompactionThresholdExplicit}
+                  />
+                  <ContextOverridesCard
+                    overrides={{ memory: historia.memoryOverride, summaryOutput: historia.summaryOutputOverride, summaryMemory: historia.summaryMemoryOverride }}
+                    budgets={{ memory: policyPlan.memoryBudget, summaryOutput: policyPlan.summaryOutputBudget, summaryMemory: policyPlan.summaryMemoryBudget }}
+                    contextWindow={current.contextWindow}
+                    onChange={historia.setOverride}
                   />
                   <SummaryViewer
                     conversationId={conversationId}
