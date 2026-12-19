@@ -1,6 +1,6 @@
 # S146 — PR body
 
-**Estado:** Ready for review.
+**Estado:** MERGED — squash commit 472c6b9 (PR #195), 2026-12-19.
 
 **Título sugerido:** `feat(embeddings): add reindex retries and remote cost guardrails`
 
@@ -148,8 +148,8 @@ Contract: `docs/10-slices/S146-progress.md`. Test plan:
   (S136/S137/S142 parity).
 - `pnpm build`: **4/4 tasks successful**; `pnpm audit --prod`: no known
   vulnerabilities; `git diff --check`: clean; `git status`: clean.
-- Release readiness audit: `docs/10-slices/S146-release.md` (READY WITH NOTES,
-  no release dry-run required).
+- Release readiness audit: `docs/10-slices/S146-release.md` (READY WITH NOTES →
+  MERGED in `472c6b9`, no release dry-run required).
 - No manual browser session is recorded.
 
 ## Notes
