@@ -32,7 +32,6 @@ import type {
   MemoryProposalMode,
   TitleSource,
 } from "@workspace/shared/types/conversation"
-import { clampOutputTokens } from "@workspace/shared/lib/inference"
 import { getContextPolicy, resolveContextBudget } from "@workspace/shared/lib/context-policy"
 
 import { updateConversationSettings } from "@/lib/api/conversations"
@@ -50,10 +49,11 @@ import { ProposalList } from "./proposal-list"
 import { MemoryList } from "./memory-list"
 import { usePersistedStringList } from "@/lib/hooks/use-persisted-string-list"
 import { useTranslation } from "@/lib/hooks/use-translation"
-import { ModelSelector, type ModelUpdate } from "./model-selector"
+import { ModelSelector } from "./model-selector"
 import { CustomizationTab } from "./customization-tab"
 import { PlayerCharacterCard } from "./player-character-card"
 import { useHistoriaSettings } from "./use-historia-settings"
+import { useModelSettings } from "./use-model-settings"
 
 type SettingsSection = "historia" | "modelo" | "personalizacion" | "persona"
 
@@ -106,20 +106,8 @@ export function SettingsPanel({
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
   const [resetTarget, setResetTarget] = useState<SettingsSection | null>(null)
 
-  const [modelUpdate, setModelUpdate] = useState<ModelUpdate>({
-    provider: current.provider ?? "ollama",
-    providerInstanceId: current.providerInstanceId ?? null,
-    model: current.model,
-    contextWindow: current.contextWindow ?? null,
-    workingWindow: current.workingWindow ?? null,
-  })
-  const [temperature, setTemperature] = useState(current.temperature ?? 0.7)
-  const [maxTokens, setMaxTokens] = useState(current.maxTokens ?? 2048)
-  const [topP, setTopP] = useState(current.topP ?? 0.9)
-  const [frequencyPenalty, setFrequencyPenalty] = useState(current.frequencyPenalty ?? 0)
-  const [presencePenalty, setPresencePenalty] = useState(current.presencePenalty ?? 0)
-  const [stopSequences, setStopSequences] = useState(current.stopSequences?.join(", ") ?? "")
   const historia = useHistoriaSettings(current)
+  const modelo = useModelSettings(current)
 
   const [saving, setSaving] = useState(false)
   const policyPlan = resolveContextBudget({ policy: historia.contextPolicy, contextWindow: current.contextWindow, workingWindow: current.workingWindow ?? null, maxTokens: current.maxTokens })
@@ -134,24 +122,6 @@ export function SettingsPanel({
     defaultValue: [],
     validateItem: (v) => v === "mode" || v === "proposals" || v === "memories" || v === "summaries" || v === "decay",
   })
-
-  const isModeloDefaults =
-    temperature === 0.7 && maxTokens === 2048 && topP === 0.9 &&
-    frequencyPenalty === 0 && presencePenalty === 0 &&
-    stopSequences === ""
-
-  const modeloHasChanges =
-    modelUpdate.provider !== (current.provider ?? "ollama") ||
-    modelUpdate.providerInstanceId !== current.providerInstanceId ||
-    modelUpdate.model !== current.model ||
-    modelUpdate.contextWindow !== (current.contextWindow ?? null) ||
-    modelUpdate.workingWindow !== (current.workingWindow ?? null) ||
-    temperature !== (current.temperature ?? 0.7) ||
-    maxTokens !== (current.maxTokens ?? 2048) ||
-    topP !== (current.topP ?? 0.9) ||
-    frequencyPenalty !== (current.frequencyPenalty ?? 0) ||
-    presencePenalty !== (current.presencePenalty ?? 0) ||
-    stopSequences !== (current.stopSequences?.join(", ") ?? "")
 
   const persistSettings = async (settings: ConversationSettingsUpdate) => {
     setSaving(true)
@@ -169,18 +139,9 @@ export function SettingsPanel({
     }
   }
 
-  const resetModeloValues = () => {
-    setTemperature(0.7)
-    setMaxTokens(2048)
-    setTopP(0.9)
-    setFrequencyPenalty(0)
-    setPresencePenalty(0)
-    setStopSequences("")
-  }
-
   const handleModeloReset = () => {
-    if (isModeloDefaults) {
-      resetModeloValues()
+    if (modelo.isDefaults) {
+      modelo.reset()
     } else {
       setResetTarget("modelo")
       setResetConfirmOpen(true)
@@ -198,7 +159,7 @@ export function SettingsPanel({
 
   const doReset = () => {
     if (resetTarget === "modelo") {
-      resetModeloValues()
+      modelo.reset()
     } else if (resetTarget === "historia") {
       historia.reset()
     }
@@ -206,51 +167,11 @@ export function SettingsPanel({
   }
 
   const handleSaveModelo = async () => {
-    const window = modelUpdate.contextWindow
-    const nextMaxTokens = clampOutputTokens(maxTokens)
-    if (nextMaxTokens !== maxTokens) setMaxTokens(nextMaxTokens)
-    if (window !== null && nextMaxTokens >= window) {
-      toast.error(
-        t("settings.compactionMaxTokensBlocked", {
-          maxTokens: nextMaxTokens,
-          window,
-        }),
-      )
+    const { settings, blocked } = modelo.buildUpdate()
+    if (blocked) {
+      toast.error(t("settings.compactionMaxTokensBlocked", { ...blocked }))
       return
     }
-    const settings: ConversationSettingsUpdate = {}
-    if (modelUpdate.provider !== (current.provider ?? "ollama")) {
-      settings.provider = modelUpdate.provider ?? undefined
-    }
-    if (modelUpdate.providerInstanceId !== current.providerInstanceId) {
-      settings.providerInstanceId = modelUpdate.providerInstanceId
-    }
-    if (modelUpdate.model !== current.model) settings.model = modelUpdate.model
-    const contextWindowChanged =
-      modelUpdate.contextWindow !== (current.contextWindow ?? null)
-    const modelChanged =
-      modelUpdate.model !== current.model ||
-      modelUpdate.provider !== (current.provider ?? "ollama") ||
-      modelUpdate.providerInstanceId !== current.providerInstanceId
-    if (contextWindowChanged) settings.contextWindow = modelUpdate.contextWindow
-    // A manual window or model change invalidates the applied working window.
-    const nextWorkingWindow =
-      (contextWindowChanged || modelChanged) &&
-      modelUpdate.workingWindow === (current.workingWindow ?? null)
-        ? null
-        : modelUpdate.workingWindow
-    if (nextWorkingWindow !== (current.workingWindow ?? null))
-      settings.workingWindow = nextWorkingWindow
-    if (temperature !== (current.temperature ?? 0.7)) settings.temperature = temperature
-    if (nextMaxTokens !== (current.maxTokens ?? 2048))
-      settings.maxTokens = nextMaxTokens
-    if (topP !== (current.topP ?? 0.9)) settings.topP = topP
-    if (frequencyPenalty !== (current.frequencyPenalty ?? 0))
-      settings.frequencyPenalty = frequencyPenalty
-    if (presencePenalty !== (current.presencePenalty ?? 0))
-      settings.presencePenalty = presencePenalty
-    if (stopSequences !== (current.stopSequences?.join(", ") ?? ""))
-      settings.stopSequences = stopSequences.split(",").map((s) => s.trim()).filter(Boolean)
     await persistSettings(settings)
   }
 
@@ -415,27 +336,27 @@ export function SettingsPanel({
           <div className="-mx-4 max-h-[60vh] overflow-y-auto px-4 pb-0.5">
             <ModelSelector
               current={current}
-              onChange={setModelUpdate}
+              onChange={modelo.setModelUpdate}
             />
             <div className="h-4"></div>
             <InferenceParamsCard
-              temperature={temperature}
-              topP={topP}
-              frequencyPenalty={frequencyPenalty}
-              presencePenalty={presencePenalty}
-              maxTokens={maxTokens}
-              contextWindow={modelUpdate.contextWindow}
-              stopSequences={stopSequences}
-              onTemperatureChange={setTemperature}
-              onTopPChange={setTopP}
-              onFrequencyPenaltyChange={setFrequencyPenalty}
-              onPresencePenaltyChange={setPresencePenalty}
-              onMaxTokensChange={setMaxTokens}
-              onStopSequencesChange={setStopSequences}
+              temperature={modelo.temperature}
+              topP={modelo.topP}
+              frequencyPenalty={modelo.frequencyPenalty}
+              presencePenalty={modelo.presencePenalty}
+              maxTokens={modelo.maxTokens}
+              contextWindow={modelo.modelUpdate.contextWindow}
+              stopSequences={modelo.stopSequences}
+              onTemperatureChange={modelo.setTemperature}
+              onTopPChange={modelo.setTopP}
+              onFrequencyPenaltyChange={modelo.setFrequencyPenalty}
+              onPresencePenaltyChange={modelo.setPresencePenalty}
+              onMaxTokensChange={modelo.setMaxTokens}
+              onStopSequencesChange={modelo.setStopSequences}
             />
           </div>
           <ActionsFooter
-            hasChanges={modeloHasChanges}
+            hasChanges={modelo.hasChanges}
             saving={saving}
             onSave={handleSaveModelo}
             onReset={handleModeloReset}
