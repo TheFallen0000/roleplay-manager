@@ -217,15 +217,6 @@ describe("MemoryEmbeddingReindexService", () => {
           active -= 1
         }
       })
-      .mockImplementationOnce(async () => {
-        active += 1
-        maxActive = Math.max(maxActive, active)
-        try {
-          return result({ indexed: 3 })
-        } finally {
-          active -= 1
-        }
-      })
     const { service } = buildService({ execute })
 
     service.schedule()
@@ -248,14 +239,40 @@ describe("MemoryEmbeddingReindexService", () => {
     expect(idleResolved).toBe(false)
 
     first.resolve(result())
-    await expect(manual).resolves.toEqual(result({ indexed: 3 }))
+    await expect(manual).resolves.toEqual(result())
     await idle
 
-    expect(execute).toHaveBeenCalledTimes(2)
+    expect(execute).toHaveBeenCalledTimes(1)
     expect(maxActive).toBe(1)
   })
 
-  it("coalesces two schedule calls into a single flight plus one rerun", async () => {
+  it("collapses a coalesced schedule during the defer into a single run", async () => {
+    const execute = vi
+      .fn()
+      .mockImplementationOnce(async () => result({ indexed: 4, missing: 2 }))
+      .mockImplementationOnce(async () =>
+        result({ indexed: 0, missing: 0, failed: 0 }),
+      )
+    const { service, readState } = buildService({ execute })
+
+    service.schedule()
+    service.schedule()
+    await drainMicrotasks()
+
+    expect(execute).not.toHaveBeenCalled()
+
+    await flushCheckPhase()
+    await service.whenIdle()
+
+    expect(execute).toHaveBeenCalledTimes(1)
+    expect(readState()).toMatchObject({
+      status: "completed",
+      indexed: 4,
+      missing: 2,
+    })
+  })
+
+  it("collapses two schedule calls during the defer into a single flight", async () => {
     const first = deferred<ReindexEmbeddingsResultDTO>()
     const started = startedSignal()
     let active = 0
@@ -272,15 +289,6 @@ describe("MemoryEmbeddingReindexService", () => {
           active -= 1
         }
       })
-      .mockImplementationOnce(async () => {
-        active += 1
-        maxActive = Math.max(maxActive, active)
-        try {
-          return result({ indexed: 3 })
-        } finally {
-          active -= 1
-        }
-      })
     const { service } = buildService({ execute })
 
     service.schedule()
@@ -289,7 +297,7 @@ describe("MemoryEmbeddingReindexService", () => {
     first.resolve(result())
     await service.whenIdle()
 
-    expect(execute).toHaveBeenCalledTimes(2)
+    expect(execute).toHaveBeenCalledTimes(1)
     expect(maxActive).toBe(1)
   })
 

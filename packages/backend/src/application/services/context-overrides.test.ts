@@ -34,6 +34,12 @@ describe("CONTEXT_OVERRIDE_LIMITS and clampContextOverride", () => {
     expect(clampContextOverride("summaryMemory", 1500)).toBe(1500)
     expect(clampContextOverride("summaryMemory", -0.4)).toBe(0)
   })
+
+  it("maps non-finite inputs to the section bounds", () => {
+    expect(clampContextOverride("memory", Number.NaN)).toBe(0)
+    expect(clampContextOverride("memory", Number.POSITIVE_INFINITY)).toBe(8192)
+    expect(clampContextOverride("memory", Number.NEGATIVE_INFINITY)).toBe(0)
+  })
 })
 
 describe("resolveContextBudget overrides", () => {

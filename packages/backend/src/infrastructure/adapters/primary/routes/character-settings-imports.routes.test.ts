@@ -67,6 +67,36 @@ describe("settings template route", () => {
     })
   })
 
+  it("accepts out-of-range and fractional overrides without rejecting", async () => {
+    const execute = vi.fn(async () => ({ applied: 2, warnings: [] }))
+    const baseUrl = await startServer(execute)
+
+    const response = await fetch(
+      `${baseUrl}/characters/char-1/settings-imports`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "character-export",
+          schemaVersion: 1,
+          standaloneSettings: {
+            memoryOverride: 99999,
+            summaryOutputOverride: 4096.7,
+          },
+        }),
+      },
+    )
+
+    expect(response.status).toBe(200)
+    expect(execute).toHaveBeenCalledWith({
+      characterId: "char-1",
+      settings: {
+        memoryOverride: 99999,
+        summaryOutputOverride: 4096.7,
+      },
+    })
+  })
+
   it("rejects a payload without a settings template", async () => {
     const execute = vi.fn()
     const baseUrl = await startServer(execute)

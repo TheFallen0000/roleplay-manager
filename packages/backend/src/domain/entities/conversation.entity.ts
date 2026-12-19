@@ -81,6 +81,11 @@ const normalizeOverride = (
 export class Conversation {
   private constructor(private readonly props: ConversationProps) {}
 
+  /**
+   * Omitting `compactionThresholdExplicit` defaults it to `false`, which
+   * canonicalizes any non-80 threshold to `80/false`; callers that must
+   * preserve a non-80 value have to pass the flag.
+   */
   static create(props: ConversationProps): Conversation {
     const compaction = canonicalizeCompactionExplicit(
       clampCompactionThreshold(
