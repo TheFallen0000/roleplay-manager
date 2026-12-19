@@ -16,6 +16,7 @@ const IDLE: EmbeddingReindexStateDTO = {
   failed: 0,
   missing: null,
   errorCode: null,
+  limitReached: false,
 }
 
 const COMPLETED: EmbeddingReindexStateDTO = {
@@ -31,7 +32,13 @@ const COMPLETED: EmbeddingReindexStateDTO = {
   failed: 2,
   missing: 3,
   errorCode: null,
+  limitReached: false,
 }
+
+const COMPLETED_WITHOUT_FLAG = (() => {
+  const { limitReached: _limitReached, ...rest } = COMPLETED
+  return rest
+})()
 
 describe("embedding reindex state", () => {
   it("treats null or missing JSON as idle", () => {
@@ -75,6 +82,7 @@ describe("embedding reindex state", () => {
     ["a negative counter", JSON.stringify({ ...COMPLETED, failed: -1 })],
     ["a target without a model", JSON.stringify({ ...COMPLETED, target: { provider: "ollama", providerInstanceId: null } })],
     ["an unknown target provider", JSON.stringify({ ...COMPLETED, target: { provider: "nope", providerInstanceId: null, model: "m" } })],
+    ["a non-boolean limitReached", JSON.stringify({ ...COMPLETED, limitReached: "yes" })],
   ])("falls back to idle for %s", (_label, json) => {
     expect(parseEmbeddingReindexState(json)).toEqual(IDLE)
   })
@@ -100,6 +108,60 @@ describe("embedding reindex state", () => {
     const serialized = serializeEmbeddingReindexState(COMPLETED)
 
     expect(serialized).not.toContain("S142_SECRET_MEMORY_TEXT")
-    expect(JSON.parse(serialized)).toEqual(COMPLETED)
+    expect(JSON.parse(serialized)).toEqual(COMPLETED_WITHOUT_FLAG)
+    expect(JSON.parse(serialized)).not.toHaveProperty("limitReached")
+  })
+
+  it("serializes limitReached only when it is true", () => {
+    const limited: EmbeddingReindexStateDTO = {
+      ...COMPLETED,
+      limitReached: true,
+    }
+
+    expect(JSON.parse(serializeEmbeddingReindexState(limited))).toEqual({
+      ...COMPLETED_WITHOUT_FLAG,
+      limitReached: true,
+    })
+  })
+
+  it("omits limitReached for non-limited and non-completed states", () => {
+    const states: EmbeddingReindexStateDTO[] = [
+      IDLE,
+      { ...COMPLETED, status: "pending", finishedAt: null, missing: null },
+      { ...COMPLETED, status: "running", finishedAt: null, missing: null },
+      { ...COMPLETED, status: "failed", errorCode: "unknown" },
+      COMPLETED,
+      COMPLETED_WITHOUT_FLAG,
+    ]
+
+    for (const state of states) {
+      expect(JSON.parse(serializeEmbeddingReindexState(state))).not.toHaveProperty(
+        "limitReached",
+      )
+    }
+  })
+
+  it("parses a missing limitReached as false and round-trips true and false", () => {
+    const absent = parseEmbeddingReindexState(
+      JSON.stringify(COMPLETED_WITHOUT_FLAG),
+    )
+    expect(absent.limitReached).toBe(false)
+    expect(absent).toEqual(COMPLETED)
+
+    const falseRoundTrip = parseEmbeddingReindexState(
+      serializeEmbeddingReindexState(COMPLETED),
+    )
+    expect(falseRoundTrip).toEqual(COMPLETED)
+    expect(falseRoundTrip.limitReached).toBe(false)
+
+    const limited: EmbeddingReindexStateDTO = {
+      ...COMPLETED,
+      limitReached: true,
+    }
+    const trueRoundTrip = parseEmbeddingReindexState(
+      serializeEmbeddingReindexState(limited),
+    )
+    expect(trueRoundTrip).toEqual(limited)
+    expect(trueRoundTrip.limitReached).toBe(true)
   })
 })

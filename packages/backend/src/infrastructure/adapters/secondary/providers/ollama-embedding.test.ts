@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { Logger } from "../../../../domain/ports/logger.port"
-import { ProviderError, ProviderTimeoutError } from "../../primary/middlewares/error-handler"
 import { OllamaAdapter } from "./ollama.adapter"
 
 const silentLogger: Logger = {
@@ -30,6 +29,38 @@ const mockJson = (body: unknown, ok = true, status = 200) => {
   })
   globalThis.fetch = fetchMock as unknown as typeof fetch
   return fetchMock
+}
+
+const mockNonJson = (status = 200) => {
+  globalThis.fetch = vi.fn().mockResolvedValue({
+    ok: true,
+    status,
+    json: async () => {
+      throw new SyntaxError("Unexpected token")
+    },
+  }) as unknown as typeof fetch
+}
+
+const expectEmbeddingError = async (
+  promise: Promise<unknown>,
+): Promise<{ kind: string; httpStatus: number | null }> => {
+  let caught: unknown
+  try {
+    await promise
+  } catch (error) {
+    caught = error
+  }
+  expect(caught).toBeDefined()
+  const errors = (await import("../../../../domain/errors")) as unknown as {
+    EmbeddingProviderError?: new (...args: never[]) => Error
+  }
+  if (!errors.EmbeddingProviderError) {
+    throw new Error(
+      "EmbeddingProviderError is not exported from domain/errors",
+    )
+  }
+  expect(caught).toBeInstanceOf(errors.EmbeddingProviderError)
+  return caught as { kind: string; httpStatus: number | null }
 }
 
 const coarseLength = (vector: readonly number[]): number =>
@@ -79,23 +110,66 @@ describe("OllamaAdapter - embeddings", () => {
     expect(result.vectors[0][1]).toBeCloseTo(0.8, 6)
   })
 
-  it("rejects with a ProviderError when /api/embed is not OK", async () => {
-    mockJson({ error: "model not found" }, false, 404)
+  it.each([429, 500, 503, 408])(
+    "translates HTTP %s into a transient EmbeddingProviderError with the status",
+    async (status) => {
+      mockJson({ error: "busy" }, false, status)
 
-    await expect(
-      buildAdapter().embed({ texts: ["hola"], model: "missing" }),
-    ).rejects.toBeInstanceOf(ProviderError)
-  })
+      const error = await expectEmbeddingError(
+        buildAdapter().embed({ texts: ["hola"], model: "nomic-embed-text" }),
+      )
 
-  it("rejects with a ProviderTimeoutError when the request aborts", async () => {
+      expect(error).toMatchObject({ kind: "transient", httpStatus: status })
+    },
+  )
+
+  it.each([400, 401, 403, 404, 422])(
+    "translates HTTP %s into a permanent EmbeddingProviderError with the status",
+    async (status) => {
+      mockJson({ error: "invalid" }, false, status)
+
+      const error = await expectEmbeddingError(
+        buildAdapter().embed({ texts: ["hola"], model: "missing" }),
+      )
+
+      expect(error).toMatchObject({ kind: "permanent", httpStatus: status })
+    },
+  )
+
+  it("translates an AbortError into a transient error without an HTTP status", async () => {
     const abort = new Error("aborted")
     abort.name = "AbortError"
     globalThis.fetch = vi
       .fn()
       .mockRejectedValue(abort) as unknown as typeof fetch
 
-    await expect(
+    const error = await expectEmbeddingError(
       buildAdapter().embed({ texts: ["hola"], model: "llama3" }),
-    ).rejects.toBeInstanceOf(ProviderTimeoutError)
+    )
+
+    expect(error).toMatchObject({ kind: "transient", httpStatus: null })
+  })
+
+  it("translates a non-JSON body into an invalid-response error", async () => {
+    mockNonJson()
+
+    const error = await expectEmbeddingError(
+      buildAdapter().embed({ texts: ["hola"], model: "nomic-embed-text" }),
+    )
+
+    expect(error).toMatchObject({ kind: "invalid-response" })
+  })
+
+  it.each([
+    ["a missing embeddings field", {}],
+    ["an invalid embeddings shape", { embeddings: "not-an-array" }],
+  ])("translates %s into an invalid-response error", async (_label, body) => {
+    mockJson(body)
+
+    const error = await expectEmbeddingError(
+      buildAdapter().embed({ texts: ["hola"], model: "nomic-embed-text" }),
+    )
+
+    expect(error).toMatchObject({ kind: "invalid-response" })
   })
 })

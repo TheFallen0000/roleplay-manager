@@ -113,18 +113,71 @@ export const cosineSimilarity = (
   return dot / Math.sqrt(leftNorm * rightNorm)
 }
 
+export type EmbeddingFailureKind =
+  | "transient"
+  | "invalid-response"
+  | "permanent"
+
+export interface EmbeddingFailure {
+  kind: EmbeddingFailureKind
+  httpStatus: number | null
+}
+
 export interface DeterministicEmbeddingOptions {
   /** Make `embed` reject, simulating a provider failure. */
   fail?: boolean
   /** Build an adapter without the optional embedding method. */
   missingEmbed?: boolean
   model?: string
+  /** Reject the first N calls with a transient embedding error, then succeed. */
+  failTransientlyBeforeSuccess?: number
+  /** Reject every call with the structured embedding error. */
+  failWith?: EmbeddingFailure
+}
+
+export interface DeterministicEmbeddingProvider extends ProviderPort {
+  readonly embedCalls: number
+}
+
+export const failTransientlyBeforeSuccess = (
+  times: number,
+): DeterministicEmbeddingOptions => ({
+  failTransientlyBeforeSuccess: times,
+})
+
+export const failWith = (
+  kind: EmbeddingFailureKind,
+  httpStatus: number | null = null,
+): DeterministicEmbeddingOptions => ({
+  failWith: { kind, httpStatus },
+})
+
+const createEmbeddingProviderError = async (
+  failure: EmbeddingFailure,
+): Promise<Error> => {
+  const errors = (await import("../domain/errors")) as unknown as {
+    EmbeddingProviderError?: new (
+      kind: EmbeddingFailureKind,
+      message: string,
+      httpStatus?: number | null,
+    ) => Error
+  }
+  if (!errors.EmbeddingProviderError) {
+    throw new Error("EmbeddingProviderError is not exported from domain/errors")
+  }
+  return new errors.EmbeddingProviderError(
+    failure.kind,
+    "Deterministic embedding provider failed",
+    failure.httpStatus,
+  )
 }
 
 export const createDeterministicEmbeddingProvider = (
   options: DeterministicEmbeddingOptions = {},
-): ProviderPort => {
+): DeterministicEmbeddingProvider => {
   const model = options.model ?? DETERMINISTIC_EMBEDDING_MODEL
+  let calls = 0
+  let transientRemaining = options.failTransientlyBeforeSuccess ?? 0
   const base: ProviderPort = {
     validateConnection: async () => "available",
     listModels: async () => ({
@@ -134,15 +187,34 @@ export const createDeterministicEmbeddingProvider = (
     async *generateStreaming() {},
   }
 
-  if (options.missingEmbed) return base
+  const withCounter = (provider: ProviderPort): DeterministicEmbeddingProvider => {
+    Object.defineProperty(provider, "embedCalls", {
+      get: () => calls,
+      enumerable: true,
+    })
+    return provider as DeterministicEmbeddingProvider
+  }
 
-  return {
+  if (options.missingEmbed) return withCounter(base)
+
+  return withCounter({
     ...base,
     embed: async (input) => {
+      calls += 1
       if (options.fail) {
         throw new Error("Deterministic embedding provider failed")
       }
+      if (options.failWith) {
+        throw await createEmbeddingProviderError(options.failWith)
+      }
+      if (transientRemaining > 0) {
+        transientRemaining -= 1
+        throw await createEmbeddingProviderError({
+          kind: "transient",
+          httpStatus: null,
+        })
+      }
       return fakeEmbed(input)
     },
-  }
+  })
 }

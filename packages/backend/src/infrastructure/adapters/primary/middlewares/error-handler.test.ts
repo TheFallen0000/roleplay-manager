@@ -4,7 +4,7 @@ import type { Server } from "node:http"
 import express from "express"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { buildErrorHandler } from "./error-handler"
+import { buildErrorHandler, type ApiErrorBody } from "./error-handler"
 
 const logger = {
   debug: vi.fn(),
@@ -106,5 +106,49 @@ describe("error handler", () => {
         message: "An unexpected error occurred.",
       },
     })
+  })
+
+  it("emits the structured details body for the remote reindex confirmation 409", async () => {
+    const errors = (await import("../../../../domain/errors")) as unknown as {
+      RemoteReindexConfirmationRequiredError?: new (pendingMemories: number) => Error
+    }
+    const ErrorClass = errors.RemoteReindexConfirmationRequiredError
+    if (!ErrorClass) {
+      throw new Error(
+        "RemoteReindexConfirmationRequiredError is not exported from domain/errors",
+      )
+    }
+    const base = await start((app) => {
+      app.get("/confirm", () => {
+        throw new ErrorClass(7)
+      })
+    })
+
+    const response = await fetch(`${base}/confirm`)
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({
+      error: {
+        code: "REMOTE_REINDEX_CONFIRMATION_REQUIRED",
+        message: "Switching to a remote embedding target requires confirmation.",
+        details: { pendingMemories: 7 },
+      },
+    })
+  })
+
+  it("keeps details optional on the API error body type", () => {
+    const withDetails: ApiErrorBody = {
+      error: {
+        code: "REMOTE_REINDEX_CONFIRMATION_REQUIRED",
+        message: "confirmation required",
+        details: { pendingMemories: 3 },
+      },
+    }
+    const withoutDetails: ApiErrorBody = {
+      error: { code: "OLD_ERROR", message: "legacy" },
+    }
+
+    expect(withDetails.error.details).toEqual({ pendingMemories: 3 })
+    expect(withoutDetails.error).not.toHaveProperty("details")
   })
 })

@@ -8,6 +8,7 @@ import type {
 import type { EmbeddingRepository } from "../../../domain/ports/embedding.repository"
 import type { ProviderInstanceRepository } from "../../../domain/ports/provider-instance.repository"
 import type { SettingsRepository } from "../../../domain/ports/settings.repository"
+import { resolveEmbeddingConfig } from "../../services/embedding/embedding-config"
 import { GetEmbeddingConfigUseCase } from "./get-embedding-config.use-case"
 
 const REINDEX_STATE_KEY = "embeddings_reindex_state"
@@ -21,6 +22,7 @@ const IDLE_STATE: EmbeddingReindexStateDTO = {
   failed: 0,
   missing: null,
   errorCode: null,
+  limitReached: false,
 }
 
 const COMPLETED_STATE: EmbeddingReindexStateDTO = {
@@ -36,6 +38,7 @@ const COMPLETED_STATE: EmbeddingReindexStateDTO = {
   failed: 1,
   missing: 2,
   errorCode: null,
+  limitReached: false,
 }
 
 const buildSettings = (
@@ -98,15 +101,21 @@ const buildUseCase = (params: {
   indexed?: number
   missing?: number
   apiKey?: string | null
+  locality?: "local" | "remote" | null
 } = {}) => {
   const { repository, countStatusGlobal, countStatus } =
     buildEmbeddingRepository(params)
   const instanceRepository = buildInstanceRepository(params.apiKey ?? null)
   const settings = buildSettings(params.settings)
+  const resolveLocality = vi.fn(
+    async (): Promise<"local" | "remote" | null> =>
+      params.locality === undefined ? "local" : params.locality,
+  )
   const useCase = new GetEmbeddingConfigUseCase(
     settings,
     instanceRepository,
     repository,
+    resolveLocality,
   )
   return {
     useCase,
@@ -114,6 +123,7 @@ const buildUseCase = (params: {
     countStatusGlobal,
     countStatus,
     instanceRepository,
+    resolveLocality,
   }
 }
 
@@ -131,6 +141,7 @@ describe("GetEmbeddingConfigUseCase", () => {
       indexed: 2,
       missing: 1,
       apiKey: "sk-secret-value",
+      locality: "remote",
     })
 
     const result: EmbeddingConfigDTO = await useCase.execute()
@@ -146,6 +157,9 @@ describe("GetEmbeddingConfigUseCase", () => {
       enabled: true,
       dimension: 8,
       status: { indexed: 2, missing: 1 },
+      targetLocality: "remote",
+      retry: { enabled: true, maxAttempts: 3 },
+      remoteReindexLimit: 200,
       reindex: COMPLETED_STATE,
     })
     expect(countStatusGlobal).toHaveBeenCalledTimes(1)
@@ -194,9 +208,56 @@ describe("GetEmbeddingConfigUseCase", () => {
       enabled: false,
       dimension: null,
       status: { indexed: 0, missing: 0 },
+      targetLocality: null,
+      retry: { enabled: true, maxAttempts: 3 },
+      remoteReindexLimit: 200,
       reindex: IDLE_STATE,
     })
     expect(countStatusGlobal).not.toHaveBeenCalled()
+  })
+
+  it("returns persisted guardrail values and the resolved target locality", async () => {
+    const { useCase, resolveLocality } = buildUseCase({
+      settings: {
+        embeddings_provider: "openai-compatible",
+        embeddings_provider_instance_id: "inst-1",
+        embeddings_model_openai_compatible: "text-embedding-3-small",
+        embeddings_dimension: "8",
+        embeddings_retry_enabled: "false",
+        embeddings_retry_max_attempts: "4",
+        embeddings_reindex_remote_limit: "350",
+      },
+      locality: "remote",
+    })
+
+    const result = await useCase.execute()
+
+    expect(result).toMatchObject({
+      targetLocality: "remote",
+      retry: { enabled: false, maxAttempts: 4 },
+      remoteReindexLimit: 350,
+    })
+    expect(resolveLocality).toHaveBeenCalled()
+  })
+
+  it("returns null locality and persisted guardrails when embeddings are disabled", async () => {
+    const { useCase, resolveLocality } = buildUseCase({
+      settings: {
+        embeddings_retry_enabled: "false",
+        embeddings_retry_max_attempts: "4",
+        embeddings_reindex_remote_limit: "350",
+      },
+      locality: "remote",
+    })
+
+    const result = await useCase.execute()
+
+    expect(result).toMatchObject({
+      provider: null,
+      targetLocality: null,
+      retry: { enabled: false, maxAttempts: 4 },
+      remoteReindexLimit: 350,
+    })
   })
 
   it("returns an idle reindex state without mutating settings when the persisted JSON is corrupt", async () => {
@@ -295,4 +356,39 @@ describe("GetEmbeddingConfigUseCase", () => {
 
     expect(JSON.stringify(result)).not.toContain(sentinel)
   })
+})
+
+describe("resolveEmbeddingConfig retry policy", () => {
+  const target = {
+    embeddings_provider: "ollama",
+    embeddings_model_ollama: "nomic-embed-text",
+  }
+
+  it("exposes default retry settings when the keys are absent", async () => {
+    const result = await resolveEmbeddingConfig(buildSettings(target))
+
+    expect(result).toMatchObject({
+      retry: { enabled: true, maxAttempts: 3 },
+    })
+  })
+
+  it.each([
+    ["maybe", "abc", true, 3],
+    ["false", "5", false, 5],
+    ["true", "0", true, 1],
+    ["true", "99", true, 5],
+  ])(
+    "reads retry enabled=%s and maxAttempts=%s as enabled=%s maxAttempts=%s",
+    async (enabledRaw, attemptsRaw, enabled, maxAttempts) => {
+      const result = await resolveEmbeddingConfig(
+        buildSettings({
+          ...target,
+          embeddings_retry_enabled: enabledRaw,
+          embeddings_retry_max_attempts: attemptsRaw,
+        }),
+      )
+
+      expect(result).toMatchObject({ retry: { enabled, maxAttempts } })
+    },
+  )
 })
