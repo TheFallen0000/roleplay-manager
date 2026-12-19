@@ -150,6 +150,9 @@ const ExportSettingsSchema = z.object({
   workingWindow: z.number().int().min(1).nullable().optional(),
   compactionThreshold: z.number().int().min(1).max(100).optional(),
   compactionThresholdExplicit: z.boolean().optional(),
+  // Overrides are intentionally not range/integer-validated here (unlike the
+  // PATCH): the settings template clamps via the use case without failing, so an
+  // out-of-range or fractional override must not 400.
   memoryOverride: z.number().nullable().optional(),
   summaryOutputOverride: z.number().nullable().optional(),
   summaryMemoryOverride: z.number().nullable().optional(),
