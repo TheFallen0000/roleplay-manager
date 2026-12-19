@@ -595,9 +595,29 @@ Decisiones confirmadas por el usuario (2026-12-19); son definitivas:
 
 ## Red tests
 
-- **Comando:** pendiente (se fijará con `slice-test-author`).
-- **Fallo esperado:** pendiente.
-- **Salida relevante:** pendiente.
+- **Comando:**
+  `pnpm --filter @workspace/backend exec vitest run src/application/services/embedding-guardrails.test.ts src/application/services/embedding/embedding-target-locality.test.ts src/application/services/embedding/embedding-retry.test.ts src/domain/errors.test.ts src/application/services/embedding/memory-embedding.service.test.ts src/application/use-cases/memory/configure-embedding.use-case.test.ts src/application/use-cases/memory/get-embedding-config.use-case.test.ts src/application/use-cases/memory/reindex-memory-embeddings.use-case.test.ts src/application/services/embedding/memory-embedding-reindex.service.test.ts src/application/services/embedding/embedding-reindex-state.test.ts src/infrastructure/adapters/secondary/providers/ollama-embedding.test.ts src/infrastructure/adapters/secondary/providers/openai-compatible-embedding.test.ts src/infrastructure/adapters/primary/middlewares/error-handler.test.ts src/infrastructure/adapters/primary/routes/settings-embedding.routes.test.ts src/infrastructure/adapters/secondary/drizzle/repositories/drizzle-embedding-guardrails.integration.test.ts`
+  · `pnpm --filter @workspace/frontend exec vitest run src/lib/api/client.test.ts src/components/provider/embedding-guardrails.test.tsx src/components/provider/embedding-remote-confirm-dialog.test.tsx src/components/provider/embedding-settings.test.tsx`
+  · `pnpm --filter @workspace/backend eval`
+- **Fallo esperado:** funcionalidad S146 ausente (guardrails/reintentos/localidad/confirmación/tope/UI). Módulos y símbolos nuevos no existen (`embedding-guardrails`, `embedding-retry`, `embedding-target-locality`, `EmbeddingProviderError`, `RemoteReindexConfirmationRequiredError`, componentes UI) y el comportamiento actual no cumple los contratos (fallos runtime en retry, tope, 409, persistencia, logs y `details`). Sin errores de sintaxis ni mocks no definidos. El eval S137/S142 debe seguir verde como regresión.
+- **Salida relevante:**
+  - Backend: **15 archivos fallidos — 84 failed | 90 passed (174 tests)**.
+    - `embedding-guardrails.test.ts`: falta `@workspace/shared/lib/embedding-guardrails`.
+    - `embedding-retry.test.ts` / `embedding-target-locality.test.ts`: faltan `./embedding-retry` y `./embedding-target-locality`.
+    - `errors.test.ts`: `EmbeddingProviderError is not exported from domain/errors`; falta `RemoteReindexConfirmationRequiredError`.
+    - `memory-embedding.service.test.ts`: `embedCalls` es 1 donde se esperan 3/5/2; `sleep` no se llama; fallan deadline, kill-switch, perfiles y logs seguros (`PRV1`).
+    - `reindex-memory-embeddings.use-case.test.ts`: `indexed:500` en vez de `200` con tope remoto; falta `limitReached:false` en frontera exacta; stale no consume tope; no se pasa `{ profile:"reindex", shouldStop }`.
+    - `memory-embedding-reindex.service.test.ts`: el scheduler no persiste `limitReached:true` en `completed`.
+    - `configure-embedding` / `get-embedding-config`: no persisten guardrails ni clampan; el PUT remoto resuelve en vez de rechazar 409; `Get` no devuelve `targetLocality`/`retry`/`remoteReindexLimit`.
+    - Adaptadores Ollama/OpenAI: lanzan `ProviderError` genérico; el test de vectores mismatched no captura error.
+    - `settings-embedding.routes` / `error-handler`: PUT acepta payloads inválidos con 200 y no reenvía los campos nuevos; falta el body 409 con `details.pendingMemories`.
+    - `drizzle-embedding-guardrails.integration.test.ts`: PUT remoto resuelve en vez de 409; GET no incluye los campos nuevos.
+  - Frontend: **4 archivos fallidos — 5 failed | 29 passed (34 tests)**.
+    - `embedding-guardrails.test.tsx`: falta el componente `./embedding-guardrails`.
+    - `embedding-settings.test.tsx`: no aparecen el aviso de privacidad por `targetLocality` ni el aviso de límite alcanzado en `es`.
+    - `embedding-remote-confirm-dialog.test.tsx`: no se encuentra `role="dialog"` tras el 409.
+    - `client.test.ts`: `ApiClientError.details` es `undefined` en vez de `{ pendingMemories: 12 }`.
+  - Eval de regresión: **7 archivos / 150 tests pasados** (S136/S137/S142 verdes, sin cambios).
 
 ## Decisiones
 
