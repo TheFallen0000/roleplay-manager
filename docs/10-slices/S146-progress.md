@@ -591,7 +591,8 @@ Decisiones confirmadas por el usuario (2026-12-19); son definitivas:
       `pnpm build`, `pnpm audit --prod` y `pnpm eval` en verde; fallback léxico
       bit-igual (regresión S136/S137) y escenario target-change S142 sin cambios.
       Verificado también `git diff --check` y `git status` limpio en la auditoría
-      de release (`docs/10-slices/S146-release.md`, READY WITH NOTES).
+      de release (`docs/10-slices/S146-release.md`, READY WITH NOTES → MERGED en
+      `472c6b9`).
 - [x] `CHANGELOG` bajo `[Unreleased]` en inglés; sin bump de versión ni release
       (`1.60.0` intacta).
 
@@ -798,7 +799,7 @@ en el diff:
 - **`git diff --check`:** sin salida, exit 0.
 - **Release dry-run:** no aplica (sin cambios de `package.json`, lockfile,
   dependencias, módulos nativos ni packaging); auditoría completa en
-  `docs/10-slices/S146-release.md` (READY WITH NOTES).
+  `docs/10-slices/S146-release.md` (READY WITH NOTES → MERGED en `472c6b9`).
 - **Prueba manual:** ninguna sesión de navegador registrada.
 
 ## Review
@@ -857,9 +858,11 @@ bloquean el slice ni su merge:
 11. `516c5c0` `docs(slice): update S146 docs, changelog and PR body`
 12. `01b4d53` `docs(slice): record S146 release readiness`
 13. `472c6b9` `feat(embeddings): add reindex retries and remote cost guardrails (#195)` (squash merge en `master`)
+14. `1207597` `docs(slice): mark S146 complete after merge (#196)`
 
 PR **#195** merged vía squash merge en `472c6b9` (`master` limpio; rama
 `feat/S146-embedding-guardrails` borrada). Checks de CI `Checks` verdes antes
 del merge. Sin bump de versión, tag ni release (`1.60.0` intacta); la entrada
-queda bajo `[Unreleased]`. Este cierre documental se integra mediante un PR de
-solo documentación.
+queda bajo `[Unreleased]`. El cierre documental se integró mediante el PR
+**#196** (`docs(slice): mark S146 complete after merge`), mergeado vía squash en
+`master` como `1207597`.

@@ -1,14 +1,16 @@
 # S146 — Release readiness
 
-**Estado:** READY WITH NOTES
+**Estado:** MERGED (auditoría READY WITH NOTES)
 **Rama:** `feat/S146-embedding-guardrails`
 **HEAD auditado:** `516c5c0` (`docs(slice): update S146 docs, changelog and PR body`)
 **Base:** `master` en `575ffad`
+**Merge:** `472c6b9` (PR #195) el 2026-12-19; cierre docs `1207597` (PR #196)
 **Fecha:** 2026-12-19
 **Alcance del informe:** auditoría local de preparación de release, read-only
 salvo este informe. No se hizo push, merge, tag, bump de versión, publish ni se
 lanzó ningún workflow de GitHub Actions. No se editaron código, tests,
-`CHANGELOG.md`, `S146-pr-body.md` ni otros docs.
+`CHANGELOG.md`, `S146-pr-body.md` ni otros docs. El estado posterior al merge se
+registra en `## Actualización post-merge`.
 
 ## Resultado de comandos
 
@@ -69,39 +71,45 @@ dispara la regla de dry-run de release en la rama.
 - **Sin migración ni cambio de esquema:** la configuración nueva vive en la
   tabla `settings` existente (claves KV); `EXPORT_SCHEMA_VERSION` sigue en `1`.
 - **Sin dependencias ni lockfile nuevos.**
-- **Sin release/tag/push/merge/publish.**
+- **Auditoría local:** sin release/tag/push/merge/publish; el merge posterior del
+  PR #195 está en `## Actualización post-merge`.
 - **Dry-run de release:** no aplica (ver arriba).
 
 ## Hallazgos / notas para el orquestador
 
-1. **`docs/10-slices/S146-pr-body.md` menciona checks de release pendientes**
-   (no lo he editado). En `## Tests and verification`, línea 149:
-   `Pending release checks (not yet run): pnpm build, pnpm audit --prod, git diff --check.`;
-   en `## Checklist`, líneas 188-189:
-   `- [ ] Release checks (pnpm build, pnpm audit --prod, git diff --check) pending.`
-   El resto de cifras del body (check 7/7, backend 198/1559, frontend 103/575,
-   eval 7/150) coinciden con los checks reales de esta auditoría. El orquestador
-   puede actualizar esas dos referencias antes de usar el PR body.
-2. **`docs/10-slices/S146-progress.md` también conserva referencias a checks
-   pendientes** (no lo he editado): en `## Verificación`, líneas 796-800
-   (`pnpm build`, `pnpm audit --prod`, `git diff --check` pendientes) y en
-   `## Criterios de aceptación`, líneas 593-595 (el criterio sigue marcado
-   `[ ]` con la nota de que build/audit quedaban pendientes). Los resultados
-   reales de esta auditoría los dejan en verde.
+**Resueltos al cerrar el slice (eran notas de la auditoría local):**
+1. `docs/10-slices/S146-pr-body.md` y `S146-progress.md` quedaron sincronizados
+   con los checks reales de esta auditoría: `pnpm build`, `pnpm audit --prod` y
+   `git diff --check` figuran en verde y los checkboxes aplicables están `[x]`.
+2. El estado final del slice y los commits de merge/cierre quedaron registrados
+   en `S146-progress.md`.
 3. **Notas no bloqueantes heredadas del review:** los tres huecos de cobertura
    (lote fallido consumiendo el tope remoto, `shouldStop` activado durante el
    `sleep`, lectura corrupta de `remoteReindexLimit`) y el NIT del clasificador
    conservador (`localhost:11434` sin esquema → `remote`) siguen documentados en
    `S146-progress.md` `## Deferred`; no bloquean el slice.
 
+## Actualización post-merge (2026-12-19)
+
+- **PR #195 merged:** `feat(embeddings): add reindex retries and remote cost guardrails`
+  mergeado vía squash el 2026-12-19T22:45:52Z en `master` como **`472c6b9`**;
+  rama `feat/S146-embedding-guardrails` borrada; CI `Checks` del PR y de
+  `master` en verde.
+- **Cierre documental:** PR **#196** (`docs(slice): mark S146 complete after merge`)
+  mergeado vía squash el 2026-12-19T22:48:59Z como **`1207597`**.
+- **Release/version:** sin bump (raíz en `1.60.0`), sin tag ni release nuevos;
+  las dos entradas de S146 siguen bajo `[Unreleased]` para el próximo lote. No
+  aplicaba dry-run de release.
+
 ## Conclusión
 
-**READY WITH NOTES.** Todos los checks locales requeridos
+**READY WITH NOTES → MERGED.** Todos los checks locales requeridos
 (`pnpm check`, tests backend/frontend, eval, `pnpm build`, `pnpm audit --prod`,
 `git diff --check`) están en verde y el árbol queda limpio. El alcance está
 contenido: sin bump de versión (`1.60.0`), sin dependencias/lockfile, sin
 migraciones ni cambio de `EXPORT_SCHEMA_VERSION`, sin secretos, `[Unreleased]`
-en inglés y `[1.60.0]` intacta. No aplica dry-run de release. Las únicas notas
-son las referencias desactualizadas a "pending release checks" en
-`S146-pr-body.md` y `S146-progress.md` (no editadas por ser read-only) y las
-notas no bloqueantes del review.
+en inglés y `[1.60.0]` intacta. No aplica dry-run de release. El PR #195 se
+mergeó en `472c6b9` el 2026-12-19 con CI verde; el cierre documental está en
+`1207597` (PR #196). Quedan como notas no bloqueantes los huecos de cobertura y
+el NIT del clasificador conservador documentados en `S146-progress.md`
+`## Deferred`.
