@@ -652,7 +652,7 @@ Notas y nits del review que no bloquean el slice:
   `drizzle-kit generate`.
 - **Release/bump:** fuera de este slice; `package.json` sigue en `1.59.0` y la
   entrada queda bajo `[Unreleased]`. La auditoría de preparación de release está
-  en `docs/10-slices/S144-release.md` (READY WITH NOTES).
+  en `docs/10-slices/S144-release.md` (READY WITH NOTES → MERGED en `be622f2`).
 
 ## Commits
 
@@ -660,3 +660,4 @@ Notas y nits del review que no bloquean el slice:
 2. `c6a80b0` `feat(context): add section overrides and explicit threshold 80`
 3. `135d64c` `docs(slice): add S144 docs, review and release readiness`
 4. `be622f2` `feat(context): add section overrides and explicit threshold 80 (#185)` (squash merge)
+5. `8809949` `docs(slice): mark S144 complete after merge (#186)`

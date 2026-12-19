@@ -98,7 +98,7 @@ Contract: `docs/10-slices/S144-progress.md`. Test plan:
 - `pnpm audit --prod`: no known vulnerabilities.
 - Release dry-run: not applicable (no `package.json`/lockfile, dependency,
   packaging or native module changes). Release readiness report:
-  `docs/10-slices/S144-release.md` (READY WITH NOTES).
+  `docs/10-slices/S144-release.md` (READY WITH NOTES → MERGED in `be622f2`).
 - No manual browser session is recorded.
 
 ## Review
@@ -124,4 +124,5 @@ permissive), NIT #5 (`NaN` maps to min in `clampContextOverride`), NIT #6
 - [x] No version bump, new dependency or lockfile change; `EXPORT_SCHEMA_VERSION`
       stays at 1; entries remain under `[Unreleased]`.
 - [x] `pnpm build` and `pnpm audit --prod` pass (`S144-release.md`).
-- [ ] Human approval for push/merge.
+- [x] CI `Checks` green on PR #185 (2m45s); squash merge `be622f2`.
+- [x] Human approval for push/merge.
