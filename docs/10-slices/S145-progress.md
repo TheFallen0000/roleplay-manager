@@ -763,9 +763,10 @@ Decisiones implementadas y su justificación (todas dentro del RFC aprobado):
 8. `cd4d5bb` `docs(slice): add S145 docs, review and PR body`
 9. `9079541` `docs(slice): record S145 dry-run and CI results`
 10. `5b00383` `chore(cleanup): close S144/S143 review nits (#188)` (squash merge en `master`)
+11. `d0f3612` `docs(slice): mark S145 complete after merge (#189)`
 
 PR **#188** merged vía squash merge en `5b00383` (`master` limpio; rama
-`chore/S145-nits` borrada). Este cierre documental se integra mediante el PR
+`chore/S145-nits` borrada). Este cierre documental se integró mediante el PR
 **#189** (`https://github.com/TheFallen0000/roleplay-manager/pull/189`,
-`docs/S145-closeout`, commit `a4cfb8f` `docs(slice): mark S145 complete after
-merge`).
+`docs/S145-closeout`; squash merge en `master` como `d0f3612`,
+`docs(slice): mark S145 complete after merge (#189)`).
