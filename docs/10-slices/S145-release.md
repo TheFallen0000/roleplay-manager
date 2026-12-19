@@ -1,12 +1,14 @@
 # S145 — Release readiness
 
-**Estado:** READY — local, dry-run y CI **PASS**; **squash merge pendiente de aprobación humana**
-**Rama:** `chore/S145-nits` (pusheada, tracking `origin/chore/S145-nits`)
-**HEAD auditado:** `cd4d5bb` (`docs(slice): add S145 docs, review and PR body`); commit con CI verde registrado: `6dc5d35`
-**PR:** #188 — `chore(cleanup): close S144/S143 review nits` — https://github.com/TheFallen0000/roleplay-manager/pull/188 (`mergeStateStatus`: **CLEAN** en la auditoría post-push)
+**Estado:** CERRADO — MERGED (local, dry-run y CI PASS; squash merge `5b00383`)
+**Rama:** `chore/S145-nits` (borrada tras el squash merge)
+**HEAD auditado:** `cd4d5bb` (`docs(slice): add S145 docs, review and PR body`); commit final pre-merge con CI verde: `9079541` (run `50523761697`)
+**PR:** #188 — `chore(cleanup): close S144/S143 review nits` — https://github.com/TheFallen0000/roleplay-manager/pull/188 — **MERGED** (squash merge `5b00383`)
+**Cierre documental:** PR #189 — https://github.com/TheFallen0000/roleplay-manager/pull/189 (`docs/S145-closeout`; CI `Checks` run `50524929080` PASS en `a4cfb8f`)
 **Base:** `master` en `b4468de` (`docs(slice): correct S144 closeout status (#187)`)
 **Fecha:** 2026-12-19
 **Actualización post-push:** 2026-12-19 (ver `## Actualización post-push`)
+**Actualización post-merge:** 2026-12-19 (ver `## Actualización post-merge (2026-12-19)`)
 **Alcance del informe:** auditoría local inicial previa a push/PR/merge. En el
 momento de esa auditoría no se había hecho push, no se había lanzado el
 workflow de release, no se había creado PR, tag ni release, y no se había hecho
@@ -62,13 +64,40 @@ no ejecutado. El estado posterior a push/PR/dry-run/CI se registra en
   `Decide what to do` ✓; `Quality gates` ✓ (incluye tests de backend/frontend);
   `Package win-x64` ✓; `Package linux-x64` ✓; `Package linux-arm64` ✓;
   `Package mac-arm64` ✓; `Package mac-x64` ✓. **Los cinco targets pasaron.**
-- **CI `Checks`:** PR #188, run `50523017431`
+- **CI `Checks` (inicial):** PR #188, run `50523017431`
   (https://github.com/TheFallen0000/roleplay-manager/actions/runs/50523017431)
   completado **success** (job `Checks` en verde, ~2m5s) en el commit
-  `6dc5d35`. **Nota:** un commit posterior solo de docs re-dispara CI; hay que
-  verificar que el run final quede verde antes del merge.
-- **Pendiente única:** aprobación humana del **squash merge** de PR #188 y
-  borrado de la rama. Sin bump de versión, tag, release ni publish.
+  `6dc5d35`. El run final tras los commits solo de docs fue `50523761697`
+  **success** sobre `9079541` (ver `## Actualización post-merge (2026-12-19)`).
+- **Pendiente en ese momento:** aprobación humana del **squash merge** de PR #188
+  y borrado de la rama (después concedida y ejecutada; ver
+  `## Actualización post-merge (2026-12-19)`). Sin bump de versión, tag, release
+  ni publish.
+
+## Actualización post-merge (2026-12-19)
+
+- **Aprobación humana del merge:** concedida.
+- **Squash merge:** PR **#188** merged el 2026-12-19T18:37:39Z en `master` como
+  commit **`5b00383`**
+  (`5b003835005b9c088ecd2dd40d551b5f82c716a4`, título
+  `chore(cleanup): close S144/S143 review nits (#188)`).
+- **Rama:** `chore/S145-nits` borrada en local y en remoto; `master` local limpio
+  en `5b00383`.
+- **CI `Checks` final:** run `50523761697`
+  (https://github.com/TheFallen0000/roleplay-manager/actions/runs/50523761697)
+  **success** (~1m58s) sobre el commit final pre-merge `9079541`; job `Checks`
+  en verde (quality gates, audit de dependencias de producción, tests de
+  backend, evals de backend, tests de frontend y build).
+- **Release dry-run:** sin cambios: run `50523010426` **success** con
+  `publish=false` (publish omitido) y los cinco targets
+  (`win-x64`, `linux-x64`, `linux-arm64`, `mac-arm64`, `mac-x64`) en verde.
+- **Released/bump:** sin bump de versión (raíz en `1.59.0`), sin tag, release ni
+  publish; sin cambios de dependencias/migraciones/`EXPORT_SCHEMA_VERSION`/
+  `CHANGELOG.md`.
+- **Cierre documental:** esta actualización y el cierre de `S145-progress.md` /
+  `S145-pr-body.md` se integran mediante el PR **#189**
+  (`docs/S145-closeout`, https://github.com/TheFallen0000/roleplay-manager/pull/189);
+  CI `Checks` en verde en la rama (run `50524929080` sobre `a4cfb8f`).
 
 ## Release dry-run (auditoría local inicial — PENDIENTE entonces)
 
@@ -139,15 +168,16 @@ Commits (`git log --oneline master..HEAD`):
 `docs/10-slices/S145-pr-body.md` es coherente con el diff real y los recuentos
 verificados (backend 193/1454, frontend 101/564, eval 7/150, build 4/4, audit
 limpio, 25 JSON con 0 diffs semánticos, `settings-panel.tsx` 496 → 416). Notas
-menores, sin bloqueo:
+menores de la auditoría post-push, todas ya resueltas en la sincronización
+documental posterior (commits `9079541` y cierre):
 
-1. El body y `S145-progress.md` aún listan `pnpm build` y `pnpm audit --prod`
-   como pendientes de la etapa `slice-release`; en esta auditoría ambos ya
-   quedaron **PASS**. El dry-run de release sí sigue pendiente de aprobación
-   humana.
-2. `S145-progress.md` (cierre) dice que el commit de docs/PR body queda
-   pendiente de crear; ese commit ya existe (`cd4d5bb`) y el árbol está limpio.
-   Son notas de documentación, no afectan a release readiness local.
+1. `pnpm build` y `pnpm audit --prod` figuran ya como **PASS** en el body y en
+   `S145-progress.md`; el dry-run de release también está registrado como
+   **PASS** (run `50523010426`).
+2. `S145-progress.md` y el body reflejan el commit de docs (`cd4d5bb`),
+   `9079541`, el CI final (`50523761697` sobre `9079541`) y el squash merge en
+   `5b00383`; no queda ninguna referencia a merge pendiente del slice; el cierre
+   documental se integra mediante el PR #189 (`docs/S145-closeout`).
 3. El body indica correctamente que no hay bump/CHANGELOG/dependencias/
    migraciones/`EXPORT_SCHEMA_VERSION` y que el formato completo de TS/TSX del
    backend queda fuera de alcance.
@@ -162,12 +192,12 @@ menores, sin bloqueo:
   completado success con `publish=false` (publish omitido) y los cinco targets
   (`win-x64`, `linux-x64`, `linux-arm64`, `mac-arm64`, `mac-x64`) en verde.
   En la auditoría local inicial estaba pendiente de aprobación humana.
-- **PR/merge:** PR #188 abierto (`mergeStateStatus` CLEAN); CI `Checks` verde
-  (run `50523017431`, commit `6dc5d35`; verificar el run final tras el commit
-  de docs). Queda pendiente la aprobación humana del **squash merge** y borrado
-  de rama; el slice no hace bump, tag, release ni publish.
+- **PR/merge:** PR #188 **MERGED** vía **squash merge** en `master` como
+  `5b00383` (2026-12-19T18:37:39Z); rama `chore/S145-nits` borrada en local y
+  remoto; CI `Checks` final verde (run `50523761697`, commit `9079541`); sin
+  bump, tag, release ni publish.
 
-## Puertas humanas abiertas
+## Puertas humanas
 
 - [x] Aprobación humana del **push** de `chore/S145-nits` — concedida y
       ejecutada (`origin/chore/S145-nits`).
@@ -177,21 +207,26 @@ menores, sin bloqueo:
       targets (`win-x64`, `linux-x64`, `linux-arm64`, `mac-arm64`, `mac-x64`)
       en verde.
 - [x] **PR abierto:** #188 (`mergeStateStatus` CLEAN).
-- [x] **CI `Checks` verde:** run `50523017431` success (~2m5s) en `6dc5d35`
-      (re-verificar el run final verde tras el commit solo de docs).
-- [ ] Aprobación humana del **squash merge** de PR #188 y **borrado de la rama**.
+- [x] **CI `Checks` verde:** run inicial `50523017431` success (~2m5s) en
+      `6dc5d35` y run final `50523761697` success (~1m58s) en `9079541`.
+- [x] Aprobación humana del **squash merge** de PR #188 y **borrado de la rama**
+      — concedida y ejecutada; squash merge `5b00383` en `master`; rama
+      `chore/S145-nits` borrada en local y remoto.
 - **No aplica en esta slice:** bump de versión, tag, release o publish; el
   lote de release se prepara aparte.
+- **Cierre documental:** se integra mediante el PR **#189**
+  (`docs/S145-closeout`, https://github.com/TheFallen0000/roleplay-manager/pull/189);
+  CI `Checks` en verde (run `50524929080` sobre `a4cfb8f`).
 
 ## Conclusión
 
-**READY.** Los checks locales, el dry-run de release (run `50523010426`,
-`publish=false`, cinco targets) y la CI `Checks` (run `50523017431`) están en
-verde; PR #188 está abierto y `mergeStateStatus` CLEAN. El alcance está
-contenido: solo cambia el script `format` de `packages/backend/package.json`
-(sin versión ni dependencias), 25 JSON de migraciones con semántica idéntica,
-cambios funcionales acotados y docs; raíz en `1.59.0`; `CHANGELOG.md` intacto;
-árbol limpio tras el build. Queda **PENDIENTE** únicamente la aprobación humana
-del **squash merge** de PR #188 y el borrado de la rama (con la nota de
-verificar el run final de CI tras el commit de docs). No se creó tag ni release,
-no se hizo bump ni publish.
+**CERRADO — MERGED.** Los checks locales, el dry-run de release (run
+`50523010426`, `publish=false`, cinco targets) y el CI `Checks` final (run
+`50523761697` sobre `9079541`) están en verde; PR #188 se mergeó vía **squash
+merge** en `master` como `5b00383` (2026-12-19) y la rama `chore/S145-nits` quedó
+borrada en local y remoto. El alcance está contenido: solo cambia el script
+`format` de `packages/backend/package.json` (sin versión ni dependencias), 25
+JSON de migraciones con semántica idéntica, cambios funcionales acotados y docs;
+raíz en `1.59.0`; `CHANGELOG.md` intacto; árbol limpio tras el build. No se creó
+tag ni release, no se hizo bump ni publish. El cierre documental se integra
+mediante el PR #189 (`docs/S145-closeout`).
