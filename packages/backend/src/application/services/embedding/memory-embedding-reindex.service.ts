@@ -153,9 +153,14 @@ export class MemoryEmbeddingReindexService {
         await new Promise<void>((resolve) => {
           setImmediate(resolve)
         })
-        // A coalesced schedule must not abort the run that has not started yet;
-        // keep a pending cancel stop request intact.
-        if (!this.cancelled) this.stopRequested = false
+        // A coalesced schedule must neither abort nor repeat the run that has
+        // not started yet: the deferred run already reads the latest config, so
+        // a rerun queued during the wait is redundant. Keep a pending cancel
+        // stop request.
+        if (!this.cancelled) {
+          this.stopRequested = false
+          this.rerunRequested = false
+        }
       }
 
       do {
