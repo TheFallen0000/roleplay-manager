@@ -14,7 +14,10 @@ import {
 } from "@workspace/shared/types/export"
 import { normalizeDialogueColor } from "@workspace/shared/lib/dialogue-color"
 import { normalizeMessageStyle } from "@workspace/shared/lib/message-style"
-import { clampCompactionThreshold } from "@workspace/shared/lib/compaction"
+import {
+  clampCompactionThreshold,
+  DEFAULT_COMPACTION_THRESHOLD,
+} from "@workspace/shared/lib/compaction"
 import { canonicalizeCompactionExplicit } from "@workspace/shared/lib/context-policy"
 import { isSafeWorkingWindow } from "@workspace/shared/lib/context-window"
 import {
@@ -375,11 +378,11 @@ export class ImportCharacterUseCase {
         ? importedWindowParams.workingWindow
         : null
       const rawCompactionThreshold = clampCompactionThreshold(
-        settings.compactionThreshold ?? 80,
+        settings.compactionThreshold ?? DEFAULT_COMPACTION_THRESHOLD,
       )
       const derivedExplicit =
         settings.compactionThresholdExplicit ??
-        rawCompactionThreshold !== 80
+        rawCompactionThreshold !== DEFAULT_COMPACTION_THRESHOLD
       const canonicalCompaction = canonicalizeCompactionExplicit(
         rawCompactionThreshold,
         derivedExplicit,

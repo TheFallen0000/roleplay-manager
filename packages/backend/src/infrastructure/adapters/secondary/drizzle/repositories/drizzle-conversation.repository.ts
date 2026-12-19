@@ -11,7 +11,10 @@ import type {
   MessageStyle,
   TitleSource,
 } from "@workspace/shared/types/conversation"
-import { clampCompactionThreshold } from "@workspace/shared/lib/compaction"
+import {
+  clampCompactionThreshold,
+  DEFAULT_COMPACTION_THRESHOLD,
+} from "@workspace/shared/lib/compaction"
 import { clampContextOverride } from "@workspace/shared/lib/context-policy"
 import { characterVersions, conversations } from "../schema"
 
@@ -46,7 +49,7 @@ const toConversation = (row: ConversationRow): Conversation =>
     summaryFrequency: row.summaryFrequency ?? 20,
     contextWindow: row.contextWindow ?? null,
     workingWindow: row.workingWindow ?? null,
-    compactionThreshold: row.compactionThreshold ?? 80,
+    compactionThreshold: row.compactionThreshold ?? DEFAULT_COMPACTION_THRESHOLD,
     compactionThresholdExplicit: row.compactionThresholdExplicit === 1,
     memoryOverride: row.memoryOverride ?? null,
     summaryOutputOverride: row.summaryOutputOverride ?? null,
@@ -234,7 +237,7 @@ export class DrizzleConversationRepository implements ConversationRepository {
     if (settings.workingWindow !== undefined)
       values.workingWindow = settings.workingWindow
     if (settings.compactionThresholdExplicit === false) {
-      values.compactionThreshold = 80
+      values.compactionThreshold = DEFAULT_COMPACTION_THRESHOLD
       values.compactionThresholdExplicit = 0
     } else if (settings.compactionThresholdExplicit === true) {
       values.compactionThresholdExplicit = 1
@@ -246,7 +249,8 @@ export class DrizzleConversationRepository implements ConversationRepository {
     } else if (settings.compactionThreshold !== undefined) {
       const threshold = clampCompactionThreshold(settings.compactionThreshold)
       values.compactionThreshold = threshold
-      values.compactionThresholdExplicit = threshold !== 80 ? 1 : 0
+      values.compactionThresholdExplicit =
+        threshold !== DEFAULT_COMPACTION_THRESHOLD ? 1 : 0
     }
     if (settings.memoryOverride !== undefined) {
       values.memoryOverride =
