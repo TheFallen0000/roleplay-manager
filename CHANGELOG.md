@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.60.0] - 2026-12-19
+
 ### Added
 
 - **Context**: per-conversation manual overrides for memory, summary output and
