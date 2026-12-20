@@ -383,7 +383,16 @@ export const en = {
       ooc: "Out of character",
       history: "History",
       pending: "Pending message",
+      recalled: "Recalled messages",
     },
+    messageRagSection: "Recalled excerpts",
+    messageRagSelectionTitle: "Recalled selection",
+    messageRagBudget: "{tokens} of {budget} tokens",
+    messageRagReasonSemantic: "Semantic match",
+    messageRagReasonBudget: "Dropped by budget",
+    messageRagReasonDuplicate: "Already in summary",
+    messageRagReasonBelowThreshold: "Below threshold",
+    messageRagReasonStale: "Stale index",
     contextUsageBadgeAria:
       "Estimated context: {used} of {window} tokens ({percent}%)",
     contextUsageBadgeAriaUnknown:
@@ -424,6 +433,10 @@ export const en = {
     memoryMode: "Memory management mode",
     proposals: "Pending proposals",
     summaries: "Summaries",
+    messageRagStatusCard: "Message semantic search",
+    messageRagStatusEnabled: "Enabled",
+    messageRagStatusDisabled: "Disabled",
+    messageRagStatusMissing: "Not indexed",
     decay: "Memory auto-degradation",
     memories: "Dynamic memory",
     modelTitle: "Model",
@@ -652,6 +665,11 @@ export const en = {
     memoryLine:
       "- [{id}] [{type}] {actor} → {title}: {description} (priority {priority})",
     summary: "## Conversation summary",
+    recalled: "## Recalled messages",
+    messageRag: "## Recalled messages",
+    messageRagHint:
+      "The following excerpts were recalled from older messages that are no longer in the conversation history. Use them if they are relevant to the current scene.",
+    messageRagLine: "- {text}",
     proposals: "## Memory change proposals",
     proposalsIntro:
       "You never change the dynamic memory directly: you propose changes and the user decides.",
@@ -1311,6 +1329,25 @@ export const en = {
       "Pending memories: {count}. They will be sent to a remote provider. Do you want to continue?",
     embeddingRemoteConfirmAction: "Confirm",
     embeddingRemoteConfirmCancel: "Cancel",
+    messageRagHeading: "Message semantic search",
+    messageRagDescription:
+      "Search older messages semantically and add relevant excerpts to the prompt.",
+    messageRagToggle: "Message search enabled",
+    messageRagRemoteLimit: "Messages limit per remote reindex",
+    messageRagPrivacyWarning:
+      "With a remote provider, message text leaves the device.",
+    messageRagConfirmTitle: "Confirm remote message search",
+    messageRagConfirmBody:
+      "Pending messages: {count}. They will be sent to a remote provider. Do you want to continue?",
+    messageRagLimitReached:
+      "Limit reached; press Reindex messages to continue.",
+    messageRagReindex: "Reindex messages",
+    messageRagReindexRunning: "Reindexing messages…",
+    messageRagReindexDone: "Message reindex finished",
+    messageRagReindexPending: "Message reindex pending",
+    messageRagReindexFailed: "The messages could not be reindexed",
+    messageRagReindexRequestFailed:
+      "The message reindex could not be requested",
   },
   summaries: {
     generateNow: "Generate summary now",
