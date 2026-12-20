@@ -59,6 +59,8 @@ export interface ContinueConversationDeps {
   messageHistoryRepository: MessageHistoryRepository
   chatEngine: ChatEngine
   tokenCalibration?: TokenCalibrationPort
+  /** Best-effort eager indexing hook; never awaited and never blocking. */
+  onMessageChanged?: (message: Message) => void
 }
 
 export class ContinueConversationUseCase {
@@ -157,6 +159,7 @@ export class ContinueConversationUseCase {
       editedAt: null,
     })
     await this.deps.messageRepository.create(assistantMessage)
+    notifyMessageChanged(this.deps.onMessageChanged, assistantMessage)
 
     await this.deps.chatEngine.applyMemoryProposals(
       conversation,
@@ -182,6 +185,26 @@ export class ContinueConversationUseCase {
         }
       }
     }
+  }
+}
+
+function notifyMessageChanged(
+  callback: ((message: Message) => void) | undefined,
+  message: Message,
+): void {
+  if (!callback) return
+  try {
+    const result = callback(message) as unknown
+    if (
+      result !== null &&
+      typeof result === "object" &&
+      "catch" in result &&
+      typeof (result as { catch?: unknown }).catch === "function"
+    ) {
+      void (result as Promise<unknown>).catch(() => {})
+    }
+  } catch {
+    // Best-effort indexing must never break the conversation mutation.
   }
 }
 

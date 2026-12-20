@@ -6,6 +6,10 @@ import {
   clampEmbeddingMaxAttempts,
   clampRemoteReindexLimit,
 } from "@workspace/shared/lib/embedding-guardrails"
+import {
+  MESSAGE_RAG_REMOTE_LIMIT,
+  clampMessageRagRemoteLimit,
+} from "@workspace/shared/lib/message-rag"
 
 import type { SettingsRepository } from "../../../domain/ports/settings.repository"
 
@@ -33,6 +37,11 @@ export const EMBEDDING_MODEL_KEYS: Record<ProviderId, string> = {
   ollama: EMBEDDING_SETTINGS_KEYS.modelOllama,
   "openai-compatible": EMBEDDING_SETTINGS_KEYS.modelOpenAICompatible,
 }
+
+export const MESSAGE_RAG_SETTINGS_KEYS = {
+  enabled: "embeddings_message_rag_enabled",
+  remoteMessageLimit: "embeddings_message_rag_remote_limit",
+} as const
 
 export const isProviderId = (value: unknown): value is ProviderId =>
   value === "ollama" || value === "openai-compatible"
@@ -81,6 +90,23 @@ export const parseEmbeddingRemoteReindexLimit = (
   return parsed === null
     ? EMBEDDING_REINDEX_REMOTE_LIMIT.default
     : clampRemoteReindexLimit(parsed)
+}
+
+export const parseMessageRagEnabled = (
+  value: string | null | undefined,
+): boolean => {
+  if (value === null || value === undefined) return false
+  const normalized = value.trim().toLowerCase()
+  return normalized === "true"
+}
+
+export const parseMessageRagRemoteLimit = (
+  value: string | null | undefined,
+): number => {
+  const parsed = parseStoredInteger(value)
+  return parsed === null
+    ? MESSAGE_RAG_REMOTE_LIMIT.default
+    : clampMessageRagRemoteLimit(parsed)
 }
 
 export const readEmbeddingRetryConfig = (

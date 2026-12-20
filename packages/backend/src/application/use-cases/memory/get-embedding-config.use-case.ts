@@ -2,25 +2,34 @@ import type {
   EmbeddingConfigDTO,
   EmbeddingModelsDTO,
   EmbeddingTargetLocality,
+  MessageRagReindexStateDTO,
 } from "@workspace/shared/types/embedding"
 import type { ProviderId } from "@workspace/shared/types/provider"
 
 import type { EmbeddingRepository } from "../../../domain/ports/embedding.repository"
+import type { MessageEmbeddingRepository } from "../../../domain/ports/message-embedding.repository"
 import type { ProviderInstanceRepository } from "../../../domain/ports/provider-instance.repository"
 import type { SettingsRepository } from "../../../domain/ports/settings.repository"
 import type { EmbeddingRuntimeConfig } from "../../services/embedding/embedding-config"
 import {
   EMBEDDING_MODEL_KEYS,
   EMBEDDING_SETTINGS_KEYS,
+  MESSAGE_RAG_SETTINGS_KEYS,
   isProviderId,
   parseEmbeddingDimension,
   parseEmbeddingRemoteReindexLimit,
+  parseMessageRagEnabled,
+  parseMessageRagRemoteLimit,
   readEmbeddingRetryConfig,
 } from "../../services/embedding/embedding-config"
 import {
   EMBEDDING_REINDEX_STATE_KEY,
   parseEmbeddingReindexState,
 } from "../../services/embedding/embedding-reindex-state"
+import {
+  MESSAGE_RAG_REINDEX_STATE_KEY,
+  parseMessageRagReindexState,
+} from "../../services/embedding/message-rag-reindex-state"
 
 /**
  * Reads the global embedding configuration and the index status. The DTO never
@@ -34,6 +43,10 @@ export class GetEmbeddingConfigUseCase {
     private readonly resolveLocality?: (
       config: EmbeddingRuntimeConfig,
     ) => Promise<EmbeddingTargetLocality | null>,
+    private readonly messageEmbeddingRepository?: Pick<
+      MessageEmbeddingRepository,
+      "countStatusGlobal"
+    >,
   ) {}
 
   async execute(): Promise<EmbeddingConfigDTO> {
@@ -47,6 +60,9 @@ export class GetEmbeddingConfigUseCase {
       EMBEDDING_SETTINGS_KEYS.retryMaxAttempts,
       EMBEDDING_SETTINGS_KEYS.reindexRemoteLimit,
       EMBEDDING_REINDEX_STATE_KEY,
+      MESSAGE_RAG_SETTINGS_KEYS.enabled,
+      MESSAGE_RAG_SETTINGS_KEYS.remoteMessageLimit,
+      MESSAGE_RAG_REINDEX_STATE_KEY,
     ])
 
     const providerRaw = stored[EMBEDDING_SETTINGS_KEYS.provider]
@@ -67,6 +83,24 @@ export class GetEmbeddingConfigUseCase {
     const reindex = parseEmbeddingReindexState(
       stored[EMBEDDING_REINDEX_STATE_KEY],
     )
+    const messageRagEnabledFlag = parseMessageRagEnabled(
+      stored[MESSAGE_RAG_SETTINGS_KEYS.enabled],
+    )
+    const remoteMessageLimit = parseMessageRagRemoteLimit(
+      stored[MESSAGE_RAG_SETTINGS_KEYS.remoteMessageLimit],
+    )
+    const messageRagReindex = parseMessageRagReindexState(
+      stored[MESSAGE_RAG_REINDEX_STATE_KEY],
+    )
+
+    const disabledMessageRag = (
+      enabled: boolean,
+    ): EmbeddingConfigDTO["messageRag"] => ({
+      enabled,
+      remoteMessageLimit,
+      reindex: messageRagReindex,
+      status: { indexedMessages: 0, missingMessages: 0 },
+    })
 
     if (!provider) {
       return {
@@ -81,6 +115,7 @@ export class GetEmbeddingConfigUseCase {
         retry,
         remoteReindexLimit,
         reindex,
+        messageRag: disabledMessageRag(false),
       }
     }
 
@@ -105,6 +140,7 @@ export class GetEmbeddingConfigUseCase {
         retry,
         remoteReindexLimit,
         reindex,
+        messageRag: disabledMessageRag(false),
       }
     }
 
@@ -123,6 +159,14 @@ export class GetEmbeddingConfigUseCase {
       model,
       dimension,
     })
+    const messageRag = await this.buildMessageRag(
+      provider,
+      model,
+      dimension,
+      messageRagEnabledFlag,
+      remoteMessageLimit,
+      messageRagReindex,
+    )
     return {
       provider,
       providerInstanceId,
@@ -135,6 +179,38 @@ export class GetEmbeddingConfigUseCase {
       retry,
       remoteReindexLimit,
       reindex,
+      messageRag,
+    }
+  }
+
+  private async buildMessageRag(
+    provider: ProviderId,
+    model: string,
+    dimension: number | null,
+    enabledFlag: boolean,
+    remoteMessageLimit: number,
+    reindex: MessageRagReindexStateDTO,
+  ): Promise<EmbeddingConfigDTO["messageRag"]> {
+    if (!enabledFlag) {
+      return {
+        enabled: false,
+        remoteMessageLimit,
+        reindex,
+        status: { indexedMessages: 0, missingMessages: 0 },
+      }
+    }
+    const status = this.messageEmbeddingRepository
+      ? await this.messageEmbeddingRepository.countStatusGlobal({
+          provider,
+          model,
+          dimension,
+        })
+      : { indexedMessages: 0, missingMessages: 0 }
+    return {
+      enabled: true,
+      remoteMessageLimit,
+      reindex,
+      status,
     }
   }
 

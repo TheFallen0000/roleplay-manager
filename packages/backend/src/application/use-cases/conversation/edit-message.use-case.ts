@@ -19,6 +19,7 @@ export class EditMessageUseCase {
   constructor(
     private readonly conversationRepository: ConversationRepository,
     private readonly messageRepository: MessageRepository,
+    private readonly onMessageChanged?: (message: Message) => void,
   ) {}
 
   async execute(input: EditMessageInput): Promise<MessageDTO> {
@@ -36,8 +37,29 @@ export class EditMessageUseCase {
 
     const updated = message.withContent(normalizeUserContent(input.content))
     await this.messageRepository.update(updated)
+    notifyMessageChanged(this.onMessageChanged, updated)
 
     return toMessageDTO(updated)
+  }
+}
+
+function notifyMessageChanged(
+  callback: ((message: Message) => void) | undefined,
+  message: Message,
+): void {
+  if (!callback) return
+  try {
+    const result = callback(message) as unknown
+    if (
+      result !== null &&
+      typeof result === "object" &&
+      "catch" in result &&
+      typeof (result as { catch?: unknown }).catch === "function"
+    ) {
+      void (result as Promise<unknown>).catch(() => {})
+    }
+  } catch {
+    // Best-effort indexing must never break the conversation mutation.
   }
 }
 

@@ -139,6 +139,13 @@ const main = async (): Promise<void> => {
           error: String(error),
         }),
       )
+    void container.messageRagReindex
+      .resumeOnStartup()
+      .catch((error) =>
+        logger.warn("Message RAG reindex resume failed", {
+          error: String(error),
+        }),
+      )
   }
 
   // When the app restarts itself, the previous process may still hold the port
