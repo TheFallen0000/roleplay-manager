@@ -58,6 +58,17 @@ export class DrizzleMessageRepository
     return toMessage(rows[0])
   }
 
+  async findByIds(ids: string[]): Promise<Message[]> {
+    if (ids.length === 0) return []
+    const rows = await this.db
+      .select()
+      .from(messages)
+      .where(inArray(messages.id, ids))
+      .orderBy(messages.position, messages.id)
+
+    return rows.map(toMessage)
+  }
+
   async findByConversationId(conversationId: string): Promise<Message[]> {
     const rows = await this.db
       .select()

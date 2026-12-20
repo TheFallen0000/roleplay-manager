@@ -176,6 +176,13 @@
       "when": 1797692892758,
       "tag": "0024_context_overrides",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1797807398497,
+      "tag": "0025_message_embeddings",
+      "breakpoints": true
     }
   ]
 }
