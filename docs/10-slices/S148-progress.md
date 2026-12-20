@@ -137,8 +137,9 @@ dos topes es sobrediseño. Un cap de chunks por mensaje acota el caso peor.
 
 ### Decisión
 
-Decisiones propuestas (pendientes de confirmación en la puerta del RFC; ver
-`## Preguntas abiertas / decisiones a confirmar`).
+Decisiones confirmadas por el usuario vía `ask` el 2026-12-20 (ver
+`### Decisiones confirmadas (2026-12-20)`); el RFC sigue en `Draft` hasta la
+aprobación formal.
 
 #### 1. Opt-in: toggle propio bajo la config compartida
 
@@ -148,7 +149,8 @@ Decisiones propuestas (pendientes de confirmación en la puerta del RFC; ver
 - **Efectividad:** `messageRag.enabled` efectivo = `embeddings.enabled &&
   embeddings_message_rag_enabled`. Guardar el flag sin target activo está
   permitido (es una preferencia) pero no indexa ni backfillea hasta que exista
-  target (documentado; alternativa 400 documentada en `## Preguntas abiertas`).
+  target (documentado; alternativa 400 descartada en
+  `### Decisiones confirmadas (2026-12-20)`).
 - Al desactivar el flag, los chunks **se conservan** (como los vectores de
   memoria en S142); el retrieval deja de usarlos. GC de chunks huérfanos
   diferido.
@@ -156,8 +158,8 @@ Decisiones propuestas (pendientes de confirmación en la puerta del RFC; ver
 #### 2. Qué se indexa y chunking
 
 - **Elegibles:** mensajes `user`/`assistant` con contenido mostrado no vacío tras
-  `parseOoc` (`ooc-parser.ts:13-35`) y longitud mínima (propuesta ≥ 32 chars
-  limpios). Se indexa **solo el contenido mostrado** (`Message.displayContent`,
+  `parseOoc` (`ooc-parser.ts:13-35`) y longitud mínima (≥ 32 chars limpios,
+  confirmado). Se indexa **solo el contenido mostrado** (`Message.displayContent`,
   `message.entity.ts:46-49`); `text_hash` invalida al ciclar/regenerar/editar.
 - **Chunker puro en `shared/lib/message-rag.ts`** (ver §7): sobre el contenido
   limpio, con `estimateTextTokens` (S121, `token-estimate.ts:16-17`):
@@ -165,7 +167,7 @@ Decisiones propuestas (pendientes de confirmación en la puerta del RFC; ver
     chunk (start=0, end=length).
   - Mín. chunk ~16 tokens (residuos menores se descartan); mensaje limpio < 32
     chars se descarta.
-  - **Sin overlap.** **Cap de chunks por mensaje** (propuesta 8): los chunks
+  - **Sin overlap.** **Cap de chunks por mensaje** (8, confirmado): los chunks
     excedentes de un mensaje muy largo se descartan.
 - **Metadatos por chunk (sin texto):** `message_id`, `chunk_index`,
   `conversation_id` (denormalizado), `start_offset`/`end_offset` (chars sobre el
@@ -301,7 +303,7 @@ Decisiones propuestas (pendientes de confirmación en la puerta del RFC; ver
 - **Señal:** el mensaje pendiente de usuario, o el último usuario del historial
   si no hay pendiente (paridad S136,
   `conversation-context-loader.service.ts:174-189`). **Si la query está vacía o
-  es demasiado corta (propuesta < 8 chars), se salta la query de embedding** y no
+  es demasiado corta (< 8 chars), se salta la query de embedding** y no
   hay sección.
 - **Query embedding con deadline duro ~1s.** El perfil `interactive` de S146 solo
   acota las **esperas entre reintentos**, no la petición en vuelo (el timeout del
@@ -384,7 +386,7 @@ Decisiones propuestas (pendientes de confirmación en la puerta del RFC; ver
 
 #### 8. Manifest / API / DTO
 
-- **DTO aditivos (formas exactas propuestas):**
+- **DTO aditivos (formas exactas):**
   - `EmbeddingConfigDTO.messageRag: { enabled: boolean; remoteMessageLimit: number; reindex: MessageRagReindexStateDTO; status: { indexedMessages: number; missingMessages: number } }`.
     `enabled` = efectivo (`embeddings.enabled && flag`); con embeddings
     desactivado devuelve `enabled: false`, `status {0,0}`, `reindex` idle y
@@ -550,12 +552,13 @@ Decisiones propuestas (pendientes de confirmación en la puerta del RFC; ver
 - **Nuevas dependencias, migración de `memory_embeddings`, `EXPORT_SCHEMA_VERSION`,
   bump/tag/release.**
 
-### Preguntas abiertas / decisiones a confirmar
+### Decisiones confirmadas (2026-12-20)
 
-Confirmar en la puerta del RFC (recomendación + racional en una línea):
+Confirmadas por el usuario vía `ask` el 2026-12-20 (recomendación + racional
+en una línea). El RFC sigue en `Draft` hasta la aprobación formal.
 
-| # | Decisión | Recomendación | Racional |
-| - | -------- | ------------- | -------- |
+| # | Decisión | Resuelto | Racional |
+| - | -------- | -------- | -------- |
 | 1 | Toggle propio vs compartido | **Propio** (`embeddings_message_rag_enabled`) | Indexar mensajes tiene volumen/coste ≫ memoria; consentimiento específico |
 | 2 | Defaults de chunking | **256 tokens / sin overlap / mín. 16 tokens / mín. 32 chars / cap 8 chunks** | Mensajes cortos de roleplay; overlap y tokenizer real aportan complejidad sin beneficio |
 | 3 | Ratio presupuesto RAG | **0.10 / 256–2048** | Coherente con los caps de S138 sin tocar sus políticas |
@@ -563,14 +566,10 @@ Confirmar en la puerta del RFC (recomendación + racional en una línea):
 | 5 | Fusión semántica vs léxica | **Semántica pura** | No toca S136/S137; fallback = sin sección |
 | 6 | Roles indexados | **Ambos (`user`+`assistant`)** | El detalle recuperable puede haberlo dicho cualquiera |
 | 7 | Desactivar conserva vs purga vectores | **Conservar** | Coherente con S142; GC diferido |
-| 8 | Activar RAG sin target activo | **Permitir guardar el flag; efectivo off** (alternativa: 400) | Es una preferencia; evita un estado "habilitado pero roto" |
+| 8 | Activar RAG sin target activo | **Guardar flag; efectivo off** (400 descartado) | Es una preferencia; evita un estado "habilitado pero roto" |
 | 9 | Presentación como sección del system prompt vs insertar en historial | **Sección propia** | Aditiva; no rompe orden/frontera OOC/manifiesto |
 | 10 | Scheduler paralelo vs generalizar | **Paralelo** | El scheduler de memoria está pinado por S142/S143; no arriesgar su contrato |
-
-(Otras decisiones genuinamente abiertas: deadline duro de query ~1000ms exacto;
-top-K de candidatos 500 (ordenado por score desc, ver `## Riesgos`); umbral
-`MESSAGE_RAG_THRESHOLD` 0.55 — todas calibrables en eval sin tocar contratos de
-S136/S137.)
+| 11 | Constantes calibrables (deadline ~1000 ms, umbral 0.55, cap 500 por score desc) | **Calibrar en eval** | Punto de partida; se ajustan con la eval determinista sin tocar umbrales S136/S137 |
 
 ### Riesgos
 
