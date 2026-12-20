@@ -923,3 +923,132 @@ describe("S139 ContextCompactionService counter injection", () => {
     })
   })
 })
+
+describe("S148 ContextCompactionService recalled excerpts", () => {
+  const excerpt = (id: string, score: number, chars: number) => ({
+    messageId: id,
+    position: 1,
+    role: "assistant" as const,
+    chunkIndex: 0,
+    text: `${id}:` + "x".repeat(chars),
+    score,
+  })
+
+  const ragBuilder = (baseLength = 300): PromptContextBuilder => {
+    const systemPromptFor = (params: {
+      recalledExcerpts?: { text: string }[]
+    }) => {
+      const excerpts = params.recalledExcerpts ?? []
+      return [
+        "s".repeat(baseLength),
+        ...excerpts.map((item) => item.text),
+      ].join("\n")
+    }
+    return {
+      build: async (params) => ({
+        systemPrompt: systemPromptFor(params as never),
+        messages: params.messages.map((message) => ({
+          role: message.role,
+          content: message.content,
+        })),
+      }),
+      buildWithSections: async (params) => ({
+        context: {
+          systemPrompt: systemPromptFor(params as never),
+          messages: params.messages.map((message) => ({
+            role: message.role,
+            content: message.content,
+          })),
+        },
+        sections: [],
+      }),
+    }
+  }
+
+  const baseInput = (recalledExcerpts: ReturnType<typeof excerpt>[]) => ({
+    conversation: conversation({
+      contextWindow: 2_000,
+      maxTokens: 200,
+    }),
+    characterVersion: version,
+    messages: messages(10),
+    memories: [],
+    latestSummary: null,
+    locale: "en" as const,
+    recalledExcerpts,
+  })
+
+  it("PCT1: includes recalled excerpts in selection and compaction estimates", async () => {
+    const service = buildService(ragBuilder())
+    const without = baseInput([])
+    const withExcerpts = baseInput([excerpt("high", 0.9, 600)])
+
+    expect(await service.needsCompaction(without)).toBe(false)
+    expect(await service.needsCompaction(withExcerpts as never)).toBe(true)
+  })
+
+  it("PCT2: drops the lowest-score excerpt first and returns the effective fragments", async () => {
+    const execute = vi.fn(async () => ({ summary: summaryDTO }))
+    const service = new ContextCompactionService(
+      ragBuilder(),
+      { execute } as unknown as GenerateSummaryUseCase,
+      logger,
+    )
+    const high = excerpt("high", 0.9, 1_600)
+    const low = excerpt("low", 0.6, 1_600)
+
+    const result = await service.compact(baseInput([low, high]) as never)
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    const effective = (
+      result as unknown as { recalledExcerpts?: { messageId: string }[] }
+    ).recalledExcerpts
+    expect(effective?.map((item) => item.messageId)).toEqual(["high"])
+    expect(result.messages.length).toBeGreaterThan(0)
+    expect(execute).toHaveBeenCalled()
+  })
+
+  it("PCT2: re-runs compaction without fragments before returning CONTEXT_TOO_LARGE", async () => {
+    const execute = vi.fn(async () => ({ summary: summaryDTO }))
+    const base = ragBuilder()
+    const seenExcerptIds: string[][] = []
+    const recordingBuilder: PromptContextBuilder = {
+      build: async (params) => {
+        seenExcerptIds.push(
+          ((params as { recalledExcerpts?: { messageId: string }[] })
+            .recalledExcerpts ?? []).map((item) => item.messageId),
+        )
+        return base.build(params)
+      },
+      buildWithSections: async (params) => {
+        seenExcerptIds.push(
+          ((params as { recalledExcerpts?: { messageId: string }[] })
+            .recalledExcerpts ?? []).map((item) => item.messageId),
+        )
+        return base.buildWithSections(params)
+      },
+    }
+    const service = new ContextCompactionService(
+      recordingBuilder,
+      { execute } as unknown as GenerateSummaryUseCase,
+      logger,
+    )
+    const huge = excerpt("huge", 0.95, 3_200)
+
+    const withoutFragments = await service.compact(baseInput([]))
+    seenExcerptIds.length = 0
+    const result = await service.compact(baseInput([huge]) as never)
+
+    expect(withoutFragments.ok).toBe(true)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    const effective = (
+      result as unknown as { recalledExcerpts?: { messageId: string }[] }
+    ).recalledExcerpts
+    expect(effective ?? []).toEqual([])
+    expect(result.messages.length).toBeGreaterThan(0)
+    expect(seenExcerptIds.some((ids) => ids.includes("huge"))).toBe(true)
+    expect(seenExcerptIds[seenExcerptIds.length - 1] ?? []).toEqual([])
+  })
+})

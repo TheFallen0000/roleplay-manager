@@ -91,6 +91,8 @@ const buildMessageRepo = (initialMessages: Message[]): MessageRepository => {
       }
     },
     clearAlternatives: async () => {},
+    findByIds: async (ids: string[]) =>
+      messages.filter((message) => ids.includes(message.id)),
   }
 }
 
@@ -215,5 +217,42 @@ describe("RewindConversationUseCase", () => {
     await expect(
       useCase.execute({ conversationId: "conv-1", targetMessageId: "nonexistent" }),
     ).rejects.toThrow("not found")
+  })
+
+  it("EAG2: rewinds with deleteAfterPosition and cascade without eager message embedding", async () => {
+    const messages = [
+      buildMsg("msg-0", 0, "assistant"),
+      buildMsg("msg-1", 1),
+      buildMsg("msg-2", 2, "assistant"),
+      buildMsg("msg-3", 3),
+    ]
+    let deleteAfterPositionCalls = 0
+    let findByIdsCalls = 0
+    const repo = buildMessageRepo(messages)
+    const originalDeleteAfter = repo.deleteAfterPosition
+    repo.deleteAfterPosition = async (conversationId, position) => {
+      deleteAfterPositionCalls += 1
+      await originalDeleteAfter(conversationId, position)
+    }
+    const originalFindByIds = repo.findByIds
+    repo.findByIds = async (ids) => {
+      findByIdsCalls += 1
+      return originalFindByIds(ids)
+    }
+    const useCase = new RewindConversationUseCase(
+      buildConversationRepo(buildConversation("conv-1")),
+      repo,
+      buildMemoryRepo(),
+      buildSummaryRepo([]),
+    )
+
+    const result = await useCase.execute({
+      conversationId: "conv-1",
+      targetMessageId: "msg-2",
+    })
+
+    expect(deleteAfterPositionCalls).toBe(1)
+    expect(findByIdsCalls).toBe(0)
+    expect(result.deletedMessageIds).toEqual(["msg-3"])
   })
 })

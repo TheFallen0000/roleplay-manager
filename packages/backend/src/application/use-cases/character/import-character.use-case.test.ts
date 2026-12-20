@@ -83,6 +83,7 @@ const buildRepos = () => {
     deleteById: async () => {},
     deleteAfterPosition: async () => {},
     clearAlternatives: async () => {},
+    findByIds: async () => [],
   }
   const memoryRepository = {
     findById: async () => null,
@@ -154,6 +155,79 @@ const buildUseCase = (repos = buildRepos()) =>
     repos.summaryRepository,
     repos.storeCharacterAsset,
   )
+
+describe("S148 ImportCharacterUseCase message RAG", () => {
+  it("EAG3: imported messages get new ids and are not eagerly embedded", async () => {
+    const repos = buildRepos()
+    const findByIds = vi.fn(async () => [])
+    repos.messageRepository.findByIds = findByIds
+    const useCase = new ImportCharacterUseCase(
+      repos.characterRepository,
+      repos.conversationRepository,
+      repos.messageRepository,
+      repos.memoryRepository,
+      repos.summaryRepository,
+      repos.storeCharacterAsset,
+    )
+    const payload = buildPayload({
+      conversations: [
+        {
+          id: "old-conv",
+          title: "Chat",
+          versionId: "old-ver-1",
+          createdAt: "2026-08-03T10:00:00.000Z",
+          updatedAt: "2026-08-04T10:00:00.000Z",
+          settings: {
+            model: "gpt-4o-mini",
+            provider: "openai-compatible",
+            providerInstanceId: "inst-1",
+            recentMessageCount: 12,
+            summaryFrequency: 25,
+            contextWindow: 128000,
+            workingWindow: null,
+            compactionThreshold: 80,
+            temperature: 0.9,
+            maxTokens: 4096,
+            topP: 0.8,
+            frequencyPenalty: 0.1,
+            presencePenalty: 0.2,
+            stopSequences: ["###"],
+            memoryProposalMode: "manual",
+            memoryDecayMode: "manual",
+            memoryDecayThreshold: 4,
+            memoryDecayAgeThreshold: 40,
+            memoryDecaySpeed: 5,
+            messageStyle: "document",
+            characterDialogueColor: "#7c3aed",
+            userDialogueColor: null,
+            customProfileImageAssetId: null,
+            contextPolicy: "deep",
+          },
+          messages: [
+            {
+              id: "old-msg-1",
+              conversationId: "old-conv",
+              role: "assistant",
+              content: "Hola",
+              position: 0,
+              alternatives: [],
+              alternativesCursor: 0,
+              createdAt: "2026-08-03T10:00:00.000Z",
+              editedAt: null,
+            },
+          ],
+          memories: [],
+          summaries: [],
+        },
+      ],
+    } as never)
+
+    await useCase.execute({ payload })
+
+    expect(repos.messageRepository.create).toHaveBeenCalledTimes(1)
+    expect(findByIds).not.toHaveBeenCalled()
+  })
+})
 
 describe("ImportCharacterUseCase", () => {
   it("importa un round-trip completo con ids nuevos y remapeo", async () => {

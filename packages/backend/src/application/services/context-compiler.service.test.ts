@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, vi } from "vitest"
 
 import {
   estimateContextTokens,
@@ -654,5 +654,124 @@ describe("S139 ContextCompiler tokenizer metadata", () => {
     const incomplete: ContextTokenEstimate = { systemTokens: 1, messageTokens: 0, inputTokens: 1, outputReserve: 0, totalTokens: 1, contextWindow: null, contextPercent: null }
 
     expect(incomplete.systemTokens).toBe(1)
+  })
+})
+
+describe("S148 ContextCompiler message RAG section and manifest", () => {
+  const recalledExcerpts = [
+    {
+      messageId: "msg-old-1",
+      position: 2,
+      role: "assistant" as const,
+      chunkIndex: 0,
+      text: "El dragón escupe fuego en el bosque.",
+      score: 0.91,
+    },
+  ]
+  const messageRag = {
+    enabled: true,
+    recalled: 1,
+    tokens: 12,
+    budget: 800,
+    selection: [
+      {
+        messageId: "msg-old-1",
+        position: 2,
+        chunkIndex: 0,
+        included: true,
+        score: 0.91,
+        reason: "semantic" as const,
+      },
+    ],
+  }
+
+  const buildRecalledBuilder = () => {
+    const buildWithSections = vi.fn(async (params: {
+      recalledExcerpts?: typeof recalledExcerpts
+    }) => {
+      const sections = [
+        {
+          id: "character",
+          source: "system" as const,
+          content: "Character",
+          reason: "character",
+        },
+        ...(params.recalledExcerpts && params.recalledExcerpts.length > 0
+          ? [
+              {
+                id: "recalled",
+                source: "system" as const,
+                content: params.recalledExcerpts
+                  .map((excerpt) => excerpt.text)
+                  .join("\n"),
+                reason: "Recalled messages",
+                itemCount: params.recalledExcerpts.length,
+              },
+            ]
+          : []),
+      ]
+      return {
+        context: {
+          systemPrompt: sections.map((section) => section.content).join("\n"),
+          messages: [],
+        },
+        sections,
+      }
+    })
+    const builder = {
+      build: vi.fn(async () => ({
+        systemPrompt: "",
+        messages: [],
+      })),
+      buildWithSections,
+    } as unknown as PromptContextBuilder
+    return { builder, buildWithSections }
+  }
+
+  it("PCT1: forwards recalledExcerpts to the builder and copies messageRag into the manifest", async () => {
+    const { builder, buildWithSections } = buildRecalledBuilder()
+    const compiler = new ContextCompiler(builder)
+    const { manifest, context } = await compiler.compile(
+      buildInput({
+        messages: [],
+        pendingCount: 0,
+        recalledExcerpts,
+        messageRag,
+      } as never),
+    )
+
+    expect(buildWithSections).toHaveBeenCalledWith(
+      expect.objectContaining({ recalledExcerpts }),
+    )
+    expect(manifest.messageRag).toEqual(messageRag)
+    expect(manifest.sections.map((section) => section.id)).toContain("recalled")
+    const recalledSection = manifest.sections.find(
+      (section) => section.id === "recalled",
+    )!
+    expect(recalledSection.tokens).toBe(
+      estimateTextTokens("El dragón escupe fuego en el bosque."),
+    )
+    expect(recalledSection.itemCount).toBe(1)
+    expect(context.systemPrompt).toContain(
+      "El dragón escupe fuego en el bosque.",
+    )
+  })
+
+  it("PCT3: omits messageRag and the recalled section when there are no excerpts", async () => {
+    const { builder, buildWithSections } = buildRecalledBuilder()
+    const compiler = new ContextCompiler(builder)
+    const { manifest } = await compiler.compile(
+      buildInput({ messages: [], pendingCount: 0 }),
+    )
+
+    expect(buildWithSections).toHaveBeenCalled()
+    expect(
+      (buildWithSections.mock.calls[0]?.[0] as Record<string, unknown>)
+        .recalledExcerpts,
+    ).toBeUndefined()
+    expect(manifest).not.toHaveProperty("messageRag")
+    expect(manifest.sections.map((section) => section.id)).not.toContain(
+      "recalled",
+    )
   })
 })

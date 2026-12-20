@@ -95,6 +95,7 @@ export const buildUsageChatEngine = (
       deleteById: async () => {},
       deleteAfterPosition: async () => {},
       clearAlternatives: async () => {},
+      findByIds: async () => [],
     },
     messageHistoryRepository: {
       findPageByConversationId: async () => ({ messages: [], hasMore: false }),

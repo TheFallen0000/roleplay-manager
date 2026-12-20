@@ -164,6 +164,10 @@ const buildRepos = (
       create: async (m) => m,
       findByConversationId: async () => messages,
       findById: async (id) => byId.get(id) ?? null,
+      findByIds: async (ids) =>
+        ids
+          .map((id) => byId.get(id))
+          .filter((message): message is Message => message !== undefined),
       findLastByConversationId: async () => messages.at(-1) ?? null,
       update: async (m) => m,
       deleteById: async () => {},
@@ -235,10 +239,14 @@ const buildEngineDeps = (
     lorebookVersion?: unknown
     liveLorebook?: unknown
   } = {},
+  loaderDeps: Record<string, unknown> = {},
 ): ChatEngineDeps => {
   const repos = buildRepos(messages, buildConversation(), reposOptions)
   const builder = new PromptContextBuilderImpl()
-  const loader = new ConversationContextLoader(repos as never)
+  const loader = new ConversationContextLoader({
+    ...repos,
+    ...loaderDeps,
+  } as never)
   const compiler = new ContextCompiler(builder)
   const contextCompaction = new ContextCompactionService(
     builder,
@@ -544,5 +552,131 @@ describe("preview/manifest parity with a working window", () => {
       threshold: 80,
       explicit: false,
     })
+  })
+})
+
+describe("S148 preview/send parity with recalled message excerpts", () => {
+  const embeddingConfig = {
+    provider: "ollama",
+    providerInstanceId: null,
+    model: "deterministic-embed",
+    dimension: 8,
+  }
+  const makeRetrieval = (result: unknown) => ({
+    retrieve: vi.fn(async () => result),
+  })
+
+  const recalledResult = () => ({
+    excerpts: [
+      {
+        messageId: "msg-old-1",
+        position: 2,
+        role: "assistant" as const,
+        chunkIndex: 0,
+        text: "El dragón escupe fuego en el bosque.",
+        score: 0.91,
+      },
+    ],
+    selection: [
+      {
+        messageId: "msg-old-1",
+        position: 2,
+        chunkIndex: 0,
+        included: true,
+        score: 0.91,
+        reason: "semantic" as const,
+      },
+    ],
+    tokens: 12,
+    budget: 800,
+  })
+
+  it("PCT1: send and preview share the same recalled section and manifest", async () => {
+    const messages = [
+      buildMessage("msg-1", "user", "Hello there", 1),
+      buildMessage("msg-2", "assistant", "Hello! How can I help?", 2),
+      buildMessage("msg-3", "user", "Tell me about the dragon.", 3),
+    ]
+    const retrieval = makeRetrieval(recalledResult())
+    const loaderDeps = {
+      messageRagRetrieval: retrieval,
+      resolveEmbeddingConfig: vi.fn(async () => embeddingConfig),
+    }
+    const repos = buildRepos(messages)
+    const builder = new PromptContextBuilderImpl()
+    const loader = new ConversationContextLoader({ ...repos, ...loaderDeps } as never)
+    const compiler = new ContextCompiler(builder)
+    const contextCompaction = new ContextCompactionService(
+      builder,
+      { execute: vi.fn() } as never,
+      logger,
+    )
+    const useCase = new GetPromptContextUseCase(loader, compiler, contextCompaction)
+
+    const preview = await useCase.execute("conv-1", undefined, "en")
+    const engine = new ChatEngine(
+      buildEngineDeps(messages, {}, {}, loaderDeps),
+    )
+    const send = await collect(
+      engine.prepareContext({ conversation: buildConversation(), locale: "en" }),
+    )
+
+    expect(send.ok).toBe(true)
+    if (!send.ok) return
+    expect(preview.systemPrompt).toContain("El dragón escupe fuego en el bosque.")
+    expect(send.context.systemPrompt).toContain(
+      "El dragón escupe fuego en el bosque.",
+    )
+    expect(preview.systemPrompt).toBe(send.context.systemPrompt)
+    expect(send.manifest).toEqual(preview.manifest)
+    expect(preview.manifest?.messageRag).toMatchObject({
+      enabled: true,
+      recalled: 1,
+      tokens: 12,
+      budget: 800,
+    })
+    expect(preview.manifest?.sections.map((section) => section.id)).toContain(
+      "recalled",
+    )
+  })
+
+  it("PCT3: omits messageRag and recalled section when retrieval falls back", async () => {
+    const messages = [
+      buildMessage("msg-1", "user", "Hello there", 1),
+      buildMessage("msg-2", "assistant", "Hello! How can I help?", 2),
+    ]
+    const loaderDeps = {
+      messageRagRetrieval: makeRetrieval(null),
+      resolveEmbeddingConfig: vi.fn(async () => embeddingConfig),
+    }
+    const repos = buildRepos(messages)
+    const builder = new PromptContextBuilderImpl()
+    const loader = new ConversationContextLoader({ ...repos, ...loaderDeps } as never)
+    const compiler = new ContextCompiler(builder)
+    const contextCompaction = new ContextCompactionService(
+      builder,
+      { execute: vi.fn() } as never,
+      logger,
+    )
+    const useCase = new GetPromptContextUseCase(loader, compiler, contextCompaction)
+
+    const preview = await useCase.execute("conv-1", undefined, "en")
+    const engine = new ChatEngine(
+      buildEngineDeps(messages, {}, {}, loaderDeps),
+    )
+    const send = await collect(
+      engine.prepareContext({ conversation: buildConversation(), locale: "en" }),
+    )
+
+    expect(send.ok).toBe(true)
+    if (!send.ok) return
+    expect(preview.manifest).not.toHaveProperty("messageRag")
+    expect(send.manifest).not.toHaveProperty("messageRag")
+    expect(preview.manifest?.sections.map((section) => section.id)).not.toContain(
+      "recalled",
+    )
+    expect(preview.systemPrompt).not.toContain("recalled")
+    expect(send.context.systemPrompt).toBe(preview.systemPrompt)
+    expect(send.manifest).toEqual(preview.manifest)
   })
 })

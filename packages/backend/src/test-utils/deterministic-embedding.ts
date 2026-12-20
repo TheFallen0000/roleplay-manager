@@ -218,3 +218,90 @@ export const createDeterministicEmbeddingProvider = (
     },
   })
 }
+
+export interface DeferredEmbeddingProvider extends DeterministicEmbeddingProvider {
+  readonly pendingCalls: number
+  readonly embedInputs: EmbedRequest[]
+  /** Resolves the oldest pending call with the deterministic fake result. */
+  resolveNext(): boolean
+  /** Rejects the oldest pending call. */
+  rejectNext(error?: Error): boolean
+  resolveAll(): void
+  rejectAll(error?: Error): void
+}
+
+interface PendingEmbedCall {
+  input: EmbedRequest
+  resolve: (result: EmbedResult) => void
+  reject: (error: Error) => void
+}
+
+/**
+ * Manually controlled embedding provider for deadline tests. Calls stay pending
+ * until the test resolves or rejects them, so no real timer or network waits.
+ */
+export const createDeferredEmbeddingProvider = (
+  options: { model?: string } = {},
+): DeferredEmbeddingProvider => {
+  const model = options.model ?? DETERMINISTIC_EMBEDDING_MODEL
+  const pending: PendingEmbedCall[] = []
+  const inputs: EmbedRequest[] = []
+  let calls = 0
+
+  const provider: ProviderPort = {
+    validateConnection: async () => "available",
+    listModels: async () => ({
+      models: [{ id: model, name: model }],
+      manualEntryRequired: false,
+    }),
+    async *generateStreaming() {},
+    embed: (input) => {
+      calls += 1
+      inputs.push(input)
+      return new Promise<EmbedResult>((resolve, reject) => {
+        pending.push({ input, resolve, reject })
+      })
+    },
+  }
+
+  const resolveNext = (): boolean => {
+    const next = pending.shift()
+    if (!next) return false
+    next.resolve(fakeEmbed(next.input))
+    return true
+  }
+  const rejectNext = (error?: Error): boolean => {
+    const next = pending.shift()
+    if (!next) return false
+    next.reject(error ?? new Error("Deferred embedding provider failed"))
+    return true
+  }
+
+  Object.defineProperty(provider, "embedCalls", {
+    get: () => calls,
+    enumerable: true,
+  })
+  Object.defineProperty(provider, "pendingCalls", {
+    get: () => pending.length,
+    enumerable: true,
+  })
+  Object.defineProperty(provider, "embedInputs", {
+    get: () => inputs,
+    enumerable: true,
+  })
+  Object.assign(provider, {
+    resolveNext,
+    rejectNext,
+    resolveAll: () => {
+      while (resolveNext()) {
+        // Drain every pending call.
+      }
+    },
+    rejectAll: (error?: Error) => {
+      while (rejectNext(error)) {
+        // Drain every pending call.
+      }
+    },
+  })
+  return provider as DeferredEmbeddingProvider
+}

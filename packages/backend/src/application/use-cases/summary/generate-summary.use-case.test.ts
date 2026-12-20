@@ -108,6 +108,7 @@ const buildMessageRepo = (count: number, contentLength = 0): MessageRepository =
   deleteById: async () => {},
   deleteAfterPosition: async () => {},
   clearAlternatives: async () => {},
+  findByIds: async () => [],
 })
 
 const buildCharacterRepo = (exists: boolean): CharacterRepository => ({
@@ -932,6 +933,21 @@ const exactChunkCounter = (): BoundTokenCounter =>
 
 const legacyChunkCounter = (): BoundTokenCounter =>
   createLegacyBoundTokenCounter() as unknown as BoundTokenCounter
+
+describe("S148 generate-summary message RAG isolation", () => {
+  it("PCT3: the summary prompt never includes recalled message RAG fragments", async () => {
+    capturedContext = null
+    const useCase = buildUseCase(true, 10, true, 0, false, true)
+
+    await useCase.execute("conv-1", { locale: "en" })
+
+    expect(capturedContext).not.toBeNull()
+    const systemPrompt = capturedContext!.systemPrompt
+    expect(systemPrompt).not.toContain(translate("en", "chat.messageRagSection"))
+    expect(systemPrompt).not.toContain(translate("en", "prompt.messageRagHint"))
+    expect(systemPrompt).not.toContain("recalled")
+  })
+})
 
 describe("S140-N3 splitIntoChunks", () => {
   it.each([

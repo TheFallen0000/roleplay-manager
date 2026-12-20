@@ -202,6 +202,7 @@ const buildMessageRepo = (): MessageRepository => ({
   deleteById: async () => {},
   deleteAfterPosition: async () => {},
   clearAlternatives: async () => {},
+  findByIds: async () => [],
 })
 
 const buildMemoryRepo = (): MemoryRepository =>

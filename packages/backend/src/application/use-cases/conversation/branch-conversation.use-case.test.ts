@@ -124,6 +124,7 @@ const buildMessageRepo = (): MessageRepository => ({
   deleteById: async () => {},
   deleteAfterPosition: async () => {},
   clearAlternatives: async () => {},
+  findByIds: async () => [],
 })
 
 const buildCharacterRepo = (): CharacterRepository => ({
@@ -337,5 +338,28 @@ describe("BranchConversationUseCase", () => {
     await expect(
       useCase.execute({ conversationId: "conv-1", targetMessageId: "msg-0" }),
     ).rejects.toThrow("Cannot create a branch from the first message.")
+  })
+
+  it("EAG3: copies messages with new ids and does not eagerly embed them", async () => {
+    const messageRepo = buildMessageRepo()
+    const findByIds = vi.fn(async () => [])
+    messageRepo.findByIds = findByIds
+    const useCase = new BranchConversationUseCase(
+      buildConversationRepo(origin),
+      messageRepo,
+      buildMemoryRepo(),
+      buildSummaryRepo(),
+      buildCharacterRepo(),
+      buildAssetRepo(),
+    )
+
+    const result = await useCase.execute({
+      conversationId: "conv-1",
+      targetMessageId: "msg-2",
+    })
+
+    expect(messageRepo.create).toHaveBeenCalledTimes(3)
+    expect(result.messages.map((message) => message.id)).not.toContain("msg-0")
+    expect(findByIds).not.toHaveBeenCalled()
   })
 })

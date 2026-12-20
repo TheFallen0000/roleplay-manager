@@ -42,6 +42,22 @@ const config: EmbeddingConfigDTO = {
     missing: 1,
     errorCode: null,
   },
+  messageRag: {
+    enabled: false,
+    remoteMessageLimit: 200,
+    reindex: {
+      status: "idle",
+      target: null,
+      startedAt: null,
+      finishedAt: null,
+      indexed: 0,
+      failed: 0,
+      missing: null,
+      errorCode: null,
+      limitReached: false,
+    },
+    status: { indexedMessages: 0, missingMessages: 0 },
+  },
 }
 
 describe("settings embedding routes", () => {
@@ -59,12 +75,16 @@ describe("settings embedding routes", () => {
     getEmbeddingConfig: { execute: ReturnType<typeof vi.fn> }
     configureEmbedding: { execute: ReturnType<typeof vi.fn> }
     embeddingReindex: { runNow: ReturnType<typeof vi.fn> }
+    messageRagReindex?: { runNow: ReturnType<typeof vi.fn> }
   }): Promise<string> => {
     const app = express()
     app.use(express.json())
     app.use(
       "/settings",
-      buildSettingsEmbeddingRouter(deps as never),
+      buildSettingsEmbeddingRouter({
+        ...deps,
+        messageRagReindex: deps.messageRagReindex ?? { runNow: vi.fn() },
+      } as never),
     )
     app.use(buildErrorHandler(fakeLogger as never))
     server = app.listen(0)
@@ -280,6 +300,105 @@ describe("settings embedding routes", () => {
       indexed: 3,
       missing: 1,
       failed: 0,
+    })
+    expect(runNow).toHaveBeenCalledTimes(1)
+    expect(runNow).toHaveBeenCalledWith()
+  })
+
+  it("CFG4: PUT /embeddings forwards messageRag fields", async () => {
+    const execute = vi.fn(async () => {})
+    const updated: EmbeddingConfigDTO = {
+      ...config,
+      messageRag: {
+        ...config.messageRag,
+        enabled: true,
+        remoteMessageLimit: 500,
+      },
+    }
+    const base = await start({
+      getEmbeddingConfig: { execute: vi.fn(async () => updated) },
+      configureEmbedding: { execute },
+      embeddingReindex: { runNow: vi.fn() },
+    })
+    const payload = {
+      provider: "ollama",
+      providerInstanceId: null,
+      models: { ollama: "nomic-embed-text" },
+      messageRag: {
+        enabled: true,
+        remoteMessageLimit: 500,
+        confirmRemoteMessageRag: true,
+      },
+    }
+
+    const response = await fetch(`${base}/settings/embeddings`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    })
+
+    expect(response.status).toBe(200)
+    expect(execute).toHaveBeenCalledWith(payload)
+    expect(await response.json()).toEqual(updated)
+  })
+
+  it.each([
+    ["messageRag remoteMessageLimit below min", { messageRag: { remoteMessageLimit: 0 } }],
+    ["messageRag remoteMessageLimit above max", { messageRag: { remoteMessageLimit: 10001 } }],
+    ["messageRag remoteMessageLimit float", { messageRag: { remoteMessageLimit: 1.5 } }],
+    ["messageRag remoteMessageLimit wrong type", { messageRag: { remoteMessageLimit: "abc" } }],
+    ["messageRag enabled wrong type", { messageRag: { enabled: "yes" } }],
+  ])("CFG4: PUT /embeddings rejects %s with 400 VALIDATION_ERROR", async (_label, extra) => {
+    const execute = vi.fn()
+    const base = await start({
+      getEmbeddingConfig: { execute: vi.fn(async () => config) },
+      configureEmbedding: { execute },
+      embeddingReindex: { runNow: vi.fn() },
+    })
+
+    const response = await fetch(`${base}/settings/embeddings`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        provider: "ollama",
+        providerInstanceId: null,
+        models: { ollama: "nomic-embed-text" },
+        ...extra,
+      }),
+    })
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({
+      error: { code: "VALIDATION_ERROR" },
+    })
+    expect(execute).not.toHaveBeenCalled()
+  })
+
+  it("CFG4: POST /embeddings/message-rag/reindex returns the reindex result DTO", async () => {
+    const runNow = vi.fn(async () => ({
+      indexed: 5,
+      missing: 2,
+      failed: 0,
+      limitReached: true,
+    }))
+    const base = await start({
+      getEmbeddingConfig: { execute: vi.fn(async () => config) },
+      configureEmbedding: { execute: vi.fn() },
+      embeddingReindex: { runNow: vi.fn() },
+      messageRagReindex: { runNow },
+    })
+
+    const response = await fetch(
+      `${base}/settings/embeddings/message-rag/reindex`,
+      { method: "POST" },
+    )
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      indexed: 5,
+      missing: 2,
+      failed: 0,
+      limitReached: true,
     })
     expect(runNow).toHaveBeenCalledTimes(1)
     expect(runNow).toHaveBeenCalledWith()

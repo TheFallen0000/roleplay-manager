@@ -125,6 +125,7 @@ function buildMessageRepo(): MessageRepository {
     deleteById: async () => {},
     deleteAfterPosition: async () => {},
     clearAlternatives: async () => {},
+    findByIds: async () => [],
   }
 }
 
@@ -577,3 +578,69 @@ function regenerateReplyUseCaseWithoutChatEngine(): RegenerateReplyUseCase {
 // Keep the type-only helpers referenced so lint does not flag them as dead code.
 void assertRegenerateReplyDepsContract
 void regenerateReplyUseCaseWithoutChatEngine
+
+describe("S148 RegenerateReplyUseCase eager message RAG indexing", () => {
+  it("EAG1: updates the regenerated message before fire-and-forget indexing and never awaits it", async () => {
+    const order: string[] = []
+    const pending = new Promise<void>(() => {})
+    const messageRepository = {
+      ...buildMessageRepo(),
+      update: vi.fn(async (message: Message) => {
+        order.push(`save:${message.role}`)
+        return message
+      }),
+    } as unknown as MessageRepository
+    const onMessageChanged = vi.fn((message: Message) => {
+      order.push(`index:${message.role}`)
+      return pending as unknown as void
+    })
+    const chatEngine = {
+      async *prepareContext() {
+        yield* [] as never[]
+        return {
+          ok: true as const,
+          context: { systemPrompt: "System prompt", messages: [] },
+          manifest: {} as never,
+          characterVersion: baseVersion,
+          memories: [],
+          compactionSummary: null,
+          outputTokens: 512,
+        }
+      },
+      async *streamReply() {
+        yield* [] as never[]
+        return { ok: true as const, content: "regenerated answer", proposals: [] }
+      },
+      applyMemoryProposals: async () => {},
+      refreshTitle: async () => null,
+    } as unknown as ChatEngine
+    const useCase = new RegenerateReplyUseCase({
+      conversationRepository: buildConversationRepo(),
+      messageRepository,
+      chatEngine,
+      onMessageChanged,
+    } as never)
+
+    const generator = useCase.execute({
+      conversationId: "conv-1",
+      messageId: "msg-1",
+    })
+    const events: unknown[] = []
+    let step = await generator.next()
+    while (!step.done) {
+      events.push(step.value)
+      step = await generator.next()
+    }
+
+    expect(events.some((event) => (event as { type: string }).type === "done")).toBe(
+      true,
+    )
+    expect(onMessageChanged).toHaveBeenCalledTimes(1)
+    expect(onMessageChanged.mock.calls[0]?.[0]).toMatchObject({
+      id: "msg-1",
+      role: "assistant",
+      content: "regenerated answer",
+    })
+    expect(order).toEqual(["save:assistant", "index:assistant"])
+  })
+})
