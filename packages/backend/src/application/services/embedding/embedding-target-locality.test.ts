@@ -81,12 +81,17 @@ describe("classifyEmbeddingTargetUrl", () => {
     "foo.local",
     "x.ts.net",
     "a.tailscale.b",
+    "localhost:11434",
+    "foo.local:11434",
+    "127.0.0.1:11434",
+    "[::1]:11434",
   ])("classifies %s as local", (url) => {
     expect(classifyEmbeddingTargetUrl(url)).toBe("local")
   })
 
   it.each([
     "api.openai.com",
+    "example.com:443",
     "https://192.0.2.1",
     "",
     null,

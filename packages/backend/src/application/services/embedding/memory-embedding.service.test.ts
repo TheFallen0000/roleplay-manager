@@ -772,6 +772,33 @@ describe("MemoryEmbeddingService", () => {
       expect(sleep).not.toHaveBeenCalled()
     })
 
+    it("stops retrying when shouldStop becomes true during the sleep", async () => {
+      const adapter = createDeterministicEmbeddingProvider(
+        failWith("transient", 429),
+      )
+      let stopped = false
+      const sleep: (ms: number) => Promise<void> = vi.fn(async () => {
+        stopped = true
+      })
+      const { service } = buildService(adapter, buildRepository(), {
+        sleep,
+        random: () => 0.5,
+      })
+
+      await expect(
+        service.embedTexts(
+          {
+            texts: ["texto"],
+            config: withRetry({ enabled: true, maxAttempts: 3 }),
+          },
+          { profile: "reindex", shouldStop: () => stopped },
+        ),
+      ).resolves.toBeNull()
+
+      expect(adapter.embedCalls).toBe(1)
+      expect(sleep).toHaveBeenCalledTimes(1)
+    })
+
     it("does not abort an in-flight interactive request at the deadline and skips retry afterwards", async () => {
       vi.useFakeTimers()
       const gate = deferred<never>()
