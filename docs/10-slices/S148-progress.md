@@ -719,9 +719,22 @@ latencia del send.
 
 ## Red tests
 
-- **Comando:** (a rellenar por `slice-test-author`)
-- **Fallo esperado:** (a rellenar)
-- **Salida relevante:** (a rellenar)
+- **Comandos:**
+  - Backend dirigido (19 archivos): `pnpm --filter @workspace/backend exec vitest run --reporter=dot src/application/services/embedding/message-rag.test.ts src/application/services/embedding/message-rag.service.test.ts src/application/services/embedding/message-rag-reindex.service.test.ts src/application/services/embedding/message-rag-reindex-state.test.ts src/application/services/message-rag-retrieval.service.test.ts src/infrastructure/database/migrations/migration-0025.test.ts src/infrastructure/adapters/secondary/drizzle/repositories/drizzle-message-embedding.repository.test.ts src/infrastructure/adapters/secondary/drizzle/repositories/drizzle-message-embedding.query-performance.test.ts src/infrastructure/adapters/secondary/drizzle/repositories/drizzle-message.repository.test.ts src/application/use-cases/memory/configure-embedding.use-case.test.ts src/application/use-cases/memory/get-embedding-config.use-case.test.ts src/infrastructure/adapters/primary/routes/settings-embedding.routes.test.ts src/infrastructure/adapters/primary/middlewares/error-handler.test.ts src/application/services/conversation-context-loader.service.test.ts src/application/services/context-compaction.service.test.ts src/application/services/context-compiler.service.test.ts src/application/use-cases/conversation/get-prompt-context.use-case.test.ts src/application/use-cases/conversation/get-prompt-context.parity.test.ts src/application/services/chat-engine.service.test.ts`
+  - Backend completo: `pnpm --filter @workspace/backend test -- --reporter=dot`
+  - Eval: `pnpm --filter @workspace/backend eval`
+  - Frontend dirigido (11 archivos): `pnpm --filter @workspace/frontend exec vitest run --reporter=dot src/components/provider/message-rag-settings.test.tsx src/components/provider/message-rag-reindex-status.test.tsx src/components/provider/message-rag-confirm-dialog.test.tsx src/components/provider/use-message-rag-polling.test.ts src/components/provider/embedding-settings.test.tsx src/components/provider/embedding-settings-message-rag.test.tsx src/components/provider/embedding-guardrails.test.tsx src/components/provider/embedding-remote-confirm-dialog.test.tsx src/components/conversation/context-manifest-view.test.tsx src/components/conversation/settings-panel.test.tsx src/lib/api/embeddings.test.ts`
+  - Frontend completo: `pnpm --filter @workspace/frontend exec vitest run --reporter=dot`
+  - Arquitectura/diff: `pnpm check:arch && git diff --check`
+- **Fallo esperado:** módulos/símbolos y comportamiento S148 aún ausentes: `@workspace/shared/lib/message-rag` (constantes + chunker), `message-rag.service`/`message-rag-reindex.service`/`message-rag-reindex-state`/`message-rag-retrieval.service`, `MessageEmbeddingRepository`, `drizzle-message-embedding.repository`, `MessageRepository.findByIds`, migración `0025`/snapshot/journal, `EmbeddingConfigDTO.messageRag`/`MessageRagReindexStateDTO`/`ReindexMessageRagResultDTO`/`ContextManifestDTO.messageRag`/`RemoteMessageRagConfirmationRequiredError`, `PromptContextBuildParams.recalledExcerpts` y propagación por compactación/compilador; 409/route `POST /api/settings/embeddings/message-rag/reindex`, hooks eager `onMessageChanged`, sección `recalled`, y componentes/hook/i18n/claves frontend (`message-rag-settings`, `message-rag-reindex-status`, `message-rag-confirm-dialog`, `use-message-rag-polling`, claves `providers.messageRag*`, `chat.messageRag*`, `settings.messageRagStatus*`). Fallos legítimos de import/type (`Cannot find module`), símbolo no exportado o aserción de comportamiento ausente; sin errores de sintaxis ni mocks mal definidos.
+- **Salida relevante:**
+  - Backend dirigido: `Test Files 19 failed (19)` · `Tests 39 failed | 141 passed (180)`.
+  - Backend completo: `Test Files 25 failed | 185 passed (210)` · `Tests 45 failed | 1570 passed (1615)`. Todos los fallos son S148 (nuevos o ampliaciones); los tests existentes quedan verdes con mocks/fixtures aditivos (`findByIds`, `messageRag`).
+  - Eval: `Test Files 1 failed | 7 passed (8)` · `Tests 150 passed (150)`; solo falla `evals/message-rag.eval.test.ts` (`Cannot find package '@workspace/shared/lib/message-rag'`); las evals S136/S137/S138/S142/S144 (7 archivos / 150 tests) siguen verdes.
+  - Frontend dirigido: `Test Files 8 failed | 3 passed (11)` · `Tests 13 failed | 64 passed (77)`.
+  - Frontend completo: `Test Files 8 failed | 100 passed (108)` · `Tests 13 failed | 576 passed (589)`.
+  - `pnpm check:arch`: 7/7; `git diff --check`: limpio. Typecheck/lint completos quedan pendientes de la implementación (rojo de tipos esperado por símbolos ausentes).
+  - Pins verdes esperados: MIG2 (`memory_embeddings`/`EXPORT_SCHEMA_VERSION` intactos), EAG2/EAG3 (cascade/sin eager en delete/rewind/branch/import), PCT3 (fallback/omisión), CFG3 (memoria 409 primero / target sin cambios) y PRV1 sin campos nuevos; eval S136/S137/S138/S142/S144 sin cambios.
 
 ## Decisiones
 
