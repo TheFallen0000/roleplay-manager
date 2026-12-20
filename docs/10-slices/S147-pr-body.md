@@ -23,7 +23,8 @@ single-flight/cancel/coalesce/resume stay untouched). No new dependencies, no
 migrations, no version bump and no release.
 
 Contract/RFC: `docs/10-slices/S147-progress.md`. Review:
-`docs/10-slices/S147-review.md` (PASS WITH NOTES).
+`docs/10-slices/S147-review.md` (PASS WITH NOTES). Release audit:
+`docs/10-slices/S147-release.md` (READY WITH NOTES).
 
 ## Changes
 
@@ -61,7 +62,8 @@ Contract/RFC: `docs/10-slices/S147-progress.md`. Review:
 
 - Updated `docs/10-slices/S147-progress.md` (status, decisions, verification,
   review, deferred, commits, acceptance criteria), added
-  `docs/10-slices/S147-pr-body.md` and `docs/10-slices/S147-review.md`.
+  `docs/10-slices/S147-pr-body.md`, `docs/10-slices/S147-review.md` and the
+  release readiness report `docs/10-slices/S147-release.md`.
 - **No `CHANGELOG.md` entry**: no user-visible change (scheme-less URLs are not
   valid adapter fetch targets and configured URLs are complete); confirmed in
   the RFC decision.
@@ -83,13 +85,20 @@ are not part of this branch's diff or acceptance criteria.
   `memory-embedding.service.test.ts`, `get-embedding-config.use-case.test.ts`,
   `embedding-target-locality.test.ts`).
 - `pnpm --filter @workspace/backend test`: **198 files / 1575 tests passed**.
+- `pnpm --filter @workspace/frontend exec vitest run`: **103 files / 575 tests
+  passed**.
 - `pnpm --filter @workspace/backend eval`: **7 files / 150 tests passed**
   (S136/S137/S142 parity; no eval changes).
-- `pnpm check`: architecture **7/7**, typecheck **5/5**, lint **5/5**.
-- `pnpm build`, `pnpm audit --prod` and `git diff --check` are pending in the
-  next (release readiness) stage; they have not been run for this PR yet.
-- Release dry-run: not applicable (no changes to `package.json`, lockfile,
-  dependencies, native modules or packaging).
+- `pnpm check`: architecture **7/7**, typecheck **5/5**, lint **5/5** (2
+  pre-existing frontend hints).
+- `pnpm build`: **4/4 tasks successful**. The build regenerated the tracked
+  `packages/website/src/data/release.json`; the orchestrator restored it so it
+  is not part of the branch diff.
+- `pnpm audit --prod`: `No known vulnerabilities found`.
+- `git diff --check`: clean (exit 0).
+- Release dry-run: not applicable and not triggered (no changes to
+  `package.json`, lockfile, dependencies, native modules or packaging).
+- Release audit: `docs/10-slices/S147-release.md` — **READY WITH NOTES**.
 - No manual browser session recorded.
 
 ## Notes
@@ -115,12 +124,14 @@ are not part of this branch's diff or acceptance criteria.
 
 ## Checklist
 
-- [x] Focused and full backend suites pass; eval parity passes.
+- [x] Focused, full backend and frontend suites pass; eval parity passes.
 - [x] `pnpm check` passes (architecture, typecheck, lint).
 - [x] Red tests recorded and green after the fix.
 - [x] Review completed (`S147-review.md`, PASS WITH NOTES, no blockers).
+- [x] Release audit completed (`S147-release.md`, READY WITH NOTES); no release
+      dry-run required.
 - [x] Slice doc updated and PR body drafted.
 - [x] No new dependency, migration, version bump or release; `CHANGELOG.md`
       unchanged.
-- [ ] `pnpm build`, `pnpm audit --prod` and `git diff --check` (pending release
-      readiness stage).
+- [x] `pnpm build` (4/4 tasks), `pnpm audit --prod` (no known vulnerabilities)
+      and `git diff --check` (clean) pass.

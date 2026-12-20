@@ -351,17 +351,22 @@ en el diff:
   `memory-embedding.service.test.ts`, `get-embedding-config.use-case.test.ts`,
   `embedding-target-locality.test.ts`).
 - **`pnpm --filter @workspace/backend test`:** 198 archivos / 1575 tests passed.
+- **`pnpm --filter @workspace/frontend exec vitest run`:** 103 archivos / 575
+  tests passed.
 - **`pnpm --filter @workspace/backend eval`:** 7 archivos / 150 tests passed
   (paridad S136/S137/S142; sin cambios en eval).
-- **`pnpm check`:** arquitectura (`check:arch`) 7/7; typecheck 5/5; lint 5/5.
-- **`pnpm build`:** pendiente en la etapa de release readiness (no ejecutado en
-  esta etapa).
-- **`pnpm audit --prod`:** pendiente en la etapa de release readiness (no
-  ejecutado en esta etapa).
-- **`git diff --check`:** pendiente en la etapa de release readiness (no
-  ejecutado en esta etapa).
-- **Release dry-run:** no aplica (sin cambios de `package.json`, lockfile,
-  dependencias, módulos nativos ni packaging).
+- **`pnpm check`:** arquitectura (`check:arch`) 7/7; typecheck 5/5; lint 5/5
+  (2 hints preexistentes de frontend: `keyCode` en `message-input.tsx` y
+  `execCommand` deprecado en `clipboard.ts`).
+- **`pnpm build`:** 4/4 tareas correctas. El build regeneró el archivo
+  versionado `packages/website/src/data/release.json`; el orquestador lo
+  restauró (no forma parte del diff de la rama).
+- **`pnpm audit --prod`:** `No known vulnerabilities found`.
+- **`git diff --check`:** sin salida, exit 0.
+- **Release dry-run:** no aplica y no se disparó (sin cambios de `package.json`,
+  lockfile, dependencias, módulos nativos ni packaging).
+- **Auditoría de release:** `docs/10-slices/S147-release.md` — **READY WITH
+  NOTES**.
 - **Prueba manual:** ninguna sesión de navegador registrada.
 
 ## Review
@@ -372,6 +377,9 @@ en el diff:
   esquemas malformados `http:/`/`http:` clasificados como `remote`
   (conservador) y passthrough opcional de los límites exactos `"1"`/`"10000"`
   en la matriz del parser; ambos recogidos en `## Deferred`.
+- **Auditoría de release:** READY WITH NOTES
+  (`docs/10-slices/S147-release.md`); `pnpm build`, `pnpm audit --prod` y
+  `git diff --check` en verde, dry-run no aplica.
 
 ## Deferred
 
@@ -399,8 +407,10 @@ en el diff:
 5. `9aecd36` `docs(slice): record S147 red tests`
 6. `fd78afe` `fix(backend): normalize scheme-less hosts in target locality classifier`
 7. `28a0aaa` `docs(slice): add S147 review report`
+8. `27d5226` `docs(slice): update S147 docs and PR body`
+9. `26f4de1` `docs(slice): record S147 release readiness`
 
-Commits de la rama `chore/S147-s146-nits` hasta el review; el commit de docs de
-esta etapa se añade a continuación. Los squash merges de Dependabot #194
-(`4989c82`) y #193 (`d479dbf`) están en `master` como PRs separadas, no en esta
-rama.
+El commit de sincronización de docs (build/audit/diff-check y auditoría de
+release en `S147-progress.md`/`S147-pr-body.md`) se añade a continuación. Los
+squash merges de Dependabot #194 (`4989c82`) y #193 (`d479dbf`) están en
+`master` como PRs separadas, no en esta rama.
