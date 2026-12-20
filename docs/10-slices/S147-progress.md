@@ -1,6 +1,6 @@
 # S147 — Dependabot y NITs de S146
 
-**Estado:** Draft
+**Estado:** Aprobado
 **Inicio:** 2026-12-19
 **Fin:** —
 
