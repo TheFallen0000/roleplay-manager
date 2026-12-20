@@ -657,6 +657,31 @@ describe("ReindexMemoryEmbeddingsUseCase", () => {
       expect(service.embedTexts).toHaveBeenCalledTimes(3)
     })
 
+    it("counts a failed batch against the remote limit", async () => {
+      const memories = Array.from({ length: 20 }, (_, index) =>
+        mkMemory(conversationId, index),
+      )
+      const service = buildEmbeddingService()
+      service.embedTexts.mockResolvedValueOnce(null as never)
+      const { useCase } = buildUseCase({
+        conversations: { [conversationId]: memories },
+        service,
+        locality: "remote",
+        remoteLimit: 16,
+      })
+
+      const result = await useCase.execute()
+
+      expect(service.embedTexts).toHaveBeenCalledTimes(1)
+      expect(result).toEqual({
+        indexed: 0,
+        failed: 16,
+        missing: 20,
+        limitReached: true,
+      })
+      expect(result.indexed + result.failed).toBeLessThanOrEqual(16)
+    })
+
     it("reprocesses stale rows and charges them against the remote limit", async () => {
       const memories = [
         mkMemory(conversationId, 1),

@@ -8,7 +8,10 @@ import type {
 import type { EmbeddingRepository } from "../../../domain/ports/embedding.repository"
 import type { ProviderInstanceRepository } from "../../../domain/ports/provider-instance.repository"
 import type { SettingsRepository } from "../../../domain/ports/settings.repository"
-import { resolveEmbeddingConfig } from "../../services/embedding/embedding-config"
+import {
+  parseEmbeddingRemoteReindexLimit,
+  resolveEmbeddingConfig,
+} from "../../services/embedding/embedding-config"
 import { GetEmbeddingConfigUseCase } from "./get-embedding-config.use-case"
 
 const REINDEX_STATE_KEY = "embeddings_reindex_state"
@@ -389,6 +392,25 @@ describe("resolveEmbeddingConfig retry policy", () => {
       )
 
       expect(result).toMatchObject({ retry: { enabled, maxAttempts } })
+    },
+  )
+})
+
+describe("parseEmbeddingRemoteReindexLimit", () => {
+  it.each([
+    ["absent", undefined, 200],
+    ["null", null, 200],
+    ["abc", "abc", 200],
+    ["12.5", "12.5", 200],
+    ["empty", "", 200],
+    ["0", "0", 1],
+    ["-5", "-5", 1],
+    ["999999", "999999", 10000],
+    ["350", "350", 350],
+  ] as const)(
+    "reads %s as %i",
+    (_label, raw, expected) => {
+      expect(parseEmbeddingRemoteReindexLimit(raw)).toBe(expected)
     },
   )
 })
