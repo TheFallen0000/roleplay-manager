@@ -666,7 +666,6 @@ export const en = {
       "- [{id}] [{type}] {actor} → {title}: {description} (priority {priority})",
     summary: "## Conversation summary",
     recalled: "## Recalled messages",
-    messageRag: "## Recalled messages",
     messageRagHint:
       "The following excerpts were recalled from older messages that are no longer in the conversation history. Use them if they are relevant to the current scene.",
     messageRagLine: "- {text}",

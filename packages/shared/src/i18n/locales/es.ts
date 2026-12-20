@@ -671,7 +671,6 @@ export const es: Dictionary = {
       "- [{id}] [{type}] {actor} → {title}: {description} (prioridad {priority})",
     summary: "## Resumen de la conversación",
     recalled: "## Mensajes recuperados",
-    messageRag: "## Mensajes recuperados",
     messageRagHint:
       "Los siguientes fragmentos se recuperaron de mensajes antiguos que ya no están en el historial de la conversación. Úsalos si son relevantes para la escena actual.",
     messageRagLine: "- {text}",
