@@ -1,8 +1,8 @@
 # S147 — Dependabot y NITs de S146
 
-**Estado:** En progreso
+**Estado:** Completado
 **Inicio:** 2026-12-19
-**Fin:** —
+**Fin:** 2026-12-19
 
 > `Draft` → `Aprobado` → `En progreso` → `Completado`.
 > Solo el usuario cambia `Draft` a `Aprobado`.
@@ -366,7 +366,7 @@ en el diff:
 - **Release dry-run:** no aplica y no se disparó (sin cambios de `package.json`,
   lockfile, dependencias, módulos nativos ni packaging).
 - **Auditoría de release:** `docs/10-slices/S147-release.md` — **READY WITH
-  NOTES**.
+  NOTES → MERGED en `bb4242b`** (PR #198).
 - **Prueba manual:** ninguna sesión de navegador registrada.
 
 ## Review
@@ -377,9 +377,9 @@ en el diff:
   esquemas malformados `http:/`/`http:` clasificados como `remote`
   (conservador) y passthrough opcional de los límites exactos `"1"`/`"10000"`
   en la matriz del parser; ambos recogidos en `## Deferred`.
-- **Auditoría de release:** READY WITH NOTES
-  (`docs/10-slices/S147-release.md`); `pnpm build`, `pnpm audit --prod` y
-  `git diff --check` en verde, dry-run no aplica.
+- **Auditoría de release:** READY WITH NOTES → MERGED en `bb4242b`
+  (`docs/10-slices/S147-release.md`, PR #198); `pnpm build`, `pnpm audit --prod`
+  y `git diff --check` en verde, dry-run no aplica.
 
 ## Deferred
 
@@ -409,8 +409,15 @@ en el diff:
 7. `28a0aaa` `docs(slice): add S147 review report`
 8. `27d5226` `docs(slice): update S147 docs and PR body`
 9. `26f4de1` `docs(slice): record S147 release readiness`
+10. `fedee3c` `docs(slice): sync S147 release audit results`
+11. `bb4242b` `test(embeddings): cover S146 nits and normalize scheme-less target URLs (#198)` (squash merge en `master`)
 
-El commit de sincronización de docs (build/audit/diff-check y auditoría de
-release en `S147-progress.md`/`S147-pr-body.md`) se añade a continuación. Los
-squash merges de Dependabot #194 (`4989c82`) y #193 (`d479dbf`) están en
-`master` como PRs separadas, no en esta rama.
+PR **#198** merged vía squash en `master` como **`bb4242b`** (2026-12-19; rama
+`chore/S147-s146-nits` borrada). CI `Checks` verde antes del merge (run
+`50573006224`) y en `master` tras el merge (run `50573252304`). Sin bump de
+versión (raíz en `1.60.0`), sin tag ni release; sin entrada en `CHANGELOG.md`
+por decisión confirmada (cambio no visible para el usuario). El cierre
+documental se prepara en un PR de solo docs sobre la rama `docs/S147-closeout`
+(`docs(slice): mark S147 complete after merge`). Los squash merges de
+Dependabot #194 (`4989c82`) y #193 (`d479dbf`) están en `master` como PRs
+separadas, no en esta rama.

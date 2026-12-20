@@ -1,15 +1,18 @@
 # S147 — Release readiness
 
-**Estado:** READY WITH NOTES
+**Estado:** MERGED (auditoría READY WITH NOTES)
 **Rama:** `chore/S147-s146-nits`
 **HEAD auditado:** `27d5226` (`docs(slice): update S147 docs and PR body`)
 **Base:** `master` en `d479dbf`
+**Merge:** `bb4242b` (PR #198) el 2026-12-19; cierre documental en PR de solo docs (`docs/S147-closeout`)
 **Fecha:** 2026-12-19
 **Alcance del informe:** auditoría local de preparación de release, read-only
-salvo este informe. No se hizo push, merge, tag, bump de versión, publish ni se
-lanzó ningún workflow de GitHub Actions. No se editaron código, tests,
-`CHANGELOG.md`, `S147-progress.md`, `S147-review.md`, `S147-pr-body.md` ni otros
-docs. El PR todavía **no está pusheado ni creado**.
+salvo este informe. En el momento de la auditoría no se hizo push, merge, tag,
+bump de versión, publish ni se lanzó ningún workflow de GitHub Actions. No se
+editaron código, tests, `CHANGELOG.md`, `S147-progress.md`, `S147-review.md`,
+`S147-pr-body.md` ni otros docs. En el momento de la auditoría el PR todavía
+**no estaba pusheado ni creado**. El estado posterior al merge se registra en
+`## Actualización post-merge`.
 
 ## Resultado de comandos
 
@@ -73,37 +76,54 @@ gh workflow run release.yml --repo TheFallen0000/roleplay-manager --ref chore/S1
 - **Sin migración ni cambio de esquema.**
 - **Sin dependencias ni lockfile nuevos.**
 - **Sin `CHANGELOG.md`:** decisión confirmada (cambio no visible para el usuario).
-- **Auditoría local:** sin release/tag/push/merge/publish.
-- **PR no pusheado/creado:** el PR de la rama `chore/S147-s146-nits` queda para
-  el orquestador tras revisar estas notas.
+- **Auditoría local:** en el momento de la auditoría, sin
+  release/tag/push/merge/publish; el merge posterior del PR #198 se registra en
+  `## Actualización post-merge`.
+- **PR #198 merged:** `test(embeddings): cover S146 nits and normalize scheme-less
+  target URLs` mergeado vía squash en `bb4242b` (ver
+  `## Actualización post-merge`).
 - **Dry-run de release:** no aplica (ver arriba).
 
 ## Hallazgos / notas para el orquestador
 
+**Resueltos al cerrar el slice (eran notas de la auditoría local):**
 1. **Archivo generado sucio:** `pnpm build` modificó
-   `packages/website/src/data/release.json` (`1.58.1` → `1.60.0`). Se dejó
-   intencionadamente sin restaurar; el orquestador debe restaurarlo antes de
-   commitear/pushear (este informe no incluye ese cambio y no debe incluirse en
-   el PR del slice).
-2. **`S147-pr-body.md` pendiente de sincronizar:** las líneas de verificación
-   (líneas 89–90) y el último checkbox (líneas 125–126) todavía dicen que
-   `pnpm build`, `pnpm audit --prod` y `git diff --check` están pendientes. Tras
-   esta auditoría los tres están en verde y deben actualizarse (`[x]`) antes de
-   crear el PR.
+   `packages/website/src/data/release.json` (`1.58.1` → `1.60.0`); el orquestador
+   lo restauró antes del PR, por lo que ese cambio no forma parte del diff de la
+   rama ni del merge.
+2. **`S147-pr-body.md` y `S147-progress.md` sincronizados:** las líneas de
+   verificación y el checkbox de `pnpm build`, `pnpm audit --prod` y
+   `git diff --check` figuran en verde/`[x]`; el estado final y los commits de
+   merge/cierre quedaron registrados en `S147-progress.md`.
 3. **Notas no bloqueantes heredadas del review:** los dos NITs (URLs con esquema
    malformado `http:/`/`http:` clasificadas como `remote` en dirección
    conservadora; passthrough opcional de límites exactos `"1"`/`"10000"` en la
    matriz del parser) y la ventana temporal de rate-limit siguen documentados en
    `S147-progress.md` `## Deferred`; no bloquean el slice.
 
+## Actualización post-merge (2026-12-19)
+
+- **PR #198 merged:** `test(embeddings): cover S146 nits and normalize scheme-less
+  target URLs` mergeado vía squash en `master` como **`bb4242b`** (2026-12-19;
+  2026-12-20T03:00:25Z); rama `chore/S147-s146-nits` borrada. CI `Checks` del PR
+  verde (run `50573006224`) y de `master` tras el merge verde (run
+  `50573252304`).
+- **Cierre documental:** PR de solo docs sobre la rama `docs/S147-closeout`
+  (`docs(slice): mark S147 complete after merge`); sin número de PR ni hash de
+  merge inventados en este informe.
+- **Release/version:** sin bump (raíz en `1.60.0`), sin tag ni release nuevos;
+  sin entrada en `CHANGELOG.md` por decisión confirmada (cambio no visible para
+  el usuario). No aplicaba dry-run de release.
+
 ## Conclusión
 
-**READY WITH NOTES.** Todos los checks locales requeridos (`pnpm check`, tests
-backend/frontend, `pnpm build`, `pnpm audit --prod`, `git diff --check`) están en
-verde. El alcance está contenido: sin bump de versión (`1.60.0`), sin
+**READY WITH NOTES → MERGED.** Todos los checks locales requeridos (`pnpm check`,
+tests backend/frontend, `pnpm build`, `pnpm audit --prod`, `git diff --check`)
+están en verde. El alcance está contenido: sin bump de versión (`1.60.0`), sin
 dependencias/lockfile, sin migraciones, sin cambios de config, sin `CHANGELOG.md`
 por decisión confirmada y con un único cambio de producción puro en
-`embedding-target-locality.ts`. No aplica dry-run de release. Quedan como notas
-para el orquestador: restaurar el `release.json` generado que dejó sucio el
-build, actualizar las líneas pendientes de `S147-pr-body.md`, y pushear/crear el
-PR cuando proceda. No se hizo push, merge, tag, bump ni publish.
+`embedding-target-locality.ts`. No aplica dry-run de release. El PR #198 se
+mergeó en `bb4242b` el 2026-12-19 con CI verde en el PR y en `master`; el cierre
+documental va en un PR de solo docs sobre `docs/S147-closeout`. Quedan como notas
+no bloqueantes los dos NITs del review y la ventana temporal de rate-limit
+documentados en `S147-progress.md` `## Deferred`.

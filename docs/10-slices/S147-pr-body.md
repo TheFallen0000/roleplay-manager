@@ -1,6 +1,6 @@
 # S147 — PR body
 
-**Estado:** En progreso — branch `chore/S147-s146-nits` (base `master` `d479dbf`).
+**Estado:** MERGED — squash commit `bb4242b` (PR #198), 2026-12-19.
 
 **Título sugerido:** `test(embeddings): cover S146 nits and normalize scheme-less target URLs`
 
@@ -24,7 +24,7 @@ migrations, no version bump and no release.
 
 Contract/RFC: `docs/10-slices/S147-progress.md`. Review:
 `docs/10-slices/S147-review.md` (PASS WITH NOTES). Release audit:
-`docs/10-slices/S147-release.md` (READY WITH NOTES).
+`docs/10-slices/S147-release.md` (READY WITH NOTES → MERGED in `bb4242b`).
 
 ## Changes
 
@@ -98,7 +98,8 @@ are not part of this branch's diff or acceptance criteria.
 - `git diff --check`: clean (exit 0).
 - Release dry-run: not applicable and not triggered (no changes to
   `package.json`, lockfile, dependencies, native modules or packaging).
-- Release audit: `docs/10-slices/S147-release.md` — **READY WITH NOTES**.
+- Release audit: `docs/10-slices/S147-release.md` — **READY WITH NOTES →
+  MERGED in `bb4242b`** (PR #198).
 - No manual browser session recorded.
 
 ## Notes
@@ -128,8 +129,8 @@ are not part of this branch's diff or acceptance criteria.
 - [x] `pnpm check` passes (architecture, typecheck, lint).
 - [x] Red tests recorded and green after the fix.
 - [x] Review completed (`S147-review.md`, PASS WITH NOTES, no blockers).
-- [x] Release audit completed (`S147-release.md`, READY WITH NOTES); no release
-      dry-run required.
+- [x] Release audit completed (`S147-release.md`, READY WITH NOTES → MERGED in
+      `bb4242b`, PR #198); no release dry-run required.
 - [x] Slice doc updated and PR body drafted.
 - [x] No new dependency, migration, version bump or release; `CHANGELOG.md`
       unchanged.
