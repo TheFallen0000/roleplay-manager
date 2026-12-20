@@ -19,7 +19,8 @@ interface UseMessageRagPollingResult {
 
 /**
  * Polls the message RAG reindex state while a run is pending or running. The
- * recursive timeout matches the embedding reindex cadence and cap.
+ * recursive timeout stays within the same 4-minute polling cap as the sibling
+ * embedding reindex hook.
  */
 export function useMessageRagPolling({
   status,
