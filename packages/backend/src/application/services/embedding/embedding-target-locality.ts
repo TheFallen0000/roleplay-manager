@@ -15,14 +15,13 @@ export interface EmbeddingTargetLocalityDeps {
 const parseHostname = (url: string): string | null => {
   const trimmed = url.trim()
   if (!trimmed) return null
+  // A scheme-less "host:port" parses as a URL scheme with an empty hostname,
+  // so only trust an explicit "://" and treat everything else as an authority.
+  const candidate = trimmed.includes("://") ? trimmed : `http://${trimmed}`
   try {
-    return new URL(trimmed).hostname.toLowerCase()
+    return new URL(candidate).hostname.toLowerCase()
   } catch {
-    try {
-      return new URL(`http://${trimmed}`).hostname.toLowerCase()
-    } catch {
-      return null
-    }
+    return null
   }
 }
 
