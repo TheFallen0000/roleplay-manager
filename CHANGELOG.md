@@ -33,6 +33,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   there. DTO and settings fields are additive, no migration is required,
   `EXPORT_SCHEMA_VERSION` stays unchanged and the existing retrieval/fallback
   thresholds are untouched.
+- **Messages**: opt-in semantic recall over message history (message RAG,
+  phase 1) behind its own `embeddings_message_rag_enabled` setting (default
+  off) that shares the embedding target with the existing embedding pipeline.
+  Messages are split deterministically into token-bounded chunks after OOC
+  stripping, without new dependencies. The derived `message_embeddings` table
+  (additive migration `0025_message_embeddings`, not exported;
+  `EXPORT_SCHEMA_VERSION` unchanged) stores offsets and versioned hashes but no
+  duplicated message text, and is populated by background, eager and lazy
+  best-effort indexing with conditional writes, full-set replacement and a
+  single-flight scheduler with resume and cancellation. Retrieval runs in the
+  shared context loader with a 1-second query deadline, summary dedupe, a
+  bounded budget and one chunk per message, and adds a `recalled` section to
+  the system prompt after the summary, integrated with compaction and preview;
+  when disabled, without vectors, or on provider failure, prompts and manifests
+  fall back unchanged. Remote targets require confirmation (`409`
+  `REMOTE_MESSAGE_RAG_CONFIRMATION_REQUIRED` with `details.pendingMessages`)
+  and cap each run in messages (default 200, with `limitReached`). The
+  Embeddings section gains the toggle, limit, status, polling and confirmation
+  dialog, History shows a read-only status card, the manifest shows the
+  selection and budget, and the additive API exposes
+  `POST /api/settings/embeddings/message-rag/reindex`; DTOs, state and logs
+  never contain message text, vectors or API keys. No version bump and no new
+  dependencies.
 
 ## [1.60.0] - 2026-12-19
 

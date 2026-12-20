@@ -1,6 +1,6 @@
 # S148 — RAG de mensajes (fase 1)
 
-**Estado:** Aprobado
+**Estado:** En progreso
 **Inicio:** 2026-12-19
 **Fin:** —
 
@@ -644,76 +644,76 @@ latencia del send.
 
 ## Criterios de aceptación
 
-- [ ] `shared/lib/message-rag.ts` (puro) expone `MESSAGE_RAG_BUDGET`,
+- [x] `shared/lib/message-rag.ts` (puro) expone `MESSAGE_RAG_BUDGET`,
       `MESSAGE_RAG_THRESHOLD`, `MESSAGE_RAG_REMOTE_LIMIT`, `MESSAGE_RAG_VERSION`,
       `clampMessageRagRemoteLimit` y el chunker puro (offsets) compartido por
       indexado y retrieval (sin `node:crypto`).
-- [ ] Migración aditiva `0025_message_embeddings` con `message_embeddings`
+- [x] Migración aditiva `0025_message_embeddings` con `message_embeddings`
       (PK `(message_id, chunk_index)`, FK cascade a `messages` y `conversations`,
       índice `(conversation_id, provider, model, dimension)`, vector BLOB,
       `text_hash`, offsets) + snapshot/journal + test; sin `EXPORT_SCHEMA_VERSION`,
       sin rebuild, sin dependencias.
-- [ ] Puerto `MessageEmbeddingRepository` con `replaceForMessage` (delete+insert
+- [x] Puerto `MessageEmbeddingRepository` con `replaceForMessage` (delete+insert
       transaccional), `findByMessageIds`, `listMissingMessagesForConversation`,
       `findChunksForConversation`, `countStatus`/`countStatusGlobal` (una
       consulta, unidades en mensajes), `deleteByMessageIds`; Drizzle sin N+1.
-- [ ] `MessageRepository.findByIds` (bulk) usado por eager/reindex/retrieval sin
+- [x] `MessageRepository.findByIds` (bulk) usado por eager/reindex/retrieval sin
       N+1.
-- [ ] Semántica de contadores coherente (§9): `indexedMessages`/`missingMessages`
+- [x] Semántica de contadores coherente (§9): `indexedMessages`/`missingMessages`
       sobre mensajes in-scope (`length(content) ≥ 32`) por target
       (provider/model/dimension), sin contar hash-stale; mensajes de cero chunks
       se resuelven; `reindex.missing` alcanza 0; `status` SQL es aproximación
       documentada y `pendingMessages` (409) es cota superior.
-- [ ] Servicio de mensajes: indexa contenido mostrado con OOC quitado, mínimo de
+- [x] Servicio de mensajes: indexa contenido mostrado con OOC quitado, mínimo de
       longitud, 1 chunk por mensaje corto / split + cap en largos, sin overlap,
       sin duplicar texto; `text_hash` versionado; escritura condicional
       (releer + descartar) y `replaceForMessage` en eager y reindex.
-- [ ] Indexado incremental best-effort en send/continue/regenerate/edit/
+- [x] Indexado incremental best-effort en send/continue/regenerate/edit/
       cycle-alternative (fire-and-forget); delete/rewind por cascade; branch/
       import por lazy/backfill; proveedor caído → sin vector y sin excepción.
-- [ ] Query embedding con deadline duro ~1s (race/abort, tardío ignorado); query
+- [x] Query embedding con deadline duro ~1s (race/abort, tardío ignorado); query
       vacía/corta se salta; no se toca `embedQuery` ni el camino de memoria S137.
-- [ ] `MessageRagReindexService` (paralelo) con single-flight, `setImmediate`,
+- [x] `MessageRagReindexService` (paralelo) con single-flight, `setImmediate`,
       `finally`, cancelación entre lotes, coalesce, resume `pending`/`running`,
       estado `message_rag_reindex_state`, `limitReached`; el scheduler de memoria
       queda intacto (tests bit-iguales).
-- [ ] PUT: ambos estados `pending` escritos en el mismo `setMany`; `onTargetChanged`
+- [x] PUT: ambos estados `pending` escritos en el mismo `setMany`; `onTargetChanged`
       programa ambos (RAG si activo), `onTargetCleared` cancela ambos; matriz 409
       exacta (§5) con `REMOTE_MESSAGE_RAG_CONFIRMATION_REQUIRED` +
       `details.pendingMessages` (conteo agregado, cota superior, sin N+1); tope
       remoto por mensajes con truncado exacto (`indexed+failed ≤ limit`).
-- [ ] Retrieval (en el loader, fuente única send+preview): señal
+- [x] Retrieval (en el loader, fuente única send+preview): señal
       pendiente/último usuario (paridad S136); candidatos = persistidos fuera de
       los mensajes activos pre-compactación + pendientes + `excludeMessageId`;
       summary-dedup léxico (`duplicate`); coseno con umbral propio; 1 chunk por
       mensaje; top-K por score; presupuesto `MESSAGE_RAG_BUDGET` nunca superado
       (medido en en/es con `countText` si existe).
-- [ ] Compactación y preview incluyen la sección `recalled` (campo aditivo en
+- [x] Compactación y preview incluyen la sección `recalled` (campo aditivo en
       `PromptContextBuildParams` y paso por `ContextCompactionService`/
       `ContextCompiler`); `baseTokens`, manifiesto y `get-prompt-context` la
       cuentan; los fragmentos se recortan/descartan por score y se re-ejecuta la
       compactación sin fragmentos antes de `CONTEXT_TOO_LARGE`; la compactación
       devuelve los fragmentos efectivos; `generate-summary` no recibe fragmentos
       RAG; send y preview comparten la misma selección (sin drift).
-- [ ] Presentación: sección `recalled` tras `summary`, antes de `proposals`; sin
+- [x] Presentación: sección `recalled` tras `summary`, antes de `proposals`; sin
       tocar `resolveContextBudget`/overrides; overflow=0.
-- [ ] Con RAG off/sin vectores/proveedor fallando/query corta, prompt, selección
+- [x] Con RAG off/sin vectores/proveedor fallando/query corta, prompt, selección
       de memoria y manifiesto son **bit-iguales** al baseline (regresión
       S136/S137/S142/S144); `messageRag` y sección `recalled` se omiten.
-- [ ] DTO/API aditivos (`EmbeddingConfigDTO.messageRag`,
+- [x] DTO/API aditivos (`EmbeddingConfigDTO.messageRag`,
       `ConfigureEmbeddingInput.messageRag`, `MessageRagReindexStateDTO`,
       `ReindexMessageRagResultDTO`, `ContextManifestDTO.messageRag` +
       `MessageRagSelectionDTO.included` + sección `recalled`,
       `POST /api/settings/embeddings/message-rag/reindex`); sin texto/vector/key
       en DTO/estado/logs (sentinel).
-- [ ] UI: toggle/tope/estado/polling/confirmación en Embeddings (subcomponentes
+- [x] UI: toggle/tope/estado/polling/confirmación en Embeddings (subcomponentes
       extraídos, `embedding-settings.tsx` < 500 líneas); selección RAG + budget
       en el preview (abierto desde el compositor del chat); tarjeta de estado de
       solo lectura en Historia (sin mutación); i18n en/es tuteo; accesible.
-- [ ] Eval de message-RAG en verde (recall ≥ 0,8, irrelevantes ≤ 0,2, presupuesto,
+- [x] Eval de message-RAG en verde (recall ≥ 0,8, irrelevantes ≤ 0,2, presupuesto,
       fallback bit-igual, determinismo, ciclo de vida, privacidad sentinel) y sin
       regresión en S136/S137/S142/S144.
-- [ ] `pnpm check`, tests backend/frontend, `pnpm build`, `pnpm audit --prod` y
+- [x] `pnpm check`, tests backend/frontend, `pnpm build`, `pnpm audit --prod` y
       `pnpm eval` en verde; `CHANGELOG` bajo `[Unreleased]` en inglés (solo al
       implementar); sin bump/tag/release.
 
@@ -738,27 +738,199 @@ latencia del send.
 
 ## Decisiones
 
-(Por rellenar durante la implementación; si cambia el RFC, explicar por qué.)
+Implementación fiel al RFC aprobado; decisiones y detalles no obvios observados
+en el diff y en el review:
+
+- **Chunker puro compartido, sin cripto en `shared/`.**
+  `packages/shared/src/lib/message-rag.ts` expone las constantes
+  (`MESSAGE_RAG_BUDGET`, `MESSAGE_RAG_THRESHOLD`, `MESSAGE_RAG_REMOTE_LIMIT`,
+  `MESSAGE_RAG_VERSION`, `MESSAGE_RAG_CANDIDATE_CAP`,
+  `clampMessageRagRemoteLimit`) y `chunkMessageText`, determinista, sin overlap
+  y sin `node:crypto`: limpia OOC con `parseOoc`, exige ≥ 32 chars limpios,
+  agrupa por líneas hasta ~256 tokens, descarta un residuo final < 16 tokens y
+  corta a 8 chunks. El `sha256` versionado
+  (`MESSAGE_RAG_VERSION + "\n" + chunkText`) vive en
+  `application/services/embedding/message-rag.service.ts`; los offsets son
+  sobre el contenido limpio y permiten reconstruir el texto sin duplicarlo.
+- **Migración aditiva `0025_message_embeddings`.** Crea `message_embeddings` con
+  PK `(message_id, chunk_index)`, FK cascade a `messages` y `conversations`,
+  índice `(conversation_id, provider, model, dimension)`, vector BLOB,
+  `text_hash` y offsets; snapshot y journal generados. No almacena texto de
+  mensaje, no toca `memory_embeddings` y no cambia `EXPORT_SCHEMA_VERSION` (= 1)
+  ni export/import.
+- **Servicio de indexado con escritura condicional y reemplazo completo.**
+  `MessageRagService` embebe el contenido mostrado tras quitar OOC, propaga
+  dimensión/provider/model, relee el mensaje en bulk (`findByIds`) y descarta
+  si fue borrado o su contenido cambió mientras el proveedor respondía;
+  persiste con `replaceForMessage` (delete + insert transaccional) para
+  reemplazar el set completo de chunks. Un mensaje que resuelve a cero chunks
+  (OOC-only, corto o editado a vacío) limpia sus chunks previos con
+  `replaceForMessage(id, [])` (fix M4); fallo del proveedor devuelve `null` sin
+  lanzar y nunca bloquea el guardado.
+- **Retrieval en el loader, fuente única send+preview.**
+  `MessageRagRetrievalService` se inyecta como dependencia opcional de
+  `ConversationContextLoader` y devuelve `recalledExcerpts`, selección,
+  presupuesto y tokens en el resultado del `load`, que consumen tanto
+  `ChatEngine.prepareContext` como `GetPromptContextUseCase`. Señal = mensaje
+  pendiente de usuario o último usuario (paridad S136); query < 8 chars se salta;
+  la query de embedding va envuelta en un race con deadline duro de 1000 ms
+  (resultado tardío ignorado, sin sección). Candidatos = mensajes persistidos
+  fuera de los activos pre-compactación, pendientes y `excludeMessageId`;
+  dedupe léxico contra el resumen actual (`duplicate`); coseno con umbral propio
+  `MESSAGE_RAG_THRESHOLD = 0.55`; orden score desc / `message_id` asc; cap 500
+  candidatos por score desc; 1 chunk por mensaje en la selección; presupuesto
+  `MESSAGE_RAG_BUDGET` medido en `en` y `es` (`Math.max`) con `countText` si
+  existe. El camino de memoria S137 y `embedQuery` no se tocan.
+- **Sección `recalled` integrada en compactación y preview.**
+  `PromptContextBuildParams.recalledExcerpts` es aditivo; `ContextCompactionService`
+  y `ContextCompiler` lo propagan y la sección `recalled` se renderiza tras
+  `summary` y antes de `proposals`. `baseTokens`, manifiesto y
+  `get-prompt-context` la cuentan. Sin overflow: se descartan fragmentos por
+  score ascendente y, si aun así no cabe, se re-ejecuta la compactación sin
+  fragmentos antes de `CONTEXT_TOO_LARGE`; la compactación devuelve los
+  fragmentos efectivos y `generate-summary` no recibe fragmentos RAG. Con RAG
+  off, sin vectores, proveedor caído o query corta se omite `messageRag` y la
+  sección, con prompt/manifiesto bit-iguales al baseline.
+- **Scheduler paralelo con gate de consentimiento fail-closed.**
+  `MessageRagReindexService` (estado propio `message_rag_reindex_state`,
+  `MessageRagReindexStateDTO`) replica single-flight, `setImmediate`, `finally`,
+  coalesce, cancelación entre lotes, resume y `limitReached` (serializado solo
+  si `true`) sin tocar el scheduler de memoria ni sus tests. El fix M1 añade
+  `resolveEnabled?` fail-closed: `resumeOnStartup`, `executeRun` (y por tanto
+  `schedule`/`runNow`) no ejecutan nada si el RAG de mensajes no está
+  efectivamente activo; el contenedor inyecta `resolveEnabled` leyendo
+  `embeddings_message_rag_enabled` y el target efectivo.
+- **Configuración, matriz 409 y tope remoto en mensajes.**
+  Claves nuevas `embeddings_message_rag_enabled` (default `false`),
+  `embeddings_message_rag_remote_limit` (1–10000, default 200) y
+  `message_rag_reindex_state`. El PUT escribe ambos estados `pending` en el
+  mismo `setMany`; `onTargetChanged` programa memoria y mensajes (mensajes solo
+  si está activo), `onTargetCleared`/desactivación cancelan. La matriz 409
+  mantiene primero el 409 de memoria de S146 y añade
+  `REMOTE_MESSAGE_RAG_CONFIRMATION_REQUIRED` (409,
+  `details.pendingMessages`, conteo agregado `dimension: null`, cota superior
+  sin N+1). El tope remoto se contabiliza en mensajes con truncado exacto
+  (`processed = indexed + failed ≤ limit`). Nueva ruta
+  `POST /api/settings/embeddings/message-rag/reindex` devuelve
+  `ReindexMessageRagResultDTO`; los DTO de config/manifiesto son aditivos.
+- **Indexado eager y lazy best-effort.** Hooks fire-and-forget (no await, sin
+  propagar errores) desde send/continue/regenerate/edit/cycle-alternative vía
+  un `notifyMessageChanged` cableado en el contenedor; delete/rewind usan
+  cascade FK; branch/import no hacen eager y quedan cubiertos por el backfill
+  lazy bounded (32 mensajes) cuando el retrieval encuentra cero chunks válidos.
+- **Privacidad.** DTO, estado, selección y logs solo exponen
+  provider/model/counts/errores/kind/httpStatus/ids; nunca texto de mensaje,
+  chunk, vector ni API key. `PromptContextDTO.systemPrompt` sigue siendo el
+  único lugar con texto (preview local), como antes.
+- **UI extraída y accesible.** Para mantener `embedding-settings.tsx` < 500
+  líneas (439) se extrajeron `embedding-settings-header.tsx`,
+  `embedding-target-fields.tsx`, `message-rag-section.tsx`,
+  `message-rag-settings.tsx`, `message-rag-reindex-status.tsx`,
+  `message-rag-confirm-dialog.tsx` y `use-message-rag-polling.ts` (polling 3000
+  ms dentro del cap de 4 min). `context-manifest-view.tsx` renderiza selección,
+  motivos, score y presupuesto de `messageRag`; Historia añade la tarjeta de
+  solo lectura `message-rag-status-card.tsx` con hint a Embeddings. i18n en/es
+  con tuteo y atributos accesibles (`role="dialog"`, `aria-labelledby`,
+  `aria-describedby`, `aria-live="polite"`, `tabular-nums`).
+- **Fixes del review.** M1 (gate `resolveEnabled` en resume/runNow/schedule),
+  M2 (`ContextCompiler` emite `messageRag` con selección aunque no haya
+  fragmentos incluidos, preservando la omisión en fallback), M4 (limpieza de
+  chunks stale al resolver a cero chunks), N1 (comentario del polling), N2
+  (clave i18n muerta `prompt.messageRag` eliminada), N3 (tipo muerto
+  `MessageRagManifest` eliminado) y N4 (newline final de `_journal.json`
+  restaurado). M3 (`deleteByMessageIds` sin uso en producción) se acepta como
+  Deferred.
 
 ## Verificación
 
-- Tests: ...
-- `pnpm check`: ...
-- `pnpm build`: ...
-- `pnpm audit --prod`: ...
-- Release dry-run: ...
-- Prueba manual: ...
+- **Red tests:** backend dirigido 19 archivos / 180 tests (39 failed, 141
+  passed); backend completo 210 archivos / 1615 tests (45 failed, 1570 passed);
+  eval 8 archivos (1 failed / 7 passed; 150 passed); frontend dirigido 11
+  archivos / 77 tests (13 failed, 64 passed); frontend completo 108 archivos /
+  589 tests (13 failed, 576 passed); `pnpm check:arch` 7/7 y `git diff --check`
+  limpio. Detalle en `## Red tests`.
+- **`pnpm --filter @workspace/backend test`:** **210 archivos / 1721 tests
+  passed**.
+- **`pnpm --filter @workspace/frontend exec vitest run`:** **108 archivos /
+  616 tests passed**.
+- **`pnpm --filter @workspace/backend eval`:** **8 archivos / 160 tests
+  passed** (incluye `message-rag.eval.test.ts` y regresión S136/S137/S138/S142/
+  S144).
+- **`pnpm check`:** arquitectura (`check:arch`) **7/7**; typecheck **5/5**;
+  lint **5/5**.
+- **`pnpm build`:** **4/4 tareas** correctas.
+- **`pnpm audit --prod`:** `No known vulnerabilities found`.
+- **`git diff --check`:** limpio.
+- **Release dry-run:** no aplica (sin cambios de `package.json`, lockfile,
+  dependencias, módulos nativos ni packaging).
+- **CI / PR / prueba manual:** CI y PR pendientes de push/merge; no hay sesión
+  de navegador manual registrada. No se ha hecho bump de versión, tag ni
+  release.
 
 ## Review
 
-- **Estado:** pendiente | PASS | PASS WITH NOTES | BLOCKED
+- **Estado:** PASS (primera pasada `59df7d3`: PASS WITH NOTES; segunda pasada
+  `59df7d3..0b2f33c`: PASS)
 - **Informe:** `docs/10-slices/S148-review.md`
-- **Bloqueantes resueltos:** ...
+- **Bloqueantes resueltos:** ninguno (0 BLOCKER en ambas pasadas). Resueltos en
+  la segunda pasada: M1 (gate de consentimiento `resolveEnabled` fail-closed en
+  `resumeOnStartup`/`executeRun`/`schedule`), M2 (manifiesto `messageRag` con
+  selección sin fragmentos incluidos), M4 (limpieza de chunks stale al encoger a
+  cero chunks) y N1–N4 (comentario de polling, clave i18n muerta, tipo muerto,
+  newline de `_journal.json`). M3 queda aceptado como Deferred; micro-race
+  teórica del borrado incondicional en cero-chunks aceptada como best-effort
+  auto-reparable.
 
 ## Deferred
 
-(Por rellenar; ver `## Fuera de alcance` para lo ya excluido.)
+- **M3 — `MessageEmbeddingRepository.deleteByMessageIds` sin uso en
+  producción:** implementado y cubierto por tests (integridad del puerto);
+  delete/rewind se apoyan en el cascade FK. No bloquea.
+- **Micro-race teórica en el borrado de cero chunks:** el borrado de chunks
+  cuando un mensaje resuelve a cero chunks es incondicional (sin relectura
+  `findByIds` como el flujo condicional); un `embedMessage` retrasado podría
+  borrar chunks recién escritos por una edición posterior. Es best-effort, se
+  auto-repara con el siguiente eager/reindex y no afecta corrección ni
+  seguridad.
+- **Cadencia de polling 3000 ms vs 2000 ms del sibling:** aceptada dentro del
+  cap de 4 minutos; no hay contrato que fije el intervalo (N1 documentado).
+- **`messageRag.reindex` puede quedar `pending` mientras el RAG está off tras un
+  cambio de target:** comportamiento del RFC/test; se resuelve al reanudar o
+  cancelar. Cosmético (el flag de consentimiento M1 impide ejecutar el reindex).
+- **Cap de candidatos 500:** riesgo ya documentado en el RFC; se aplica por
+  score desc y es calibrable; el eval de conversación larga mide el recall en el
+  cap.
+- **Sin release/bump:** los cambios quedan bajo `[Unreleased]`; el bump y la
+  release se preparan de forma batcheada con `/release` cuando corresponda.
+- Ya fuera de alcance por RFC: RAG de lorebooks, reranking LLM, `sqlite-vec`/
+  ANN/FTS5, dedup semántico, GC proactivo de chunks, rate-limit temporal,
+  mutación del RAG en Historia.
 
 ## Commits
 
-(Por rellenar.)
+1. `8a6b210` `docs(slice): add S148 message RAG RFC`
+2. `5efd6ab` `docs(slice): confirm S148 RFC decisions`
+3. `28e3e8f` `docs(slice): approve S148 RFC`
+4. `fcdd870` `docs(slice): add S148 test plan`
+5. `d0684ce` `test(backend): add S148 message RAG red tests and eval fixtures`
+6. `fd74450` `test(frontend): add S148 message RAG red tests`
+7. `3c6f533` `docs(slice): record S148 red tests`
+8. `3bc6638` `feat(shared): add S148 message RAG contracts and chunker`
+9. `8ef9490` `test(backend): reset prepare counter before S148 findByIds assertion`
+10. `68cdf98` `feat(backend): add S148 message embedding persistence and migration`
+11. `f0441c9` `feat(backend): add S148 message RAG services and reindex scheduler`
+12. `ef522e0` `test(backend): fix S148 loader and retrieval test typing`
+13. `1de93c9` `feat(backend): integrate S148 message RAG retrieval and prompt section`
+14. `2738f26` `test(backend): fix S148 migration guard and sqlite test typings`
+15. `d49e141` `feat(backend): add S148 message RAG config, routes and eager indexing`
+16. `de98469` `test(frontend): remove unused dialog variable in S148 confirm test`
+17. `59df7d3` `feat(frontend): add S148 message RAG settings, status and manifest UI`
+18. `7fa7d76` `fix(backend): gate S148 message reindex on enabled and clear stale chunks`
+19. `e437e16` `test(backend): cover S148 disabled reindex and empty selection`
+20. `ca86450` `chore(shared): remove unused S148 prompt key`
+21. `0b2f33c` `chore(frontend): correct S148 polling comment`
+22. `bd8724b` `docs(slice): add S148 review report`
+
+Pendiente: commit de esta actualización documental (progress, `CHANGELOG.md` y
+PR body), que realizará el orquestador tras verificar el diff. Sin merge, PR ni
+release todavía.
