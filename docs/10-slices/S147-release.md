@@ -4,7 +4,7 @@
 **Rama:** `chore/S147-s146-nits`
 **HEAD auditado:** `27d5226` (`docs(slice): update S147 docs and PR body`)
 **Base:** `master` en `d479dbf`
-**Merge:** `bb4242b` (PR #198) el 2026-12-19; cierre documental en PR de solo docs (`docs/S147-closeout`)
+**Merge:** `bb4242b` (PR #198) el 2026-12-19; cierre docs `c5f1746` (PR #199)
 **Fecha:** 2026-12-19
 **Alcance del informe:** auditoría local de preparación de release, read-only
 salvo este informe. En el momento de la auditoría no se hizo push, merge, tag,
@@ -108,9 +108,9 @@ gh workflow run release.yml --repo TheFallen0000/roleplay-manager --ref chore/S1
   2026-12-20T03:00:25Z); rama `chore/S147-s146-nits` borrada. CI `Checks` del PR
   verde (run `50573006224`) y de `master` tras el merge verde (run
   `50573252304`).
-- **Cierre documental:** PR de solo docs sobre la rama `docs/S147-closeout`
-  (`docs(slice): mark S147 complete after merge`); sin número de PR ni hash de
-  merge inventados en este informe.
+- **Cierre documental:** PR **#199** sobre la rama `docs/S147-closeout`
+  (`docs(slice): mark S147 complete after merge`), mergeado vía squash en
+  `master` como **`c5f1746`** (2026-12-20T03:27:26Z).
 - **Release/version:** sin bump (raíz en `1.60.0`), sin tag ni release nuevos;
   sin entrada en `CHANGELOG.md` por decisión confirmada (cambio no visible para
   el usuario). No aplicaba dry-run de release.
@@ -124,6 +124,6 @@ dependencias/lockfile, sin migraciones, sin cambios de config, sin `CHANGELOG.md
 por decisión confirmada y con un único cambio de producción puro en
 `embedding-target-locality.ts`. No aplica dry-run de release. El PR #198 se
 mergeó en `bb4242b` el 2026-12-19 con CI verde en el PR y en `master`; el cierre
-documental va en un PR de solo docs sobre `docs/S147-closeout`. Quedan como notas
+documental se mergeó en `c5f1746` (PR #199). Quedan como notas
 no bloqueantes los dos NITs del review y la ventana temporal de rate-limit
 documentados en `S147-progress.md` `## Deferred`.
