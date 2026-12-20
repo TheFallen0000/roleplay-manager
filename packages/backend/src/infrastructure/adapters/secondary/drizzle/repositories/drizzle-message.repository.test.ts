@@ -76,6 +76,7 @@ describe("DrizzleMessageRepository.findByIds", () => {
 
     try {
       sqlite.prepare("DELETE FROM messages WHERE id = 'msg-1'").run()
+      prepareCalls = 0
       const messages = await repository.findByIds([
         "msg-0",
         "msg-1",
