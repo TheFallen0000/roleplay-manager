@@ -411,13 +411,14 @@ en el diff:
 9. `26f4de1` `docs(slice): record S147 release readiness`
 10. `fedee3c` `docs(slice): sync S147 release audit results`
 11. `bb4242b` `test(embeddings): cover S146 nits and normalize scheme-less target URLs (#198)` (squash merge en `master`)
+12. `c5f1746` `docs(slice): mark S147 complete after merge (#199)`
 
 PR **#198** merged vía squash en `master` como **`bb4242b`** (2026-12-19; rama
 `chore/S147-s146-nits` borrada). CI `Checks` verde antes del merge (run
 `50573006224`) y en `master` tras el merge (run `50573252304`). Sin bump de
 versión (raíz en `1.60.0`), sin tag ni release; sin entrada en `CHANGELOG.md`
 por decisión confirmada (cambio no visible para el usuario). El cierre
-documental se prepara en un PR de solo docs sobre la rama `docs/S147-closeout`
-(`docs(slice): mark S147 complete after merge`). Los squash merges de
+documental se mergeó mediante el PR **#199** (`docs/S147-closeout`) vía squash
+en `master` como **`c5f1746`**. Los squash merges de
 Dependabot #194 (`4989c82`) y #193 (`d479dbf`) están en `master` como PRs
 separadas, no en esta rama.
