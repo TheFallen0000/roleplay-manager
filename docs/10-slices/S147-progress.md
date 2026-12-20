@@ -268,12 +268,22 @@ Decisiones confirmadas por el usuario (2026-12-19); son definitivas:
 
 - **Comando:**
   `pnpm --filter @workspace/backend exec vitest run src/application/use-cases/memory/reindex-memory-embeddings.use-case.test.ts src/application/services/embedding/memory-embedding.service.test.ts src/application/use-cases/memory/get-embedding-config.use-case.test.ts src/application/services/embedding/embedding-target-locality.test.ts`
-- **Fallo esperado:** los tres casos de cobertura nuevos no existen aún y el
-  caso del NIT falla (`localhost:11434`/`foo.local:11434` siguen clasificando
-  `remote` hasta aplicar la opción A). Los tests de contrato del NIT se escribirán
-  en rojo y quedarán verdes con la corrección del clasificador.
-- **Salida relevante:** *(pendiente de la etapa de tests; a rellenar por el
-  slice-test-author)*
+- **Fallo esperado:** los casos del NIT para `localhost:11434` y
+  `foo.local:11434` fallan porque el clasificador actual devuelve `remote`
+  (hasta aplicar la opción A). Los tres casos de cobertura (lote fallido contra
+  el tope remoto, `shouldStop` durante el `sleep` y lectura tolerante de
+  `parseEmbeddingRemoteReindexLimit`) pasan: fijan comportamiento ya correcto
+  según `S146-review.md`, no una regresión. Los contratos nuevos
+  `127.0.0.1:11434`, `[::1]:11434` y `example.com:443` también pasan.
+- **Salida relevante:**
+  ```
+  Test Files  1 failed | 3 passed (4)
+       Tests  2 failed | 95 passed (97)
+  FAIL  embedding-target-locality.test.ts > classifyEmbeddingTargetUrl > classifies localhost:11434 as local
+  FAIL  embedding-target-locality.test.ts > classifyEmbeddingTargetUrl > classifies foo.local:11434 as local
+  AssertionError: expected 'remote' to be 'local'
+  ❯ embedding-target-locality.test.ts:89:45
+  ```
 
 ## Decisiones
 
