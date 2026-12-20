@@ -45,6 +45,7 @@ import { ContextOverridesCard } from "./context-overrides-card"
 import { ContextPolicyCard } from "./context-policy-card"
 import { MemoryModeCard } from "./memory-mode-card"
 import { MemoryDecayCard } from "./memory-decay-card"
+import { MessageRagStatusCard } from "./message-rag-status-card"
 import { ProposalList } from "./proposal-list"
 import { MemoryList } from "./memory-list"
 import { usePersistedStringList } from "@/lib/hooks/use-persisted-string-list"
@@ -291,6 +292,7 @@ export function SettingsPanel({
                     contextWindow={current.contextWindow}
                     onChange={historia.setOverride}
                   />
+                  <MessageRagStatusCard />
                   <SummaryViewer
                     conversationId={conversationId}
                     onTitleGenerated={onTitleGenerated}
