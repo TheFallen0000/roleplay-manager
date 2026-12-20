@@ -849,7 +849,7 @@ en el diff y en el review:
   archivos / 77 tests (13 failed, 64 passed); frontend completo 108 archivos /
   589 tests (13 failed, 576 passed); `pnpm check:arch` 7/7 y `git diff --check`
   limpio. Detalle en `## Red tests`.
-- **`pnpm --filter @workspace/backend test`:** **210 archivos / 1721 tests
+- **`pnpm --filter @workspace/backend test`:** **210 archivos / 1723 tests
   passed**.
 - **`pnpm --filter @workspace/frontend exec vitest run`:** **108 archivos /
   616 tests passed**.
@@ -930,7 +930,7 @@ en el diff y en el review:
 20. `ca86450` `chore(shared): remove unused S148 prompt key`
 21. `0b2f33c` `chore(frontend): correct S148 polling comment`
 22. `bd8724b` `docs(slice): add S148 review report`
+23. `fbac790` `docs(slice): update S148 docs and changelog`
 
-Pendiente: commit de esta actualización documental (progress, `CHANGELOG.md` y
-PR body), que realizará el orquestador tras verificar el diff. Sin merge, PR ni
-release todavía.
+Release readiness en `docs/10-slices/S148-release.md` (READY WITH NOTES).
+Sin merge, PR ni release todavía.
