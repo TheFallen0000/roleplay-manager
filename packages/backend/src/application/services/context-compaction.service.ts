@@ -18,7 +18,10 @@ import type { Conversation } from "../../domain/entities/conversation.entity"
 import type { Memory } from "../../domain/entities/memory.entity"
 import type { Message } from "../../domain/entities/message.entity"
 import type { Summary } from "../../domain/entities/summary.entity"
-import type { ToolDefinition } from "../../domain/value-objects/prompt-context"
+import type {
+  RecalledMessageExcerpt,
+  ToolDefinition,
+} from "../../domain/value-objects/prompt-context"
 import type { PromptContextBuilder } from "../../domain/ports/prompt-context-builder"
 import type { Logger } from "../../domain/ports/logger.port"
 import type {
@@ -41,6 +44,8 @@ export interface ContextCompactionInput {
   locale?: Locale
   /** Tools sent with the chat prompt; counted by the tokenizer when present. */
   tools?: ToolDefinition[]
+  /** Recalled message fragments to fit into the prompt (S148). */
+  recalledExcerpts?: RecalledMessageExcerpt[]
 }
 
 export interface ContextCompactionOptions {
@@ -68,6 +73,8 @@ export interface ContextCompactionSuccess {
   /** Effective reply budget after fitting the context. */
   outputTokens: number
   warning: ContextCompactionWarning | null
+  /** Recalled fragments actually kept after trimming. */
+  recalledExcerpts?: RecalledMessageExcerpt[]
 }
 
 export interface ContextCompactionFailure {
@@ -131,6 +138,7 @@ export class ContextCompactionService {
       input.messages,
       effective,
       counter,
+      input.recalledExcerpts,
     )
     const threshold = window * (this.compactionThreshold(input.conversation) / 100)
     return current.estimate.totalTokens >= threshold
@@ -139,6 +147,28 @@ export class ContextCompactionService {
   async compact(
     input: ContextCompactionInput,
     options: ContextCompactionOptions = {},
+  ): Promise<ContextCompactionResult> {
+    const excerpts = input.recalledExcerpts
+    if (!excerpts || excerpts.length === 0) {
+      return this.compactCore(input, options, excerpts)
+    }
+    let remaining = excerpts
+    while (true) {
+      const result = await this.compactCore(input, options, remaining)
+      if (result.ok) {
+        return { ...result, recalledExcerpts: remaining }
+      }
+      if (result.error.code !== "CONTEXT_TOO_LARGE" || remaining.length === 0) {
+        return result
+      }
+      remaining = dropLowestScoredExcerpt(remaining)
+    }
+  }
+
+  private async compactCore(
+    input: ContextCompactionInput,
+    options: ContextCompactionOptions,
+    recalledExcerpts?: RecalledMessageExcerpt[],
   ): Promise<ContextCompactionResult> {
     const desiredOutput =
       input.conversation.maxTokens ?? DEFAULT_OUTPUT_RESERVE
@@ -160,6 +190,7 @@ export class ContextCompactionService {
         [],
         effective,
         counter,
+        recalledExcerpts,
       )
       const threshold = window * (this.compactionThreshold(input.conversation) / 100)
       return context.estimate.totalTokens >= threshold
@@ -192,6 +223,7 @@ export class ContextCompactionService {
       input.messages,
       effective,
       counter,
+      recalledExcerpts,
     )
     if (!options.force && current.estimate.totalTokens < threshold) {
       return this.unchanged(input, desiredOutput)
@@ -204,6 +236,7 @@ export class ContextCompactionService {
       [],
       effective,
       counter,
+      recalledExcerpts,
     )
     const minimumKept = selectKeptMessages(
       input.messages,
@@ -292,6 +325,7 @@ export class ContextCompactionService {
         outputReduced,
         null,
         counter,
+        recalledExcerpts,
       )
     }
 
@@ -308,6 +342,7 @@ export class ContextCompactionService {
         outputReduced,
         null,
         counter,
+        recalledExcerpts,
       )
     }
 
@@ -337,6 +372,7 @@ export class ContextCompactionService {
         outputReduced,
         null,
         counter,
+        recalledExcerpts,
       )
     }
 
@@ -348,6 +384,7 @@ export class ContextCompactionService {
       finalMessages,
       effective,
       counter,
+      recalledExcerpts,
     )
 
     while (
@@ -361,6 +398,7 @@ export class ContextCompactionService {
         finalMessages,
         effective,
         counter,
+        recalledExcerpts,
       )
     }
 
@@ -381,6 +419,7 @@ export class ContextCompactionService {
         outputReduced,
         summaryResult.summary,
         counter,
+        recalledExcerpts,
       )
     }
 
@@ -412,6 +451,7 @@ export class ContextCompactionService {
     outputReduced: boolean,
     summaryGenerated: SummaryDTO | null = null,
     counter?: BoundTokenCounter,
+    recalledExcerpts?: RecalledMessageExcerpt[],
   ): Promise<ContextCompactionResult> {
     let messages = kept
     let sourceSummary = summary
@@ -421,6 +461,7 @@ export class ContextCompactionService {
       messages,
       effective,
       counter,
+      recalledExcerpts,
     )
 
     while (
@@ -434,6 +475,7 @@ export class ContextCompactionService {
         messages,
         effective,
         counter,
+        recalledExcerpts,
       )
     }
 
@@ -447,6 +489,7 @@ export class ContextCompactionService {
         messages,
         effective,
         counter,
+        recalledExcerpts,
       )
       while (
         final.estimate.inputTokens > thresholdBudget &&
@@ -459,6 +502,7 @@ export class ContextCompactionService {
           messages,
           effective,
           counter,
+          recalledExcerpts,
         )
       }
     }
@@ -567,6 +611,7 @@ export class ContextCompactionService {
     messages: Message[],
     effective: EffectiveWindow,
     counter?: BoundTokenCounter,
+    recalledExcerpts?: RecalledMessageExcerpt[],
   ) {
     const context = await this.promptContextBuilder.build({
       characterVersion: input.characterVersion,
@@ -578,6 +623,9 @@ export class ContextCompactionService {
       locale: input.locale,
       enableMemoryProposalTool: true,
       filterOocFromHistory: true,
+      ...(recalledExcerpts && recalledExcerpts.length > 0
+        ? { recalledExcerpts }
+        : {}),
     })
     const estimate = counter
       ? estimateContextWithCounter({
@@ -628,6 +676,18 @@ function selectKeptMessages(
     result = trimLeadingAssistants(result.slice(-maxKept))
   }
   return result
+}
+
+function dropLowestScoredExcerpt(
+  excerpts: RecalledMessageExcerpt[],
+): RecalledMessageExcerpt[] {
+  let lowestIndex = 0
+  for (let index = 1; index < excerpts.length; index += 1) {
+    if (excerpts[index]!.score < excerpts[lowestIndex]!.score) {
+      lowestIndex = index
+    }
+  }
+  return excerpts.filter((_, index) => index !== lowestIndex)
 }
 
 function trimLeadingAssistants(messages: Message[]): Message[] {

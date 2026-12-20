@@ -183,6 +183,7 @@ export class ChatEngine {
     let contextSummary = latestSummary
     let compactionSummary: SummaryDTO | null = null
     let outputTokens = conversation.maxTokens
+    let effectiveExcerpts = loaded.recalledExcerpts
     const compactionInput = {
       conversation,
       characterVersion,
@@ -192,6 +193,9 @@ export class ChatEngine {
       latestSummary,
       locale,
       tools: [buildProposeMemoryChangesTool()],
+      ...(loaded.recalledExcerpts && loaded.recalledExcerpts.length > 0
+        ? { recalledExcerpts: loaded.recalledExcerpts }
+        : {}),
     }
 
     const shouldCompact =
@@ -224,6 +228,9 @@ export class ChatEngine {
       contextSummary = compaction.summary
       outputTokens = compaction.outputTokens
       compactionApplied = compaction.compacted
+      if (compaction.recalledExcerpts !== undefined) {
+        effectiveExcerpts = compaction.recalledExcerpts
+      }
     }
 
     const pendingIds = new Set(
@@ -251,6 +258,10 @@ export class ChatEngine {
       locale,
       outputReserve: outputTokens,
       tools: [buildProposeMemoryChangesTool()],
+      ...(effectiveExcerpts && effectiveExcerpts.length > 0
+        ? { recalledExcerpts: effectiveExcerpts }
+        : {}),
+      ...(loaded.messageRag ? { messageRag: loaded.messageRag } : {}),
       compaction: {
         needed: shouldCompact,
         applied: shouldCompact && compactionApplied,

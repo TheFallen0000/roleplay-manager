@@ -16,6 +16,16 @@ export interface PromptContextSection {
   itemCount?: number
 }
 
+/** Internal recalled fragment (carries text for rendering, never exposed as a DTO). */
+export interface RecalledMessageExcerpt {
+  messageId: string
+  position: number
+  role: "user" | "assistant"
+  chunkIndex: number
+  text: string
+  score: number
+}
+
 export interface ToolFunctionDefinition {
   name: string
   description: string

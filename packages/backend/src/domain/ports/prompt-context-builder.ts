@@ -1,7 +1,11 @@
 import type { CharacterVersion } from "../entities/character-version.entity"
 import type { Message } from "../entities/message.entity"
 import type { Memory } from "../entities/memory.entity"
-import type { PromptContext, PromptContextSection } from "../value-objects/prompt-context"
+import type {
+  PromptContext,
+  PromptContextSection,
+  RecalledMessageExcerpt,
+} from "../value-objects/prompt-context"
 import type { Locale } from "@workspace/shared/i18n"
 
 import type { Summary } from "../entities/summary.entity"
@@ -38,6 +42,8 @@ export interface PromptContextBuildParams {
   locale?: Locale
   enableMemoryProposalTool?: boolean
   filterOocFromHistory?: boolean
+  /** Recalled message fragments injected after the summary (S148). */
+  recalledExcerpts?: RecalledMessageExcerpt[]
 }
 
 export interface PromptContextBuilder {

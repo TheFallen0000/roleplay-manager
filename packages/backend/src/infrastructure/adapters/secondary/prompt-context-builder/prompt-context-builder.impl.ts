@@ -41,6 +41,7 @@ export class PromptContextBuilderImpl implements PromptContextBuilder {
       locale = DEFAULT_LOCALE,
       enableMemoryProposalTool = false,
       filterOocFromHistory = false,
+      recalledExcerpts,
     } = params
 
     const tr = (key: string, values?: TranslationParams) =>
@@ -186,6 +187,23 @@ export class PromptContextBuilderImpl implements PromptContextBuilder {
         id: "summary",
         reason: "Latest conversation summary",
         parts: ["", tr("prompt.summary"), summary.content],
+      })
+    }
+
+    if (recalledExcerpts && recalledExcerpts.length > 0) {
+      const recalledParts = [
+        "",
+        tr("prompt.recalled"),
+        tr("prompt.messageRagHint"),
+      ]
+      for (const excerpt of recalledExcerpts) {
+        recalledParts.push(tr("prompt.messageRagLine", { text: excerpt.text }))
+      }
+      drafts.push({
+        id: "recalled",
+        reason: "Recalled message excerpts from older history",
+        parts: recalledParts,
+        itemCount: recalledExcerpts.length,
       })
     }
 
