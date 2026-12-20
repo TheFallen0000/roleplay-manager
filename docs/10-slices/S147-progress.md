@@ -18,11 +18,44 @@ en `classifyEmbeddingTargetUrl` (con su posible corrección segura). Es trabajo
 de tests/cobertura + un único cambio de producción puro y acotado; **no** cambia
 contratos de S136–S146 ni comportamiento de modelo/memoria.
 
-> **Contexto, fuera de este slice:** las PR de Dependabot **#193** y **#194**
-> se gestionan aparte, como PRs de mantenimiento de dependencias, en sus propias
-> ramas (no en `chore/S147-s146-nits`). Este RFC no les añade criterios de
-> aceptación; solo se mencionan para dejar claro que el alcance de S147 son los
-> NITs del review, no las actualizaciones de dependencias.
+> **Contexto:** las PR de Dependabot **#193** y **#194** se gestionaron como
+> PRs de mantenimiento de dependencias en sus propias ramas (no en
+> `chore/S147-s146-nits`) y ya están mergeadas en `master`. Se recogen aquí
+> solo como contexto (ver `## Dependabot #193/#194`); **no** forman parte del
+> código/tests de esta rama ni de sus criterios de aceptación.
+
+## Dependabot #193/#194
+
+Contexto (fuera del código/tests de esta rama y de los criterios de aceptación).
+Ambas PR se gestionaron como PRs de mantenimiento de dependencias en sus propias
+ramas y ya están mergeadas en `master`:
+
+- **#194** `chore(deps): bump the development-patch-minor group with 7 updates`
+  (prettier, turbo, tsx, typescript-eslint, vite, jsdom, @turbo/gen). Rama
+  actualizada con `gh pr update-branch` sobre master `5190a12`; CI `Checks`
+  verde (run `50555595879`); release dry-run verde (run `50555837973`) en la
+  rama con `publish=false`, cinco targets verdes (`win-x64`, `linux-x64`,
+  `linux-arm64`, `mac-arm64`, `mac-x64`). Squash merge **`4989c82`**.
+- **#193** `chore(deps): bump the production-patch-minor group with 6 updates`
+  (openai, @astrojs/node, @types/react, astro, lucide-react, tw-animate-css).
+  CI `Checks` falló inicialmente (run `50545678917`) y se reprodujo tras rebase
+  (run `50555601147`): `astro check` reportó `Plugin<any>[]` no asignable a
+  `PluginOption` y profundidad de tipos excesiva en `astro.config.mjs`. Causa
+  raíz: el lockfile de #193 tenía **dos copias de Vite** — `8.4.2` como
+  devDependency directa de `packages/frontend` y `8.4.4` transitiva de
+  `astro@7.5.2` — de modo que TypeScript comparaba tipos `Plugin` de Vite
+  incompatibles. Fix: tras mergear #194, se mergeó `master` en la rama de
+  Dependabot (`62093c2`, fast-forward, sin force-push), se regeneró el lockfile
+  con `pnpm install --lockfile-only` (una sola `vite@8.4.4`, se mantuvo
+  `@types/react@19.3.4` y `lucide-react@1.93.0`) y se verificó `astro check`
+  local (0 errores); se inspeccionó el tarball de `tw-animate-css@1.5.0` (solo
+  CSS dist + README/LICENSE/package.json; `prepare: simple-git-hooks` es solo
+  dev y no se publica). CI `Checks` verde (run `50558070858`); release dry-run
+  verde (run `50558290185`) con `publish=false`, cinco targets verdes. Squash
+  merge **`d479dbf`**.
+
+Sin bump de versión, tag ni release. `master` quedó en `d479dbf`; esta rama
+`chore/S147-s146-nits` se rebasó sobre él. Commit del RFC: `6b10349`.
 
 ## RFC
 
@@ -119,6 +152,8 @@ NIT es un caso límite real del clasificador de localidad:
 
 ### Decisión
 
+Decisiones confirmadas por el usuario (2026-12-19); son definitivas:
+
 1. **Hueco #1 (tope remoto + lote fallido).** Añadir a
    `reindex-memory-embeddings.use-case.test.ts`, dentro del bloque
    `describe("remote reindex memory limit")`, un caso con **20 memorias**,
@@ -150,7 +185,7 @@ NIT es un caso límite real del clasificador de localidad:
    nuevo (preferimos mantener el estilo actual, donde la lectura tolerante se
    testea junto a quien consume la config).
 
-4. **NIT #4 (URLs sin esquema) — opción A.** Corregir `parseHostname`
+4. **NIT #4 (URLs sin esquema) — opción A, confirmada.** Corregir `parseHostname`
    (`embedding-target-locality.ts:15-27`) para parsear con prefijo
    `http://${trimmed}` **solo cuando el string no contiene un `://` explícito**;
    si lo contiene, usar `new URL(trimmed)` como hoy. Resultado: las formas
@@ -158,26 +193,20 @@ NIT es un caso límite real del clasificador de localidad:
    (`localhost:11434`, `foo.local:11434` → local), mientras que lo desconocido
    (`example.com:443`) sigue `remote` y lo ya correcto
    (`127.0.0.1:11434`, `[::1]:11434`) se mantiene y **se fija con tests**.
+   `[::1]:11434` queda **`local`**, coherente con el test existente `"[::1]"`
+   y con la lista local del RFC S146 (`::1`, `[::]`); **no** se cambia a
+   `remote`.
 
-   **Decisión abierta a confirmar por el usuario:** el borrador previo del
-   alcance mencionaba dejar `[::1]:11434` como `remote`, pero el código actual
-   ya clasifica el IPv6 con corchetes (p. ej. el test existente `"[::1]"`) como
-   `local`, y `::1`/`[::]` están en la lista local del RFC S146. La opción A
-   **mantiene** `[::1]:11434` como `local`, coherente con `[::1]`; se propone
-   **no** cambiarlo a `remote`. Si el usuario prefiere `[::1]:11434` → remote,
-   hay que decirlo ahora (sería un cambio de contrato de clasificación respecto
-   a S146 y habría que ajustar el test existente `"[::1]"`).
-
-5. **CHANGELOG.** **No** se añade entrada: el cambio de clasificación no es
+5. **CHANGELOG — confirmado: sin entrada.** El cambio de clasificación no es
    visible para el usuario (las URLs sin esquema no son targets de fetch válidos
    en los adaptadores hoy, y las configuradas reales son URLs completas). Es un
    fix de consistencia interna + tests. Se deja constancia explícita aquí.
 
 ### Fuera de alcance
 
-- **Dependabot #193/#194:** se gestionan como PRs de mantenimiento de
-  dependencias en sus propias ramas; no entran en este slice ni en sus criterios
-  de aceptación.
+- **Dependabot #193/#194:** ya gestionadas y mergeadas como PRs de mantenimiento
+  de dependencias (ver `## Dependabot #193/#194`); no forman parte del
+  código/tests de esta rama ni de sus criterios de aceptación.
 - **Ventana temporal de llamadas por tiempo** (rate-limit/ventana deslizante):
   sigue diferida (decisión del RFC S146).
 - Cualquier cambio de umbrales/pesos/presupuesto/orden/motivos/tokenizer de
@@ -219,8 +248,8 @@ NIT es un caso límite real del clasificador de localidad:
       `foo.local:11434`, `127.0.0.1:11434`, `[::1]:11434` → local;
       `example.com:443`, `""`, `null`, `undefined` → remote; sin regresiones en
       las entradas ya cubiertas. (NIT #4)
-- [ ] **Confirmado por el usuario:** `[::1]:11434` se mantiene `local`
-      (coherente con `[::1]`), no se cambia a `remote`. (decisión abierta)
+- [ ] `[::1]:11434` se mantiene `local` (coherente con `[::1]` y con la lista
+      local de S146); no se cambia a `remote`. (decisión confirmada)
 - [ ] No se altera ningún contrato de S136–S146 (umbrales, DTO, reintentos,
       confirmación 409, tope/`limitReached`, parser de estado, single-flight,
       cancelación, coalesce, resume). El único cambio de producción es la
@@ -230,8 +259,8 @@ NIT es un caso límite real del clasificador de localidad:
 - [ ] `pnpm check` verde (arch 7/7, typecheck, lint); backend test suite verde;
       `pnpm --filter @workspace/backend eval` verde (S136/S137/S142 sin cambios).
 - [ ] Sin dependencias nuevas, sin migraciones, sin bump de versión ni release;
-      `CHANGELOG.md` sin entrada (no hay cambio visible para el usuario, decisión
-      explícita en este RFC).
+      `CHANGELOG.md` sin entrada (confirmado: no hay cambio visible para el
+      usuario).
 - [ ] Slice doc actualizado y `docs/10-slices/S147-review.md` con veredicto sin
       bloqueantes.
 
@@ -269,8 +298,9 @@ NIT es un caso límite real del clasificador de localidad:
 
 - **Ventana temporal de llamadas por tiempo** (rate-limit/ventana deslizante):
   sigue diferida por decisión del RFC S146.
-- **Dependabot #193/#194:** se gestionan como PRs de mantenimiento de
-  dependencias, fuera de este slice.
+- **Dependabot #193/#194:** ya mergeadas como PRs de mantenimiento de
+  dependencias; recogidas en `## Dependabot #193/#194` (contexto, no de esta
+  rama).
 
 ## Commits
 
