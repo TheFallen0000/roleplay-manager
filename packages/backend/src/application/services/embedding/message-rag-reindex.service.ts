@@ -24,6 +24,8 @@ export interface MessageRagReindexServiceDeps {
   settings: SettingsRepository
   logger: Logger
   resolveConfig: () => Promise<EmbeddingRuntimeConfig | null>
+  /** Effective message-RAG opt-in; absent treats the feature as enabled. */
+  resolveEnabled?: () => Promise<boolean>
 }
 
 const EMPTY_RESULT: ReindexMessageRagResultDTO = {
@@ -105,6 +107,11 @@ export class MessageRagReindexService {
     const state = parseMessageRagReindexState(raw)
     if (state.status !== "pending" && state.status !== "running") return
 
+    if (!(await this.isEnabled())) {
+      await this.writeState(createIdleMessageRagReindexState())
+      return
+    }
+
     const config = await this.deps.resolveConfig()
     if (!config || !isProviderId(config.provider) || config.model === "") {
       await this.writeState(createIdleMessageRagReindexState())
@@ -183,6 +190,10 @@ export class MessageRagReindexService {
     initialErrorCode: EmbeddingReindexErrorCode | null,
     manual: boolean,
   ): Promise<ReindexMessageRagResultDTO> {
+    if (!(await this.isEnabled())) {
+      await this.writeState(createIdleMessageRagReindexState())
+      return EMPTY_RESULT
+    }
     const config = await this.deps.resolveConfig()
     const target = config ? this.toTarget(config) : null
     if (!config || !target) {
@@ -324,6 +335,15 @@ export class MessageRagReindexService {
       provider: config.provider,
       providerInstanceId: config.providerInstanceId,
       model: config.model,
+    }
+  }
+
+  private async isEnabled(): Promise<boolean> {
+    if (!this.deps.resolveEnabled) return true
+    try {
+      return await this.deps.resolveEnabled()
+    } catch {
+      return false
     }
   }
 

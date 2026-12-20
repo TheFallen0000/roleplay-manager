@@ -303,9 +303,7 @@ export class ContextCompiler {
             },
           }
         : {}),
-      ...(input.messageRag && recalledExcerpts
-        ? { messageRag: input.messageRag }
-        : {}),
+      ...(input.messageRag ? { messageRag: input.messageRag } : {}),
       messages: {
         afterSummary: Math.max(
           0,

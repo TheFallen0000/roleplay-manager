@@ -10,7 +10,6 @@ import { parseOoc } from "@workspace/shared/lib/ooc-parser"
 import { estimateTextTokens } from "@workspace/shared/lib/token-estimate"
 import { translate, type Locale } from "@workspace/shared/i18n"
 import type {
-  ContextManifestDTO,
   MessageRagSelectionDTO,
   MessageRagSelectionReason,
 } from "@workspace/shared/types/context"
@@ -458,5 +457,3 @@ const cosineSimilarity = (
   if (leftNorm === 0 || rightNorm === 0) return 0
   return dot / Math.sqrt(leftNorm * rightNorm)
 }
-
-export type MessageRagManifest = NonNullable<ContextManifestDTO["messageRag"]>

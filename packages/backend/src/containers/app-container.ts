@@ -518,6 +518,7 @@ export const buildContainer = ({
     settings,
     logger,
     resolveConfig: resolveEmbeddingTarget,
+    resolveEnabled: resolveMessageRagEnabled,
   })
   const messageRagRetrieval = new MessageRagRetrievalService({
     messageEmbeddingRepository,

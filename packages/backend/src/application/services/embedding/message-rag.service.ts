@@ -64,7 +64,21 @@ export class MessageRagService {
     const { message, config } = input
     const displayedContent = message.content
     const chunks = chunkMessageText(displayedContent)
-    if (chunks.length === 0) return []
+    if (chunks.length === 0) {
+      // Clear any chunks from an earlier version so an edit to empty/OOC-only
+      // text does not keep stale derived vectors around.
+      try {
+        await this.deps.repository.replaceForMessage(message.id, [])
+      } catch (error) {
+        this.deps.logger?.warn("Message RAG write skipped", {
+          provider: config.provider,
+          model: config.model,
+          errorClass: error instanceof Error ? error.name : "Error",
+        })
+        return null
+      }
+      return []
+    }
 
     let embedded: Awaited<
       ReturnType<MemoryEmbeddingService["embedTexts"]>
