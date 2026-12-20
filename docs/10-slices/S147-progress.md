@@ -1,6 +1,6 @@
 # S147 — Dependabot y NITs de S146
 
-**Estado:** Aprobado
+**Estado:** En progreso
 **Inicio:** 2026-12-19
 **Fin:** —
 
@@ -232,36 +232,36 @@ Decisiones confirmadas por el usuario (2026-12-19); son definitivas:
 
 ## Criterios de aceptación
 
-- [ ] `reindex-memory-embeddings.use-case.test.ts` añade un caso `locality:
+- [x] `reindex-memory-embeddings.use-case.test.ts` añade un caso `locality:
       "remote"`, `remoteLimit: 16`, 20 memorias y primer lote → `null`; aserta
       `embedTexts` 1 llamada y `{ indexed: 0, failed: 16, missing: 20,
       limitReached: true }`, más `indexed + failed <= 16`. (hueco #1)
-- [ ] `memory-embedding.service.test.ts` añade un caso en que `shouldStop` se
+- [x] `memory-embedding.service.test.ts` añade un caso en que `shouldStop` se
       activa **durante** el `sleep` inyectado (sin sleeps reales); aserta que no
       hay segundo intento (`embedCalls === 1`) y `sleep` se llamó una vez.
       (hueco #2)
-- [ ] `get-embedding-config.use-case.test.ts` añade un bloque
+- [x] `get-embedding-config.use-case.test.ts` añade un bloque
       `parseEmbeddingRemoteReindexLimit` con la matriz default 200 / corrupto →
       200 / clamp 1..10000 / válido → passthrough. (hueco #3)
-- [ ] `embedding-target-locality.ts` normaliza URLs sin esquema (opción A) y
+- [x] `embedding-target-locality.ts` normaliza URLs sin esquema (opción A) y
       `embedding-target-locality.test.ts` fija la matriz: `localhost:11434`,
       `foo.local:11434`, `127.0.0.1:11434`, `[::1]:11434` → local;
       `example.com:443`, `""`, `null`, `undefined` → remote; sin regresiones en
       las entradas ya cubiertas. (NIT #4)
-- [ ] `[::1]:11434` se mantiene `local` (coherente con `[::1]` y con la lista
+- [x] `[::1]:11434` se mantiene `local` (coherente con `[::1]` y con la lista
       local de S146); no se cambia a `remote`. (decisión confirmada)
-- [ ] No se altera ningún contrato de S136–S146 (umbrales, DTO, reintentos,
+- [x] No se altera ningún contrato de S136–S146 (umbrales, DTO, reintentos,
       confirmación 409, tope/`limitReached`, parser de estado, single-flight,
       cancelación, coalesce, resume). El único cambio de producción es la
       función pura del clasificador.
-- [ ] Tests deterministas: sin red y sin sleeps reales; `vi.getTimerCount() === 0`
+- [x] Tests deterministas: sin red y sin sleeps reales; `vi.getTimerCount() === 0`
       donde aplique fake timers.
-- [ ] `pnpm check` verde (arch 7/7, typecheck, lint); backend test suite verde;
+- [x] `pnpm check` verde (arch 7/7, typecheck, lint); backend test suite verde;
       `pnpm --filter @workspace/backend eval` verde (S136/S137/S142 sin cambios).
-- [ ] Sin dependencias nuevas, sin migraciones, sin bump de versión ni release;
+- [x] Sin dependencias nuevas, sin migraciones, sin bump de versión ni release;
       `CHANGELOG.md` sin entrada (confirmado: no hay cambio visible para el
       usuario).
-- [ ] Slice doc actualizado y `docs/10-slices/S147-review.md` con veredicto sin
+- [x] Slice doc actualizado y `docs/10-slices/S147-review.md` con veredicto sin
       bloqueantes.
 
 ## Red tests
@@ -287,31 +287,120 @@ Decisiones confirmadas por el usuario (2026-12-19); son definitivas:
 
 ## Decisiones
 
-*(pendiente — se rellena durante la implementación si cambia algo del RFC)*
+Implementación fiel al RFC aprobado; decisiones y detalles no obvios observados
+en el diff:
+
+- **NIT #4 (URLs sin esquema) — opción A implementada.** `parseHostname`
+  (`embedding-target-locality.ts:15-26`) usa
+  ``const candidate = trimmed.includes("://") ? trimmed : `http://${trimmed}` ``
+  y parsea `new URL(candidate).hostname.toLowerCase()`, devolviendo `null` si el
+  parse lanza. No cambia la lista de localidad, el resolvedor ni los
+  adaptadores/puertos/contenedor; el cambio es una función pura en
+  `application/services/embedding`. `localhost:11434` y `foo.local:11434` pasan a
+  `local`; `127.0.0.1:11434` y `[::1]:11434` se mantienen `local` y se fijan con
+  tests; `example.com:443`, vacío, `null` y `undefined` siguen `remote`; las
+  entradas con esquema explícito (`http://…`, `https://…`) y `[::1]` bare no
+  cambian.
+- **Hueco #1 (lote fallido contra el tope remoto).** Test
+  `"counts a failed batch against the remote limit"`
+  (`reindex-memory-embeddings.use-case.test.ts:660-683`): 20 memorias,
+  `locality: "remote"`, `remoteLimit: 16`, primer `embedTexts` → `null`; aserta
+  1 llamada a `embedTexts` y `{ indexed: 0, failed: 16, missing: 20,
+  limitReached: true }`, más `indexed + failed <= 16`. Fija comportamiento ya
+  correcto; sin cambio de producción.
+- **Hueco #2 (`shouldStop` durante el `sleep`).** Test
+  `"stops retrying when shouldStop becomes true during the sleep"`
+  (`memory-embedding.service.test.ts:775-800`): `sleep` inyectado determina la
+  bandera al resolverse (`stopped = true`), perfil `reindex`,
+  `failWith("transient", 429)` y `random: () => 0.5`; aserta `embedCalls === 1`,
+  `sleep` llamado 1 vez y resultado `null`. Sin timers ni sleeps reales; fija
+  comportamiento ya correcto.
+- **Hueco #3 (lectura tolerante de `parseEmbeddingRemoteReindexLimit`).** Nuevo
+  `describe("parseEmbeddingRemoteReindexLimit")`
+  (`get-embedding-config.use-case.test.ts:399-416`) con `it.each`: ausente,
+  `null`, `"abc"`, `"12.5"` y `""` → 200; `"0"` y `"-5"` → 1; `"999999"` →
+  10000; `"350"` → 350. Se testea la función pura importada de
+  `embedding-config.ts` junto al consumidor de config, según la decisión
+  documentada del RFC (alternativa `embedding-config.test.ts` descartada); sin
+  cambio de producción.
+- **CHANGELOG sin entrada (confirmado).** El cambio de clasificación no es
+  visible para el usuario (las URLs sin esquema no son targets de fetch válidos
+  en los adaptadores y las configuradas son URLs completas); es un fix de
+  consistencia interna + tests. `CHANGELOG.md` queda intacto bajo
+  `[Unreleased]`.
+- **Sin dependencias, migraciones ni bump.** Único cambio de producción:
+  `embedding-target-locality.ts`; no se tocan `package.json`, lockfile,
+  migraciones/esquema, `EXPORT_SCHEMA_VERSION` ni versión (`1.60.0` intacta).
+  Dependabot #193/#194 son solo contexto (PRs separadas ya mergeadas en
+  `master`).
+- **NITs del review no bloqueantes.** `docs/10-slices/S147-review.md` da
+  PASS WITH NOTES (0 BLOCKER, 0 MAJOR): (a) las URLs con esquema malformado
+  (`http:/localhost:11434`, `http:localhost:11434`) pasan a `remote` por el
+  nuevo prefijo (dirección conservadora, no alcanzable por configs reales);
+  (b) la matriz del parser de tope no incluye los límites exactos del clamp
+  `"1"`/`"10000"`. Ambos quedan en `## Deferred`; no requieren acción antes del
+  merge.
 
 ## Verificación
 
-- Tests: *(pendiente)*
-- `pnpm check`: *(pendiente)*
-- `pnpm build`: *(pendiente)*
-- `pnpm audit --prod`: *(pendiente)*
-- Release dry-run: no aplica (sin cambios de dependencias/empaquetado).
-- Prueba manual: *(pendiente)*
+- **Red tests:** 4 archivos / 97 tests; 2 fallos esperados en
+  `embedding-target-locality.test.ts` (`localhost:11434` y `foo.local:11434` →
+  `remote` en vez de `local`) y 95 verdes. Detalle en `## Red tests`.
+- **Suite focalizada (verde tras el fix):** 4 archivos / 97 tests passed
+  (`reindex-memory-embeddings.use-case.test.ts`,
+  `memory-embedding.service.test.ts`, `get-embedding-config.use-case.test.ts`,
+  `embedding-target-locality.test.ts`).
+- **`pnpm --filter @workspace/backend test`:** 198 archivos / 1575 tests passed.
+- **`pnpm --filter @workspace/backend eval`:** 7 archivos / 150 tests passed
+  (paridad S136/S137/S142; sin cambios en eval).
+- **`pnpm check`:** arquitectura (`check:arch`) 7/7; typecheck 5/5; lint 5/5.
+- **`pnpm build`:** pendiente en la etapa de release readiness (no ejecutado en
+  esta etapa).
+- **`pnpm audit --prod`:** pendiente en la etapa de release readiness (no
+  ejecutado en esta etapa).
+- **`git diff --check`:** pendiente en la etapa de release readiness (no
+  ejecutado en esta etapa).
+- **Release dry-run:** no aplica (sin cambios de `package.json`, lockfile,
+  dependencias, módulos nativos ni packaging).
+- **Prueba manual:** ninguna sesión de navegador registrada.
 
 ## Review
 
-- **Estado:** pendiente
+- **Estado:** PASS WITH NOTES
 - **Informe:** `docs/10-slices/S147-review.md`
-- **Bloqueantes resueltos:** *(pendiente)*
+- **Bloqueantes resueltos:** ninguno (0 BLOCKER, 0 MAJOR). NITs no bloqueantes:
+  esquemas malformados `http:/`/`http:` clasificados como `remote`
+  (conservador) y passthrough opcional de los límites exactos `"1"`/`"10000"`
+  en la matriz del parser; ambos recogidos en `## Deferred`.
 
 ## Deferred
 
 - **Ventana temporal de llamadas por tiempo** (rate-limit/ventana deslizante):
   sigue diferida por decisión del RFC S146.
+- **NIT del review — URLs con esquema malformado (`http:/localhost:11434`,
+  `http:localhost:11434`)** (`docs/10-slices/S147-review.md`): el nuevo
+  `trimmed.includes("://")` prefija `http://` de nuevo y `new URL(...).hostname`
+  resulta `http` → `remote`. La dirección es conservadora (nunca
+  remote→local) y no es alcanzable por URLs configuradas reales; sin acción
+  requerida antes del merge.
+- **NIT del review — passthrough exacto de los límites del clamp** en
+  `parseEmbeddingRemoteReindexLimit`: la matriz no cubre `"1"` → 1 ni `"10000"`
+  → 10000 (nice-to-have; default, corrupto, clamp y rango medio ya cubiertos).
 - **Dependabot #193/#194:** ya mergeadas como PRs de mantenimiento de
   dependencias; recogidas en `## Dependabot #193/#194` (contexto, no de esta
   rama).
 
 ## Commits
 
-1. *(pendiente — secuencia: tests rojos → fix del clasificador → docs/review)*
+1. `6b10349` `docs(slice): add S147 RFC`
+2. `0e09b06` `docs(slice): record S147 RFC decisions and Dependabot context`
+3. `9478168` `docs(slice): approve S147 RFC`
+4. `b92b700` `test(backend): add S147 coverage and locality contract tests`
+5. `9aecd36` `docs(slice): record S147 red tests`
+6. `fd78afe` `fix(backend): normalize scheme-less hosts in target locality classifier`
+7. `28a0aaa` `docs(slice): add S147 review report`
+
+Commits de la rama `chore/S147-s146-nits` hasta el review; el commit de docs de
+esta etapa se añade a continuación. Los squash merges de Dependabot #194
+(`4989c82`) y #193 (`d479dbf`) están en `master` como PRs separadas, no en esta
+rama.
