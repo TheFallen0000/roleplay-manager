@@ -3,7 +3,9 @@ import { render as rtlRender, screen, cleanup, waitFor, within, fireEvent } from
 import * as React from "react"
 import userEvent from "@testing-library/user-event"
 
+import { hasTranslation, translate, type TranslationParams } from "@workspace/shared/i18n"
 import type { ConversationDetail } from "@workspace/shared/types/conversation"
+import type { EmbeddingConfigDTO } from "@workspace/shared/types/embedding"
 
 import { SettingsPanel } from "./settings-panel"
 import { I18nProvider } from "@/lib/hooks/i18n-provider"
@@ -13,6 +15,7 @@ const render = (ui: React.ReactElement) =>
 
 const mocks = vi.hoisted(() => ({
   updateConversationSettings: vi.fn(),
+  getEmbeddingConfig: vi.fn(),
   modelUpdate: {
     provider: "ollama" as string | null,
     providerInstanceId: null as string | null,
@@ -26,6 +29,32 @@ vi.mock("@/lib/api/conversations", () => ({
   __esModule: true,
   updateConversationSettings: mocks.updateConversationSettings,
 }))
+
+vi.mock("@/lib/api/embeddings", () => ({
+  __esModule: true,
+  getEmbeddingConfig: mocks.getEmbeddingConfig,
+}))
+
+const translated = (key: string, params?: TranslationParams): string => {
+  expect(hasTranslation("es", key)).toBe(true)
+  const copy = translate("es", key, params)
+  expect(copy).not.toBe(key)
+  return copy
+}
+
+const embeddingConfig = (
+  overrides: Partial<EmbeddingConfigDTO["messageRag"]> = {},
+): EmbeddingConfigDTO => ({
+  provider: "ollama", providerInstanceId: null, models: { ollama: "nomic-embed-text" }, hasApiKey: false,
+  enabled: true, dimension: 8, status: { indexed: 5, missing: 1 }, targetLocality: "local",
+  retry: { enabled: true, maxAttempts: 3 }, remoteReindexLimit: 200,
+  reindex: { status: "idle", target: null, startedAt: null, finishedAt: null, indexed: 0, failed: 0, missing: null, errorCode: null },
+  messageRag: {
+    enabled: true, remoteMessageLimit: 200, status: { indexedMessages: 47, missingMessages: 23 },
+    reindex: { status: "completed", target: { provider: "ollama", providerInstanceId: null, model: "nomic-embed-text" }, startedAt: "2026-12-20T10:00:00.000Z", finishedAt: "2026-12-20T10:02:00.000Z", indexed: 47, failed: 0, missing: 23, errorCode: null, limitReached: true },
+    ...overrides,
+  },
+})
 
 vi.mock("@/lib/stores/memory.store", () => ({
   __esModule: true,
@@ -151,6 +180,8 @@ beforeEach(() => {
     async (_id: string, settings: Record<string, unknown>) =>
       ({ ...baseConversation(), ...settings }) as ConversationDetail,
   )
+  mocks.getEmbeddingConfig.mockReset()
+  mocks.getEmbeddingConfig.mockResolvedValue(embeddingConfig())
   mocks.modelUpdate = {
     provider: "ollama",
     providerInstanceId: null,
@@ -430,5 +461,32 @@ describe("SettingsPanel", () => {
     await openSection("Modelo")
 
     expect(localStorage.getItem("settings-tab:conv-1")).toBeNull()
+  })
+
+  it("shows a read-only message RAG status card in Historia", async () => {
+    renderPanel()
+    await openSection("Historia")
+    await userEvent.click(screen.getByRole("button", { name: /Resúmenes/ }))
+    expect(await screen.findByText(translated("settings.messageRagStatusCard"))).toBeInTheDocument()
+    expect(hasTranslation("es", "settings.messageRagStatusMissing")).toBe(true)
+    expect(screen.getByText(translated("settings.messageRagStatusEnabled"))).toBeInTheDocument()
+    expect(screen.getAllByText(/nomic-embed-text/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/\b47\b/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/\b23\b/).length).toBeGreaterThan(0)
+    expect(screen.getByText(translated("providers.messageRagLimitReached"))).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: /proveedor|embedding/i })).toHaveAttribute("href", "/settings/providers")
+    expect(screen.queryByRole("checkbox", { name: translated("providers.messageRagToggle") })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(translated("providers.messageRagRemoteLimit"))).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: translated("providers.messageRagReindex") })).not.toBeInTheDocument()
+    expect(screen.queryByText(/settings\.messageRag/)).not.toBeInTheDocument()
+  })
+
+  it("shows the message RAG card disabled when effective RAG is off", async () => {
+    mocks.getEmbeddingConfig.mockResolvedValue(embeddingConfig({ enabled: false, status: { indexedMessages: 0, missingMessages: 0 } }))
+    renderPanel()
+    await openSection("Historia")
+    await userEvent.click(screen.getByRole("button", { name: /Resúmenes/ }))
+    expect(await screen.findByText(translated("settings.messageRagStatusDisabled"))).toBeInTheDocument()
+    expect(screen.queryByText(translated("settings.messageRagStatusEnabled"))).not.toBeInTheDocument()
   })
 })

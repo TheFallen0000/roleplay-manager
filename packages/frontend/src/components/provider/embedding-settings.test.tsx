@@ -12,12 +12,14 @@ const mocks = vi.hoisted(() => ({
   getEmbeddingConfig: vi.fn(),
   setEmbeddingConfig: vi.fn(),
   reindexMemoryEmbeddings: vi.fn(),
+  reindexMessageRag: vi.fn(),
 }))
 
 vi.mock("@/lib/api/embeddings", () => ({
   getEmbeddingConfig: mocks.getEmbeddingConfig,
   setEmbeddingConfig: mocks.setEmbeddingConfig,
   reindexMemoryEmbeddings: mocks.reindexMemoryEmbeddings,
+  reindexMessageRag: mocks.reindexMessageRag,
 }))
 
 const idleReindex: ReindexFixture = {
@@ -31,6 +33,11 @@ const idleReindex: ReindexFixture = {
   errorCode: null,
 }
 
+const idleMessageRag = (): EmbeddingConfigDTO["messageRag"] => ({
+  enabled: false, remoteMessageLimit: 200, status: { indexedMessages: 0, missingMessages: 0 },
+  reindex: { status: "idle", target: null, startedAt: null, finishedAt: null, indexed: 0, failed: 0, missing: null, errorCode: null },
+})
+
 const ollamaConfig: EmbeddingConfigDTO = {
   provider: "ollama",
   providerInstanceId: null,
@@ -43,6 +50,7 @@ const ollamaConfig: EmbeddingConfigDTO = {
   retry: { enabled: true, maxAttempts: 3 },
   remoteReindexLimit: 200,
   reindex: idleReindex,
+  messageRag: idleMessageRag(),
 }
 
 const remoteConfig: EmbeddingConfigDTO = {
@@ -57,6 +65,7 @@ const remoteConfig: EmbeddingConfigDTO = {
   retry: { enabled: true, maxAttempts: 3 },
   remoteReindexLimit: 200,
   reindex: idleReindex,
+  messageRag: idleMessageRag(),
 }
 
 type ReindexStatus = "idle" | "pending" | "running" | "completed" | "failed"
@@ -105,23 +114,10 @@ const runningConfig = (overrides: Partial<ReindexFixture> = {}) =>
   config({ status: "running", target, startedAt: started, ...overrides })
 
 const completedConfig = (overrides: Partial<ReindexFixture> = {}) =>
-  config({
-    status: "completed",
-    target,
-    startedAt: started,
-    finishedAt: finished,
-    ...overrides,
-  })
+  config({ status: "completed", target, startedAt: started, finishedAt: finished, ...overrides })
 
 const failedConfig = (overrides: Partial<ReindexFixture> = {}) =>
-  config({
-    status: "failed",
-    target,
-    startedAt: started,
-    finishedAt: finished,
-    errorCode: "unknown",
-    ...overrides,
-  })
+  config({ status: "failed", target, startedAt: started, finishedAt: finished, errorCode: "unknown", ...overrides })
 
 const renderSettings = (locale: Locale = "es") =>
   render(

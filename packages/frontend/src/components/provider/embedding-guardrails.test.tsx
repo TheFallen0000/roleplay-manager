@@ -32,6 +32,21 @@ const config: EmbeddingConfigDTO = {
     errorCode: null,
     limitReached: false,
   },
+  messageRag: {
+    enabled: false,
+    remoteMessageLimit: 200,
+    status: { indexedMessages: 0, missingMessages: 0 },
+    reindex: {
+      status: "idle",
+      target: null,
+      startedAt: null,
+      finishedAt: null,
+      indexed: 0,
+      failed: 0,
+      missing: null,
+      errorCode: null,
+    },
+  },
 }
 
 const renderGuardrails = (current: EmbeddingConfigDTO = config) => {

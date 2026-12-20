@@ -2,10 +2,27 @@ import { afterEach, describe, expect, it } from "vitest"
 import { cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
+import {
+  hasTranslation,
+  translate,
+  type Locale,
+  type TranslationParams,
+} from "@workspace/shared/i18n"
 import type { ContextManifestDTO } from "@workspace/shared/types/context"
 
 import { I18nProvider } from "@/lib/hooks/i18n-provider"
 import { ContextManifestView } from "./context-manifest-view"
+
+const translated = (
+  locale: Locale,
+  key: string,
+  params?: TranslationParams,
+): string => {
+  expect(hasTranslation(locale, key)).toBe(true)
+  const copy = translate(locale, key, params)
+  expect(copy).not.toBe(key)
+  return copy
+}
 
 const manifest: ContextManifestDTO = {
   version: 1,
@@ -290,4 +307,160 @@ describe("ContextManifestView policy budget", () => {
 
     expect(screen.queryByRole("status")).toBeNull()
   })
+})
+
+const messageRagManifest: ContextManifestDTO = {
+  ...manifest,
+  sections: [
+    ...manifest.sections,
+    {
+      id: "recalled",
+      source: "system",
+      tokens: 180,
+      characters: 640,
+      included: true,
+      reason: "Recalled messages",
+      itemCount: 5,
+    },
+  ],
+  messageRag: {
+    enabled: true,
+    recalled: 2,
+    tokens: 180,
+    budget: 512,
+    selection: [
+      {
+        messageId: "msg-old-101",
+        position: 42,
+        chunkIndex: 0,
+        included: true,
+        score: 0.91,
+        reason: "semantic",
+      },
+      {
+        messageId: "msg-old-102",
+        position: 7,
+        chunkIndex: 1,
+        included: false,
+        score: 0.83,
+        reason: "budget",
+      },
+      {
+        messageId: "msg-old-103",
+        position: 3,
+        chunkIndex: 0,
+        included: false,
+        score: 0.77,
+        reason: "duplicate",
+      },
+      {
+        messageId: "msg-old-104",
+        position: 12,
+        chunkIndex: 0,
+        included: false,
+        score: 0.41,
+        reason: "below-threshold",
+      },
+      {
+        messageId: "msg-old-105",
+        position: 18,
+        chunkIndex: 0,
+        included: false,
+        score: 0.66,
+        reason: "stale",
+      },
+    ],
+  },
+}
+
+describe("ContextManifestView message RAG", () => {
+  it("renders the recalled selection with message, position, score and reasons", () => {
+    renderView(messageRagManifest)
+
+    expect(
+      screen.getByText(translated("en", "chat.messageRagSelectionTitle")),
+    ).toBeTruthy()
+    expect(screen.getByText(/msg-old-101/)).toBeTruthy()
+    expect(screen.getByText(/42/)).toBeTruthy()
+    expect(screen.getByText(/0\.91/)).toBeTruthy()
+    expect(screen.getAllByText("Included").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Excluded").length).toBeGreaterThan(0)
+
+    for (const key of [
+      "chat.messageRagReasonSemantic",
+      "chat.messageRagReasonBudget",
+      "chat.messageRagReasonDuplicate",
+      "chat.messageRagReasonBelowThreshold",
+      "chat.messageRagReasonStale",
+    ]) {
+      expect(screen.getByText(translated("en", key))).toBeTruthy()
+    }
+  })
+
+  it("renders the recalled section label and its budget line", () => {
+    renderView(messageRagManifest)
+
+    expect(screen.getByText(translated("en", "chat.messageRagSection"))).toBeTruthy()
+    expect(
+      screen.getByText(
+        translated("en", "chat.messageRagBudget", {
+          tokens: 180,
+          budget: 512,
+        }),
+      ),
+    ).toBeTruthy()
+  })
+
+  it("omits the message RAG block and section when absent", () => {
+    renderView({
+      ...manifest,
+      sections: manifest.sections.filter((section) => section.id !== "recalled"),
+    })
+
+    expect(
+      screen.queryByText(translated("en", "chat.messageRagSelectionTitle")),
+    ).toBeNull()
+    expect(screen.queryByText(translated("en", "chat.messageRagSection"))).toBeNull()
+    expect(
+      screen.queryByText(
+        translated("en", "chat.messageRagBudget", {
+          tokens: 180,
+          budget: 512,
+        }),
+      ),
+    ).toBeNull()
+    expect(screen.queryByText(/chat\.messageRag/)).toBeNull()
+  })
+
+  it.each(["en", "es"] as const)(
+    "renders the message RAG manifest copy in %s without raw keys",
+    (locale) => {
+      renderView(messageRagManifest, locale)
+
+      expect(
+        screen.getByText(translated(locale, "chat.messageRagSelectionTitle")),
+      ).toBeTruthy()
+      expect(
+        screen.getByText(translated(locale, "chat.messageRagSection")),
+      ).toBeTruthy()
+      expect(
+        screen.getByText(
+          translated(locale, "chat.messageRagBudget", {
+            tokens: 180,
+            budget: 512,
+          }),
+        ),
+      ).toBeTruthy()
+      for (const key of [
+        "chat.messageRagReasonSemantic",
+        "chat.messageRagReasonBudget",
+        "chat.messageRagReasonDuplicate",
+        "chat.messageRagReasonBelowThreshold",
+        "chat.messageRagReasonStale",
+      ]) {
+        expect(screen.getByText(translated(locale, key))).toBeTruthy()
+      }
+      expect(screen.queryByText(/chat\.messageRag/)).toBeNull()
+    },
+  )
 })
