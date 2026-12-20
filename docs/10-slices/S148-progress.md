@@ -1,6 +1,6 @@
 # S148 — RAG de mensajes (fase 1)
 
-**Estado:** Draft
+**Estado:** Aprobado
 **Inicio:** 2026-12-19
 **Fin:** —
 
