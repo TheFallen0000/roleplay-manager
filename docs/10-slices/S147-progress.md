@@ -1,0 +1,277 @@
+# S147 — Dependabot y NITs de S146
+
+**Estado:** Draft
+**Inicio:** 2026-12-19
+**Fin:** —
+
+> `Draft` → `Aprobado` → `En progreso` → `Completado`.
+> Solo el usuario cambia `Draft` a `Aprobado`.
+
+## Descripción
+
+S147 cierra los **NITs y huecos de cobertura** que dejó el review de S146
+(`docs/10-slices/S146-review.md` → `S146-progress.md` `## Deferred`): (1) un
+test que combina un lote fallido con el tope remoto, (2) un test de `shouldStop`
+activado **durante** el `sleep`, (3) un test de lectura tolerante de
+`remoteReindexLimit` corrupto, y (4) un NIT de clasificación de URLs sin esquema
+en `classifyEmbeddingTargetUrl` (con su posible corrección segura). Es trabajo
+de tests/cobertura + un único cambio de producción puro y acotado; **no** cambia
+contratos de S136–S146 ni comportamiento de modelo/memoria.
+
+> **Contexto, fuera de este slice:** las PR de Dependabot **#193** y **#194**
+> se gestionan aparte, como PRs de mantenimiento de dependencias, en sus propias
+> ramas (no en `chore/S147-s146-nits`). Este RFC no les añade criterios de
+> aceptación; solo se mencionan para dejar claro que el alcance de S147 son los
+> NITs del review, no las actualizaciones de dependencias.
+
+## RFC
+
+### Problema
+
+El review independiente de S146 (`docs/10-slices/S146-review.md`, veredicto
+PASS WITH NOTES) dejó **tres huecos de cobertura no críticos** y **un NIT**, que
+se recogieron en `S146-progress.md` `## Deferred`. El código ya es correcto en
+los tres primeros casos (se trazó a mano), pero no hay tests que lo fijen; el
+NIT es un caso límite real del clasificador de localidad:
+
+1. **Hueco — lote fallido consumiendo el tope remoto.**
+   `reindex-memory-embeddings.use-case.ts:142-148` hace
+   `result.failed += batch.length` cuando `tryEmbed` devuelve `null`, y el
+   cursor usa `processed = result.indexed + result.failed` (`:125`). Es decir,
+   un lote que falla **sí consume tope**. Pero
+   `reindex-memory-embeddings.use-case.test.ts` no tiene un caso que combine
+   `locality: "remote"` + `resolveRemoteLimit` + un lote que devuelve `null`
+   (el test "counts a failed batch…" `:394-427` no activa tope).
+
+2. **Hueco — `shouldStop` activado durante el `sleep`.**
+   `memory-embedding.service.ts:136-137` consulta `shouldStop` **después** de
+   `await sleep(delay)`. El test existente ("stops retrying when shouldStop
+   becomes true between attempts", `memory-embedding.service.test.ts:751-773`)
+   usa `shouldStop: () => true` **desde el inicio**, así que el chequeo previo
+   al `sleep` (`:125`) ya corta y el chequeo post-sleep nunca se ejercita.
+
+3. **Hueco — lectura tolerante de `remoteReindexLimit` corrupto.**
+   `parseEmbeddingRemoteReindexLimit` (`embedding-config.ts:77-84`) usa el mismo
+   patrón que `parseEmbeddingRetryMaxAttempts` (default + clamp), pero no tiene
+   un test específico de lectura tolerante. A diferencia de `maxAttempts`, **no**
+   se puede cubrir vía `resolveEmbeddingConfig` porque éste **no** lee la clave
+   `embeddings_reindex_remote_limit` (`embedding-config.ts:102-131` solo lee
+   retry); quien la lee y la expone es `GetEmbeddingConfigUseCase`
+   (`get-embedding-config.use-case.ts:64`, campo `remoteReindexLimit`).
+
+4. **NIT — `classifyEmbeddingTargetUrl` con hostname sin esquema.**
+   `parseHostname` (`embedding-target-locality.ts:15-27`) hace primero
+   `new URL(trimmed)` y solo cae al prefijo `http://${trimmed}` si eso lanza.
+   Consecuencia verificada sobre el código actual (sin shell):
+
+   | Entrada | `new URL(trimmed)` | hostname resultante | Clasificación actual |
+   | ------- | ------------------ | ------------------- | -------------------- |
+   | `localhost:11434` | no lanza (parsa `localhost` como *scheme*, hostname `""`) | `""` | **remote** (incorrecto) |
+   | `foo.local:11434` | no lanza (ídem) | `""` | **remote** (incorrecto) |
+   | `127.0.0.1:11434` | lanza (scheme no puede empezar por dígito) | `127.0.0.1` (fallback) | local (correcto) |
+   | `[::1]:11434` | lanza (`[` no es scheme) | `[::1]` (fallback) | local |
+   | `example.com:443` | no lanza (scheme `example.com`, hostname `""`) | `""` | remote (conservador, correcto) |
+   | `[::1]` (bare) | lanza | `[::1]` (fallback) | local (test existente `:74`) |
+
+   Es **conservador** (nunca menos cauteloso) y, como notó el review, en la
+   práctica no alcanzable por las URLs configuradas reales (el adaptador Ollama
+   hace `fetch(\`${baseUrl}/api/embed\`)` y una URL sin esquema fallaría igual),
+   pero es inconsistente: `localhost`/`foo.local` bare son `local` y sus formas
+   con puerto `localhost:11434`/`foo.local:11434` quedan `remote`.
+
+### Restricciones
+
+- **Sin dependencias nuevas, sin migraciones, sin bump/tag/release.** Todo lo
+  que se toca es código puro de tests y, como mucho, la función pura
+  `parseHostname`/`classifyEmbeddingTargetUrl`.
+- **No tocar contratos S136–S146.** Umbrales/pesos (`SEMANTIC_WEIGHT`,
+  `SEMANTIC_THRESHOLD`), presupuesto, orden, motivos, tokenizer, formas de DTO,
+  política de reintentos, confirmación remota (409 + `details.pendingMemories`),
+  tope remoto (`limitReached`, truncado de lote), parser de estado de reindex y
+  single-flight/cancelación/coalesce/resume quedan **intactos**.
+- **No tocar la ventana temporal de llamadas por tiempo** (rate-limit/ventana
+  deslizante), diferida por decisión del usuario en el RFC de S146
+  (`## Fuera de alcance`). Sigue en `PM-backlog.md`/`Deferred`.
+- **Tests deterministas, sin red y sin sleeps reales.** `sleep`/`random`
+  inyectables (o fake timers) como en la suite actual de S146.
+- **Privacidad.** Nada de texto/vector/API key en logs o asserts; los casos
+  nuevos no introducen I/O nuevo.
+- **Hexagonal.** Si se corrige el clasificador, el cambio vive en
+  `application/services/embedding/embedding-target-locality.ts` (puro, sin
+  importar infraestructura). Sin cambios en adaptadores, puertos ni contenedor.
+
+### Opciones consideradas
+
+| Grupo | Opción | Ventajas | Costes | ¿Elegida? |
+| ----- | ------ | -------- | ------ | --------- |
+| NIT URL sin esquema | A. Normalizar: en `parseHostname`, parsear con prefijo `http://` **solo cuando no hay `://`** explícito | `localhost:11434`/`foo.local:11434` → local (correcto); `127.0.0.1:11434`/`[::1]:11434` ya local y consistente con `[::1]`; `example.com:443`/vacío/null → remote (conservador intacto); cambio puro y de una sola función | Pequeño cambio de comportamiento de clasificación (aunque no alcanzable por configs reales) | **Sí** (recomendada) |
+| NIT URL sin esquema | B. Conservador + solo tests de contrato | Cero cambio de producción; solo se fija el comportamiento actual (incluido `localhost:11434` → remote) | Deja la inconsistencia y el bug latente; no corrige la clasificación | No (alternativa si el parse se considera arriesgado) |
+
+**Matriz de clasificación objetivo (opción A), a fijar con tests de contrato:**
+
+| Entrada | Clasificación esperada |
+| ------- | ---------------------- |
+| `localhost:11434`, `foo.local:11434` | `local` (corregido) |
+| `127.0.0.1:11434`, `[::1]:11434` | `local` (ya correcto; se fija) |
+| `example.com:443` | `remote` (conservador) |
+| `""`, `null`, `undefined` | `remote` |
+| `https://api.openai.com`, `http://localhost:11434`, `[::1]` bare | sin cambios (remote/local/local) |
+
+### Decisión
+
+1. **Hueco #1 (tope remoto + lote fallido).** Añadir a
+   `reindex-memory-embeddings.use-case.test.ts`, dentro del bloque
+   `describe("remote reindex memory limit")`, un caso con **20 memorias**,
+   `locality: "remote"`, `remoteLimit: 16` y
+   `service.embedTexts.mockResolvedValueOnce(null)`. Aserción esperada (trazada
+   sobre el código actual): `embedTexts` se llama **1 vez** y
+   `result === { indexed: 0, failed: 16, missing: 20, limitReached: true }`
+   (`missing: 20` porque `countStatusGlobal` cuenta todas las memorias aún sin
+   vector). Fija además el invariante `indexed + failed <= limit` y
+   `limitReached: true`.
+
+2. **Hueco #2 (`shouldStop` durante el `sleep`).** Añadir a
+   `memory-embedding.service.test.ts` un caso con `sleep` inyectado determinista
+   que activa la bandera antes de resolverse:
+   `const sleep = vi.fn(async () => { stopped = true })` con
+   `shouldStop = () => stopped`, perfil `reindex` y un adapter que falla
+   `transient` (p. ej. `failWith("transient", 429)`). Aserción: el segundo
+   intento **no** ocurre (`adapter.embedCalls === 1`) y `sleep` se llamó una vez;
+   sin timers reales. Esto ejercita `memory-embedding.service.ts:137`.
+
+3. **Hueco #3 (lectura tolerante de `remoteReindexLimit`).** Añadir un bloque
+   `describe("parseEmbeddingRemoteReindexLimit")` en
+   `get-embedding-config.use-case.test.ts` (espejo del `resolveEmbeddingConfig
+   retry policy` existente), importando la función pura de `embedding-config.ts`,
+   con una matriz pequeña `it.each`: ausente/`null` → **200**; corrupto
+   (`"abc"`, `"12.5"`, `""`) → **200**; fuera de rango bajo (`"0"`, `"-5"`) →
+   **1**; fuera de rango alto (`"999999"`) → **10000**; válido (`"350"`) →
+   **350**. Alternativa documentada y descartada: un `embedding-config.test.ts`
+   nuevo (preferimos mantener el estilo actual, donde la lectura tolerante se
+   testea junto a quien consume la config).
+
+4. **NIT #4 (URLs sin esquema) — opción A.** Corregir `parseHostname`
+   (`embedding-target-locality.ts:15-27`) para parsear con prefijo
+   `http://${trimmed}` **solo cuando el string no contiene un `://` explícito**;
+   si lo contiene, usar `new URL(trimmed)` como hoy. Resultado: las formas
+   `host:port` sin esquema caen en el fallback y se clasifican por hostname real
+   (`localhost:11434`, `foo.local:11434` → local), mientras que lo desconocido
+   (`example.com:443`) sigue `remote` y lo ya correcto
+   (`127.0.0.1:11434`, `[::1]:11434`) se mantiene y **se fija con tests**.
+
+   **Decisión abierta a confirmar por el usuario:** el borrador previo del
+   alcance mencionaba dejar `[::1]:11434` como `remote`, pero el código actual
+   ya clasifica el IPv6 con corchetes (p. ej. el test existente `"[::1]"`) como
+   `local`, y `::1`/`[::]` están en la lista local del RFC S146. La opción A
+   **mantiene** `[::1]:11434` como `local`, coherente con `[::1]`; se propone
+   **no** cambiarlo a `remote`. Si el usuario prefiere `[::1]:11434` → remote,
+   hay que decirlo ahora (sería un cambio de contrato de clasificación respecto
+   a S146 y habría que ajustar el test existente `"[::1]"`).
+
+5. **CHANGELOG.** **No** se añade entrada: el cambio de clasificación no es
+   visible para el usuario (las URLs sin esquema no son targets de fetch válidos
+   en los adaptadores hoy, y las configuradas reales son URLs completas). Es un
+   fix de consistencia interna + tests. Se deja constancia explícita aquí.
+
+### Fuera de alcance
+
+- **Dependabot #193/#194:** se gestionan como PRs de mantenimiento de
+  dependencias en sus propias ramas; no entran en este slice ni en sus criterios
+  de aceptación.
+- **Ventana temporal de llamadas por tiempo** (rate-limit/ventana deslizante):
+  sigue diferida (decisión del RFC S146).
+- Cualquier cambio de umbrales/pesos/presupuesto/orden/motivos/tokenizer de
+  S136–S139/S142/S143/S144/S145, de la política de reintentos, de la
+  confirmación remota, del tope remoto o del parser de estado de reindex.
+- Nuevas dependencias, migraciones, bump de versión, tag o release.
+
+## Plan de eval
+
+**¿Se requiere un eval de comportamiento nuevo? No.** Justificación:
+
+- Es trabajo de **cobertura/NIT** sin cambio de selección de memoria, scoring,
+  presupuesto ni prompt. Los casos #1–#3 son tests unitarios de funciones ya
+  correctas; el NIT #4 cambia solo la **normalización de URL** del clasificador
+  de localidad, que no altera qué memorias se recuperan.
+- **Regresión cubierta por evals existentes** (`pnpm --filter @workspace/backend
+  eval`, hoy 7 archivos / 150 tests): `memory-vector-retrieval.eval.test.ts`
+  (recall, irrelevantes, presupuesto, fallback léxico bit-igual) y el escenario
+  target-change de S142 deben seguir verdes **sin cambios de expectativas**.
+- No se añade ningún fixture de eval nuevo. Los nuevos casos usan los fakes
+  deterministas existentes (`deterministic-embedding`, SQLite temporal) y
+  `sleep`/`random` inyectados.
+
+## Criterios de aceptación
+
+- [ ] `reindex-memory-embeddings.use-case.test.ts` añade un caso `locality:
+      "remote"`, `remoteLimit: 16`, 20 memorias y primer lote → `null`; aserta
+      `embedTexts` 1 llamada y `{ indexed: 0, failed: 16, missing: 20,
+      limitReached: true }`, más `indexed + failed <= 16`. (hueco #1)
+- [ ] `memory-embedding.service.test.ts` añade un caso en que `shouldStop` se
+      activa **durante** el `sleep` inyectado (sin sleeps reales); aserta que no
+      hay segundo intento (`embedCalls === 1`) y `sleep` se llamó una vez.
+      (hueco #2)
+- [ ] `get-embedding-config.use-case.test.ts` añade un bloque
+      `parseEmbeddingRemoteReindexLimit` con la matriz default 200 / corrupto →
+      200 / clamp 1..10000 / válido → passthrough. (hueco #3)
+- [ ] `embedding-target-locality.ts` normaliza URLs sin esquema (opción A) y
+      `embedding-target-locality.test.ts` fija la matriz: `localhost:11434`,
+      `foo.local:11434`, `127.0.0.1:11434`, `[::1]:11434` → local;
+      `example.com:443`, `""`, `null`, `undefined` → remote; sin regresiones en
+      las entradas ya cubiertas. (NIT #4)
+- [ ] **Confirmado por el usuario:** `[::1]:11434` se mantiene `local`
+      (coherente con `[::1]`), no se cambia a `remote`. (decisión abierta)
+- [ ] No se altera ningún contrato de S136–S146 (umbrales, DTO, reintentos,
+      confirmación 409, tope/`limitReached`, parser de estado, single-flight,
+      cancelación, coalesce, resume). El único cambio de producción es la
+      función pura del clasificador.
+- [ ] Tests deterministas: sin red y sin sleeps reales; `vi.getTimerCount() === 0`
+      donde aplique fake timers.
+- [ ] `pnpm check` verde (arch 7/7, typecheck, lint); backend test suite verde;
+      `pnpm --filter @workspace/backend eval` verde (S136/S137/S142 sin cambios).
+- [ ] Sin dependencias nuevas, sin migraciones, sin bump de versión ni release;
+      `CHANGELOG.md` sin entrada (no hay cambio visible para el usuario, decisión
+      explícita en este RFC).
+- [ ] Slice doc actualizado y `docs/10-slices/S147-review.md` con veredicto sin
+      bloqueantes.
+
+## Red tests
+
+- **Comando:**
+  `pnpm --filter @workspace/backend exec vitest run src/application/use-cases/memory/reindex-memory-embeddings.use-case.test.ts src/application/services/embedding/memory-embedding.service.test.ts src/application/use-cases/memory/get-embedding-config.use-case.test.ts src/application/services/embedding/embedding-target-locality.test.ts`
+- **Fallo esperado:** los tres casos de cobertura nuevos no existen aún y el
+  caso del NIT falla (`localhost:11434`/`foo.local:11434` siguen clasificando
+  `remote` hasta aplicar la opción A). Los tests de contrato del NIT se escribirán
+  en rojo y quedarán verdes con la corrección del clasificador.
+- **Salida relevante:** *(pendiente de la etapa de tests; a rellenar por el
+  slice-test-author)*
+
+## Decisiones
+
+*(pendiente — se rellena durante la implementación si cambia algo del RFC)*
+
+## Verificación
+
+- Tests: *(pendiente)*
+- `pnpm check`: *(pendiente)*
+- `pnpm build`: *(pendiente)*
+- `pnpm audit --prod`: *(pendiente)*
+- Release dry-run: no aplica (sin cambios de dependencias/empaquetado).
+- Prueba manual: *(pendiente)*
+
+## Review
+
+- **Estado:** pendiente
+- **Informe:** `docs/10-slices/S147-review.md`
+- **Bloqueantes resueltos:** *(pendiente)*
+
+## Deferred
+
+- **Ventana temporal de llamadas por tiempo** (rate-limit/ventana deslizante):
+  sigue diferida por decisión del RFC S146.
+- **Dependabot #193/#194:** se gestionan como PRs de mantenimiento de
+  dependencias, fuera de este slice.
+
+## Commits
+
+1. *(pendiente — secuencia: tests rojos → fix del clasificador → docs/review)*
