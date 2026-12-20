@@ -232,7 +232,17 @@ describe("MessageRagService", () => {
       harness.service.embedMessage({ message: oocOnly, config }),
     ).resolves.toEqual([])
     expect(harness.embedTexts).not.toHaveBeenCalled()
-    expect(harness.replaceForMessage).not.toHaveBeenCalled()
+    expect(harness.replaceForMessage).toHaveBeenCalledTimes(2)
+    expect(harness.replaceForMessage).toHaveBeenNthCalledWith(
+      1,
+      shortMessage.id,
+      [],
+    )
+    expect(harness.replaceForMessage).toHaveBeenNthCalledWith(
+      2,
+      oocOnly.id,
+      [],
+    )
   })
 
   it("SVC1: swallows provider failures and never throws or writes", async () => {

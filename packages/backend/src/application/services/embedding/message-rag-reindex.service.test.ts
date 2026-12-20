@@ -125,6 +125,7 @@ const buildScheduler = (params: {
   initial?: Record<string, string | null>
   config?: EmbeddingRuntimeConfig | null
   resolveConfig?: () => Promise<EmbeddingRuntimeConfig | null>
+  resolveEnabled?: () => Promise<boolean>
 } = {}) => {
   const execute = params.execute ?? vi.fn(async () => result())
   const { settings, values, readState, stateWrites } = buildSettings(
@@ -144,6 +145,7 @@ const buildScheduler = (params: {
     settings,
     logger,
     resolveConfig,
+    ...(params.resolveEnabled ? { resolveEnabled: params.resolveEnabled } : {}),
   })
   return {
     service,
@@ -503,6 +505,28 @@ describe("MessageRagReindexService", () => {
     expect(corrupt.readState()).toEqual(idleState)
     expect(corrupt.logger.warn).toHaveBeenCalled()
     expect(JSON.stringify(corrupt.logger.warn.mock.calls)).not.toContain(SENTINEL)
+  })
+
+  it("does not resume or run the reindex when message RAG is disabled", async () => {
+    const execute = vi.fn(async () => result())
+    const disabled = buildScheduler({
+      execute,
+      resolveEnabled: vi.fn(async () => false),
+      initial: { [REINDEX_STATE_KEY]: JSON.stringify(pendingState) },
+    })
+
+    await disabled.service.resumeOnStartup()
+    await disabled.service.whenIdle()
+    expect(execute).not.toHaveBeenCalled()
+    expect(disabled.readState()).toEqual(idleState)
+
+    await expect(disabled.service.runNow()).resolves.toEqual({
+      indexed: 0,
+      missing: 0,
+      failed: 0,
+    })
+    expect(execute).not.toHaveBeenCalled()
+    expect(disabled.readState()).toEqual(idleState)
   })
 
   it("persists progress, provider-unavailable, unknown failure and limitReached", async () => {

@@ -757,6 +757,39 @@ describe("S148 ContextCompiler message RAG section and manifest", () => {
     )
   })
 
+  it("PCT1: keeps messageRag selection metadata when no excerpt is included", async () => {
+    const { builder } = buildRecalledBuilder()
+    const compiler = new ContextCompiler(builder)
+    const manifestRag = {
+      ...messageRag,
+      recalled: 0,
+      tokens: 0,
+      selection: [
+        {
+          messageId: "msg-old-3",
+          position: 9,
+          chunkIndex: 0,
+          included: false,
+          score: 0.1,
+          reason: "below-threshold" as const,
+        },
+      ],
+    }
+    const { manifest } = await compiler.compile(
+      buildInput({
+        messages: [],
+        pendingCount: 0,
+        recalledExcerpts: [],
+        messageRag: manifestRag,
+      } as never),
+    )
+
+    expect(manifest.messageRag).toEqual(manifestRag)
+    expect(manifest.sections.map((section) => section.id)).not.toContain(
+      "recalled",
+    )
+  })
+
   it("PCT3: omits messageRag and the recalled section when there are no excerpts", async () => {
     const { builder, buildWithSections } = buildRecalledBuilder()
     const compiler = new ContextCompiler(builder)
