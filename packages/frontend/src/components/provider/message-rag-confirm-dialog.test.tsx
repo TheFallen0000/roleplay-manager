@@ -99,7 +99,7 @@ describe("MessageRagConfirmDialog", () => {
 
   it("closes with Escape and disables both actions while confirming", async () => {
     const first = renderDialog()
-    const dialog = await screen.findByRole("dialog")
+    await screen.findByRole("dialog")
     fireEvent.keyDown(document, { key: "Escape" })
     expect(first.onCancel).toHaveBeenCalledTimes(1)
     cleanup()
