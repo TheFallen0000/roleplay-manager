@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 
-import { describe, it, expect, vi, type Mock } from "vitest"
+import { describe, it, expect, vi, afterEach, type Mock } from "vitest"
 
 import { parseOoc } from "@workspace/shared/lib/ooc-parser"
 import {

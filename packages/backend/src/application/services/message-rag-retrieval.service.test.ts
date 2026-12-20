@@ -420,7 +420,7 @@ describe("MessageRagRetrievalService", () => {
         1,
       ),
     )
-    const rows = messages.flatMap(rowsForMessage)
+    const rows = messages.flatMap((message) => rowsForMessage(message))
     const harness = buildHarness({ rows, messages })
 
     const result = await harness.service.retrieve(
@@ -451,7 +451,7 @@ describe("MessageRagRetrievalService", () => {
         index,
       ),
     )
-    const rows = messages.flatMap(rowsForMessage)
+    const rows = messages.flatMap((message) => rowsForMessage(message))
     const countText = vi.fn((text: string) => text.length)
     const harness = buildHarness({ rows, messages })
 
@@ -614,7 +614,7 @@ describe("MessageRagRetrievalService", () => {
       1,
     )
     const never = new Promise<number>(() => {})
-    const backfill = vi.fn(() => never)
+    const backfill = vi.fn((_input: unknown) => never)
     const harness = buildHarness({
       rows: [],
       messages: [oldMessage, pending],
