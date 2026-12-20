@@ -16,6 +16,7 @@ const sqlite = (
         run: (...params: unknown[]) => unknown
         close: () => void
       }
+      close: () => void
     }
   }
 ).$client

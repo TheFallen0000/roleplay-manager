@@ -21,6 +21,7 @@ const sqlite = (
         all: (...params: unknown[]) => Record<string, unknown>[]
         close: () => void
       }
+      close: () => void
     }
   }
 ).$client
