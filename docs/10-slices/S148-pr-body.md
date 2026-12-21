@@ -143,7 +143,7 @@ Contract: `docs/10-slices/S148-progress.md`. Test plan:
   S136/S137/S138/S142/S144 evals green); frontend focused 11 files / 77 tests
   (13 failed, 64 passed); frontend full 108 files / 589 tests (13 failed, 576
   passed); `pnpm check:arch` 7/7 and `git diff --check` clean.
-- `pnpm --filter @workspace/backend test`: **210 files / 1721 tests passed**.
+- `pnpm --filter @workspace/backend test`: **210 files / 1723 tests passed**.
 - `pnpm --filter @workspace/frontend exec vitest run`: **108 files / 616 tests
   passed**.
 - `pnpm --filter @workspace/backend eval`: **8 files / 160 tests passed**.
