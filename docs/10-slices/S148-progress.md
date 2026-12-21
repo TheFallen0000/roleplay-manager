@@ -1,8 +1,8 @@
 # S148 — RAG de mensajes (fase 1)
 
-**Estado:** En progreso
+**Estado:** Completado
 **Inicio:** 2026-12-19
-**Fin:** —
+**Fin:** 2026-12-20
 
 > `Draft` → `Aprobado` → `En progreso` → `Completado`.
 > Solo el usuario cambia `Draft` a `Aprobado`.
@@ -863,9 +863,11 @@ en el diff y en el review:
 - **`git diff --check`:** limpio.
 - **Release dry-run:** no aplica (sin cambios de `package.json`, lockfile,
   dependencias, módulos nativos ni packaging).
-- **CI / PR / prueba manual:** CI y PR pendientes de push/merge; no hay sesión
-  de navegador manual registrada. No se ha hecho bump de versión, tag ni
-  release.
+- **Merge / CI:** PR **#201** (`feat/S148-message-rag` → `master`) mergeado vía
+  squash en `master` como **`91747d8`** (2026-12-20; rama remota borrada). CI
+  `Checks` verde antes del merge (run `50700570729`, 2m4s) y en `master` tras el
+  merge (run `50700863572`, 2m10s). Sin prueba manual de navegador registrada.
+  No se ha hecho bump de versión, tag ni release.
 
 ## Review
 
@@ -880,6 +882,8 @@ en el diff y en el review:
   newline de `_journal.json`). M3 queda aceptado como Deferred; micro-race
   teórica del borrado incondicional en cero-chunks aceptada como best-effort
   auto-reparable.
+- **Auditoría de release:** `docs/10-slices/S148-release.md` — READY WITH
+  NOTES → MERGED en `91747d8` (PR #201).
 
 ## Deferred
 
@@ -931,6 +935,11 @@ en el diff y en el review:
 21. `0b2f33c` `chore(frontend): correct S148 polling comment`
 22. `bd8724b` `docs(slice): add S148 review report`
 23. `fbac790` `docs(slice): update S148 docs and changelog`
+24. `91747d8` `feat(embeddings): add opt-in message RAG semantic recall (#201)` (squash merge en `master`)
 
-Release readiness en `docs/10-slices/S148-release.md` (READY WITH NOTES).
-Sin merge, PR ni release todavía.
+PR **#201** mergeado vía squash en `master` como **`91747d8`** (2026-12-20; rama
+`feat/S148-message-rag` borrada). CI `Checks` verde antes del merge (run
+`50700570729`) y en `master` tras el merge (run `50700863572`). Sin bump de
+versión (raíz en `1.60.0`), sin tag ni release; la entrada de S148 queda bajo
+`[Unreleased]`. El cierre documental se prepara en un PR de solo docs sobre
+`docs/S148-closeout` (`docs(slice): mark S148 complete after merge`).
