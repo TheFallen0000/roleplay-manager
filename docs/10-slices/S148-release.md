@@ -3,7 +3,8 @@
 **Estado:** READY WITH NOTES
 **Rama:** `feat/S148-message-rag`
 **HEAD auditado:** `fbac790` (`docs(slice): update S148 docs and changelog`)
-**Base:** `master`
+**Base:** `master` (`f62940c`)
+**Merge:** `91747d8` (PR #201) el 2026-12-20; rama `feat/S148-message-rag` borrada; cierre docs en `docs/S148-closeout`
 **Fecha:** 2026-12-20
 **Versión raíz:** `1.60.0` (sin bump)
 **Alcance del informe:** auditoría local de preparación de release, read-only
@@ -104,8 +105,16 @@ Deferred del review (M3, micro-race del borrado cero-chunks, cadencia de polling
 manual pendientes de push/PR; las notas documentales de conteo/commits se
 resolvieron tras la auditoría.
 
-## Próxima acción humana
+## Merge y cierre
 
-Aprobar push de `feat/S148-message-rag`, abrir el PR con `S148-pr-body.md`,
-esperar CI `Checks` en verde y mergear en squash; el bump de versión/release
-queda fuera de este slice (lote posterior vía `/release`).
+- **PR:** #201 (`feat(embeddings): add opt-in message RAG semantic recall`),
+  mergeado vía squash en `master` como **`91747d8`** el 2026-12-20 (rama
+  `feat/S148-message-rag` borrada).
+- **CI:** `Checks` verde en el PR (run `50700570729`, 2m4s) y en `master` tras
+  el merge (run `50700863572`, 2m10s).
+- **Cierre documental:** PR de solo docs sobre `docs/S148-closeout`
+  (`docs(slice): mark S148 complete after merge`); sin número de PR ni hash de
+  merge inventados en este informe.
+- **Próxima acción:** mergear el PR docs de cierre; el bump de versión/release
+  queda fuera de este slice (lote posterior vía `/release`).
+- No se ha hecho bump de versión (raíz `1.60.0`), tag ni release.

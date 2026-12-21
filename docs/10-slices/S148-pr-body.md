@@ -1,6 +1,6 @@
 # S148 — PR body
 
-**Estado:** Pre-merge — PR pendiente de abrir (rama `feat/S148-message-rag`).
+**Estado:** MERGED — squash commit `91747d8` (PR #201), 2026-12-20.
 
 **Título sugerido:** `feat(embeddings): add opt-in message RAG semantic recall`
 
@@ -153,8 +153,9 @@ Contract: `docs/10-slices/S148-progress.md`. Test plan:
 - `git diff --check`: clean.
 - Release dry-run: not applicable (no changes to `package.json`, lockfile,
   dependencies, native modules or packaging).
-- CI and PR status: pending push/merge; no manual browser session recorded. No
-  version bump, tag or release.
+- CI and PR status: PR #201 `Checks` green (run `50700570729`) and `master` CI
+  green after squash merge `91747d8` (run `50700863572`); no manual browser
+  session recorded. No version bump, tag or release.
 
 ## Notes
 
@@ -200,3 +201,4 @@ Contract: `docs/10-slices/S148-progress.md`. Test plan:
       bump, tag or release.
 - [x] `pnpm build` (4/4 tasks), `pnpm audit --prod` (no known vulnerabilities)
       and `git diff --check` (clean) pass.
+- [x] CI `Checks` green on PR #201 and `master` after squash merge `91747d8`.
