@@ -23,6 +23,7 @@ import { DrizzleMessageRepository } from "../infrastructure/adapters/secondary/d
 import { DrizzleProviderInstanceRepository } from "../infrastructure/adapters/secondary/drizzle/repositories/drizzle-provider-instance.repository"
 import { DrizzleMemoryRepository } from "../infrastructure/adapters/secondary/drizzle/repositories/drizzle-memory.repository"
 import { DrizzleMemoryEmbeddingRepository } from "../infrastructure/adapters/secondary/drizzle/repositories/drizzle-memory-embedding.repository"
+import { DrizzleMessageEmbeddingRepository } from "../infrastructure/adapters/secondary/drizzle/repositories/drizzle-message-embedding.repository"
 import { DrizzleMemoryChangeProposalRepository } from "../infrastructure/adapters/secondary/drizzle/repositories/drizzle-memory-change-proposal.repository"
 import { DrizzleHealthRepository } from "../infrastructure/adapters/secondary/drizzle/repositories/drizzle-health.repository"
 import { DrizzleSummaryRepository } from "../infrastructure/adapters/secondary/drizzle/repositories/drizzle-summary.repository"
@@ -51,7 +52,9 @@ import type {
 } from "../domain/ports/message.repository"
 import type { MemoryRepository } from "../domain/ports/memory.repository"
 import type { EmbeddingRepository } from "../domain/ports/embedding.repository"
+import type { MessageEmbeddingRepository } from "../domain/ports/message-embedding.repository"
 import type { Memory } from "../domain/entities/memory.entity"
+import type { Message } from "../domain/entities/message.entity"
 import type { MemoryChangeProposalRepository } from "../domain/ports/memory-change-proposal.repository"
 import type { ProviderInstanceRepository } from "../domain/ports/provider-instance.repository"
 import type { SummaryRepository } from "../domain/ports/summary.repository"
@@ -157,11 +160,18 @@ import { ListProposalsUseCase } from "../application/use-cases/memory/list-propo
 import { ConfigureEmbeddingUseCase } from "../application/use-cases/memory/configure-embedding.use-case"
 import { GetEmbeddingConfigUseCase } from "../application/use-cases/memory/get-embedding-config.use-case"
 import { ReindexMemoryEmbeddingsUseCase } from "../application/use-cases/memory/reindex-memory-embeddings.use-case"
+import { ReindexMessageRagUseCase } from "../application/use-cases/memory/reindex-message-rag.use-case"
 import { MemoryEmbeddingService } from "../application/services/embedding/memory-embedding.service"
 import { MemoryEmbeddingReindexService } from "../application/services/embedding/memory-embedding-reindex.service"
+import { MessageRagService } from "../application/services/embedding/message-rag.service"
+import { MessageRagReindexService } from "../application/services/embedding/message-rag-reindex.service"
+import { MessageRagRetrievalService } from "../application/services/message-rag-retrieval.service"
 import {
   EMBEDDING_SETTINGS_KEYS,
+  MESSAGE_RAG_SETTINGS_KEYS,
   parseEmbeddingRemoteReindexLimit,
+  parseMessageRagEnabled,
+  parseMessageRagRemoteLimit,
   resolveEmbeddingConfig,
   type EmbeddingRuntimeConfig,
 } from "../application/services/embedding/embedding-config"
@@ -336,6 +346,13 @@ export interface AppContainer {
   configureEmbedding: ConfigureEmbeddingUseCase
   reindexMemoryEmbeddings: ReindexMemoryEmbeddingsUseCase
   memoryEmbeddingReindex: MemoryEmbeddingReindexService
+
+  // Message RAG (S148)
+  messageEmbeddingRepository: MessageEmbeddingRepository
+  messageRagService: MessageRagService
+  messageRagRetrieval: MessageRagRetrievalService
+  reindexMessageRag: ReindexMessageRagUseCase
+  messageRagReindex: MessageRagReindexService
 }
 
 export interface BuildContainerOptions {
@@ -422,7 +439,13 @@ export const buildContainer = ({
     new DrizzleMemoryRepository(database)
   const embeddingRepository: EmbeddingRepository =
     new DrizzleMemoryEmbeddingRepository(database)
+  const messageEmbeddingRepository: MessageEmbeddingRepository =
+    new DrizzleMessageEmbeddingRepository(database)
   const resolveEmbeddingTarget = () => resolveEmbeddingConfig(settings)
+  const resolveMessageRagEnabled = async (): Promise<boolean> =>
+    parseMessageRagEnabled(
+      await settings.get(MESSAGE_RAG_SETTINGS_KEYS.enabled),
+    )
   const memoryChangeProposalRepository: MemoryChangeProposalRepository =
     new DrizzleMemoryChangeProposalRepository(database)
   const promptContextBuilder: PromptContextBuilder = new PromptContextBuilderImpl()
@@ -442,6 +465,10 @@ export const buildContainer = ({
   const resolveEmbeddingRemoteLimit = async (): Promise<number> =>
     parseEmbeddingRemoteReindexLimit(
       await settings.get(EMBEDDING_SETTINGS_KEYS.reindexRemoteLimit),
+    )
+  const resolveMessageRagRemoteLimit = async (): Promise<number> =>
+    parseMessageRagRemoteLimit(
+      await settings.get(MESSAGE_RAG_SETTINGS_KEYS.remoteMessageLimit),
     )
   const memoryEmbeddingService = new MemoryEmbeddingService({
     repository: embeddingRepository,
@@ -470,11 +497,43 @@ export const buildContainer = ({
     logger,
     resolveConfig: resolveEmbeddingTarget,
   })
+  const messageRagService = new MessageRagService({
+    repository: messageEmbeddingRepository,
+    embeddingService: memoryEmbeddingService,
+    messageRepository,
+    logger,
+  })
+  const reindexMessageRag = new ReindexMessageRagUseCase({
+    conversationRepository,
+    messageRepository,
+    messageEmbeddingRepository,
+    messageRagService,
+    settings,
+    resolveConfig: resolveEmbeddingTarget,
+    resolveLocality: resolveEmbeddingLocality,
+    resolveRemoteLimit: resolveMessageRagRemoteLimit,
+  })
+  const messageRagReindex = new MessageRagReindexService({
+    reindex: reindexMessageRag,
+    settings,
+    logger,
+    resolveConfig: resolveEmbeddingTarget,
+    resolveEnabled: resolveMessageRagEnabled,
+  })
+  const messageRagRetrieval = new MessageRagRetrievalService({
+    messageEmbeddingRepository,
+    messageRepository,
+    embeddingService: memoryEmbeddingService,
+    messageRagService,
+    logger,
+    isEnabled: resolveMessageRagEnabled,
+  })
   const getEmbeddingConfig = new GetEmbeddingConfigUseCase(
     settings,
     providerInstanceRepository,
     embeddingRepository,
     resolveEmbeddingLocality,
+    messageEmbeddingRepository,
   )
   const configureEmbedding = new ConfigureEmbeddingUseCase(
     settings,
@@ -482,12 +541,25 @@ export const buildContainer = ({
     {
       onTargetChanged: () => {
         memoryEmbeddingReindex.schedule()
+        void Promise.all([
+          resolveMessageRagEnabled(),
+          resolveEmbeddingTarget(),
+        ])
+          .then(([enabled, config]) => {
+            if (enabled && config) messageRagReindex.schedule()
+          })
+          .catch(() => {})
       },
       onTargetCleared: () => {
         memoryEmbeddingReindex.cancel()
+        messageRagReindex.cancel()
+      },
+      onMessageRagDisabled: () => {
+        messageRagReindex.cancel()
       },
       resolveLocality: resolveEmbeddingLocality,
       embeddingRepository,
+      messageEmbeddingRepository,
     },
   )
   // Fire-and-forget: a provider failure never blocks or fails the save.
@@ -508,6 +580,30 @@ export const buildContainer = ({
       })
       .catch(() => {})
   }
+  const embedMessageBestEffort = (message: Message): void => {
+    void (async () => {
+      try {
+        if (!(await resolveMessageRagEnabled())) return
+        const config = await resolveEmbeddingTarget()
+        if (!config) return
+        const writes = await messageRagService.embedMessage({
+          message,
+          config,
+        })
+        if (writes && writes.length > 0 && config.dimension === null) {
+          const first = writes[0]
+          if (first) {
+            await settings.set(
+              EMBEDDING_SETTINGS_KEYS.dimension,
+              String(first.dimension),
+            )
+          }
+        }
+      } catch {
+        // Best-effort indexing never blocks or fails the conversation mutation.
+      }
+    })()
+  }
   // Probe claims are shared across requests; the cache is lost on restart.
   const modelCapabilitiesCache = new ModelCapabilitiesCache()
   const getDefaultProvider = new GetDefaultProviderUseCase(settings, providerInstanceRepository)
@@ -522,6 +618,7 @@ export const buildContainer = ({
     playerCharacterRepository,
     lorebookRepository,
     memoryHybridRetrieval,
+    messageRagRetrieval,
     embeddingRepository,
     resolveEmbeddingConfig: resolveEmbeddingTarget,
     tokenCounter,
@@ -688,6 +785,7 @@ export const buildContainer = ({
     decayMemories,
     chatEngine,
     tokenCalibration,
+    onMessageChanged: embedMessageBestEffort,
   })
 
   const regenerateReply = new RegenerateReplyUseCase({
@@ -695,6 +793,7 @@ export const buildContainer = ({
     messageRepository,
     chatEngine,
     tokenCalibration,
+    onMessageChanged: embedMessageBestEffort,
   })
 
   const continueConversation = new ContinueConversationUseCase({
@@ -703,6 +802,7 @@ export const buildContainer = ({
     messageHistoryRepository: messageRepository,
     chatEngine,
     tokenCalibration,
+    onMessageChanged: embedMessageBestEffort,
   })
 
   const updateConversationSettings = new UpdateConversationSettingsUseCase(
@@ -959,6 +1059,7 @@ export const buildContainer = ({
     editMessage: new EditMessageUseCase(
       conversationRepository,
       messageRepository,
+      embedMessageBestEffort,
     ),
     deleteMessage: new DeleteMessageUseCase(
       conversationRepository,
@@ -983,6 +1084,7 @@ export const buildContainer = ({
     cycleAlternative: new CycleAlternativeUseCase(
       conversationRepository,
       messageRepository,
+      embedMessageBestEffort,
     ),
     updateConversationSettings,
     applySettingsTemplate: new ApplySettingsTemplateUseCase(
@@ -1046,5 +1148,10 @@ export const buildContainer = ({
     configureEmbedding,
     reindexMemoryEmbeddings,
     memoryEmbeddingReindex,
+    messageEmbeddingRepository,
+    messageRagService,
+    messageRagRetrieval,
+    reindexMessageRag,
+    messageRagReindex,
   }
 }

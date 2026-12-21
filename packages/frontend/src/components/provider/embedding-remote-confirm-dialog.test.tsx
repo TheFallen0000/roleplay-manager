@@ -19,12 +19,14 @@ const mocks = vi.hoisted(() => ({
   getEmbeddingConfig: vi.fn(),
   setEmbeddingConfig: vi.fn(),
   reindexMemoryEmbeddings: vi.fn(),
+  reindexMessageRag: vi.fn(),
 }))
 
 vi.mock("@/lib/api/embeddings", () => ({
   getEmbeddingConfig: mocks.getEmbeddingConfig,
   setEmbeddingConfig: mocks.setEmbeddingConfig,
   reindexMemoryEmbeddings: mocks.reindexMemoryEmbeddings,
+  reindexMessageRag: mocks.reindexMessageRag,
 }))
 
 const remoteConfig: EmbeddingConfigDTO = {
@@ -48,6 +50,21 @@ const remoteConfig: EmbeddingConfigDTO = {
     missing: null,
     errorCode: null,
     limitReached: false,
+  },
+  messageRag: {
+    enabled: false,
+    remoteMessageLimit: 200,
+    status: { indexedMessages: 0, missingMessages: 0 },
+    reindex: {
+      status: "idle",
+      target: null,
+      startedAt: null,
+      finishedAt: null,
+      indexed: 0,
+      failed: 0,
+      missing: null,
+      errorCode: null,
+    },
   },
 }
 

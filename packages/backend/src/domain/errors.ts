@@ -227,3 +227,15 @@ export class RemoteReindexConfirmationRequiredError extends DomainError {
     this.details = { pendingMemories }
   }
 }
+
+export class RemoteMessageRagConfirmationRequiredError extends DomainError {
+  constructor(public readonly pendingMessages: number) {
+    super(
+      "REMOTE_MESSAGE_RAG_CONFIRMATION_REQUIRED",
+      "Indexing messages on a remote embedding target requires confirmation.",
+      409,
+    )
+    this.name = "RemoteMessageRagConfirmationRequiredError"
+    this.details = { pendingMessages }
+  }
+}

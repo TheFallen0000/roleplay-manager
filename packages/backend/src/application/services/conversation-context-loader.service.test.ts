@@ -1,4 +1,12 @@
-import { describe, it, expect, vi, type Mock } from "vitest"
+import { createHash } from "node:crypto"
+
+import { describe, it, expect, vi, afterEach, type Mock } from "vitest"
+
+import { parseOoc } from "@workspace/shared/lib/ooc-parser"
+import {
+  MESSAGE_RAG_VERSION,
+  chunkMessageText,
+} from "@workspace/shared/lib/message-rag"
 
 import {
   CharacterNotFoundError,
@@ -25,6 +33,13 @@ import type {
 import type { PlayerCharacterRepository } from "../../domain/ports/player-character.repository"
 import type { SummaryRepository } from "../../domain/ports/summary.repository"
 import { buildMessageHistoryRepository } from "../../test-utils/message-history"
+import {
+  DETERMINISTIC_EMBEDDING_DIMENSION,
+  DETERMINISTIC_EMBEDDING_MODEL,
+  createDeferredEmbeddingProvider,
+} from "../../test-utils/deterministic-embedding"
+import { MemoryEmbeddingService } from "./embedding/memory-embedding.service"
+import { MessageRagRetrievalService } from "./message-rag-retrieval.service"
 import { ConversationContextLoader } from "./conversation-context-loader.service"
 import { selectMemoriesForPrompt } from "./memory-retrieval.service"
 
@@ -222,6 +237,10 @@ const buildRepos = (overrides: {
     create: async (m) => m,
     findByConversationId: async () => messages,
     findById: async (id) => byId.get(id) ?? null,
+    findByIds: async (ids) =>
+      ids
+        .map((id) => byId.get(id))
+        .filter((message): message is Message => message !== undefined),
     findLastByConversationId: async () => messages.at(-1) ?? null,
     update: async (m) => m,
     deleteById: async () => {},
@@ -883,6 +902,221 @@ describe("ConversationContextLoader", () => {
     await expect(loader.load({ conversationId: "conv-1" })).rejects.toThrow(
       CharacterNotFoundError
     )
+  })
+})
+
+describe("ConversationContextLoader message RAG integration", () => {
+  const embeddingConfig = {
+    provider: "ollama",
+    providerInstanceId: null,
+    model: DETERMINISTIC_EMBEDDING_MODEL,
+    dimension: DETERMINISTIC_EMBEDDING_DIMENSION,
+  }
+  const excerpt = {
+    messageId: "msg-old",
+    position: 2,
+    role: "assistant" as const,
+    chunkIndex: 0,
+    text: "El dragón escupe fuego en el bosque.",
+    score: 0.91,
+  }
+  const selection = [
+    {
+      messageId: "msg-old",
+      position: 2,
+      chunkIndex: 0,
+      included: true,
+      score: 0.91,
+      reason: "semantic" as const,
+    },
+  ]
+
+  it("passes the shared inputs to the retrieval service and returns excerpts plus manifest data", async () => {
+    const messages = [
+      buildMessage("msg-old", "assistant", "before summary", 1),
+      buildMessage("msg-4", "user", "after summary", 4),
+    ]
+    const pending = buildMessage("msg-5", "user", "Tell me about the dragon", 5)
+    const repos = buildRepos({ messages, summary })
+    const retrieve = vi.fn(async () => ({
+      excerpts: [excerpt],
+      selection,
+      tokens: 12,
+      budget: 800,
+    }))
+    const resolveEmbeddingConfig = vi.fn(async () => embeddingConfig)
+    const loader = new ConversationContextLoader({
+      ...repos,
+      messageRagRetrieval: { retrieve } as never,
+      resolveEmbeddingConfig,
+    } as never)
+
+    const result = await loader.load({
+      conversationId: "conv-1",
+      pendingMessages: [pending],
+      excludeMessageId: "msg-4",
+    })
+
+    expect(resolveEmbeddingConfig).toHaveBeenCalledTimes(1)
+    expect(retrieve).toHaveBeenCalledTimes(1)
+    expect(retrieve).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversation: expect.objectContaining({ id: "conv-1" }),
+        summary: expect.objectContaining({ id: "sum-1" }),
+        pendingMessages: [pending],
+        excludeMessageId: "msg-4",
+        embedding: embeddingConfig,
+      }),
+    )
+    expect(result.recalledExcerpts).toEqual([excerpt])
+    expect(result.messageRag).toEqual({
+      enabled: true,
+      recalled: 1,
+      tokens: 12,
+      budget: 800,
+      selection,
+    })
+  })
+
+  it("omits messageRag and returns no excerpts when retrieval falls back", async () => {
+    const repos = buildRepos({
+      messages: [buildMessage("msg-4", "user", "after summary", 4)],
+      summary,
+    })
+    const retrieve = vi.fn(async () => null)
+    const loader = new ConversationContextLoader({
+      ...repos,
+      messageRagRetrieval: { retrieve } as never,
+      resolveEmbeddingConfig: vi.fn(async () => embeddingConfig),
+    } as never)
+
+    const result = await loader.load({ conversationId: "conv-1" })
+
+    expect(retrieve).toHaveBeenCalledTimes(1)
+    expect(result.recalledExcerpts ?? []).toEqual([])
+    expect(result.messageRag).toBeUndefined()
+  })
+
+  describe("RET2 query deadline", () => {
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it("returns without a section after the hard deadline and ignores the late embedding result", async () => {
+      vi.useFakeTimers()
+      const pending = buildMessage(
+        "msg-pending",
+        "user",
+        "Tell me about the dragon",
+        5,
+      )
+      const archived = buildMessage(
+        "msg-old",
+        "assistant",
+        "El dragón escupe fuego en el bosque con una promesa antigua.",
+        1,
+      )
+      const messages = [
+        archived,
+        buildMessage("msg-3", "assistant", "last summarized", 3),
+        buildMessage("msg-4", "user", "after summary", 4),
+        pending,
+      ]
+      const repos = buildRepos({ messages, summary })
+      const clean = parseOoc(archived.content).cleanedContent
+      const chunk = chunkMessageText(archived.content)[0]!
+      const expiredRow = {
+        messageId: archived.id,
+        chunkIndex: 0,
+        conversationId: "conv-1",
+        startOffset: chunk.start,
+        endOffset: chunk.end,
+        provider: embeddingConfig.provider,
+        model: embeddingConfig.model,
+        dimension: embeddingConfig.dimension,
+        vector: Float32Array.from(new Array(8).fill(0.5)),
+        textHash: createHash("sha256")
+          .update(`${MESSAGE_RAG_VERSION}\n${clean.slice(chunk.start, chunk.end)}`)
+          .digest("hex"),
+        createdAt: now,
+        updatedAt: now,
+      }
+      const deferredProvider = createDeferredEmbeddingProvider()
+      const memoryRepository = {
+        findById: vi.fn(async () => null),
+        findByIds: vi.fn(async () => []),
+        findByConversationId: vi.fn(async () => []),
+        create: vi.fn(async (memory: unknown) => memory),
+        update: vi.fn(async (memory: unknown) => memory),
+        deleteById: vi.fn(async () => {}),
+      }
+      const memoryEmbeddingService = new MemoryEmbeddingService({
+        repository: {
+          upsert: vi.fn(async () => {}),
+          findByMemoryIds: vi.fn(async () => []),
+          deleteByMemoryId: vi.fn(async () => {}),
+          deleteByMemoryIds: vi.fn(async () => {}),
+          listMissingForConversation: vi.fn(async () => []),
+          countStatus: vi.fn(async () => ({ indexed: 0, missing: 0 })),
+          countStatusGlobal: vi.fn(async () => ({ indexed: 0, missing: 0 })),
+        } as never,
+        registry: {
+          listRegistered: () => ["ollama"],
+          getAdapter: vi.fn(async () => deferredProvider),
+          createAdapter: vi.fn(() => deferredProvider),
+        },
+        providerInstanceRepository: {
+          list: vi.fn(async () => []),
+          findById: vi.fn(async () => null),
+          create: vi.fn(),
+          update: vi.fn(),
+          delete: vi.fn(async () => {}),
+        } as never,
+        memoryRepository: memoryRepository as never,
+      })
+      const retrieval = new MessageRagRetrievalService({
+        messageEmbeddingRepository: {
+          findChunksForConversation: vi.fn(async () => [expiredRow]),
+          findByMessageIds: vi.fn(async () => [expiredRow]),
+          replaceForMessage: vi.fn(async () => {}),
+          listMissingMessagesForConversation: vi.fn(async () => []),
+          countStatus: vi.fn(async () => ({
+            indexedMessages: 0,
+            missingMessages: 0,
+          })),
+          countStatusGlobal: vi.fn(async () => ({
+            indexedMessages: 0,
+            missingMessages: 0,
+          })),
+          deleteByMessageIds: vi.fn(async () => {}),
+        } as never,
+        messageRepository: repos.messageRepository,
+        embeddingService: memoryEmbeddingService,
+      } as never)
+      const loader = new ConversationContextLoader({
+        ...repos,
+        messageRagRetrieval: retrieval,
+        resolveEmbeddingConfig: vi.fn(async () => embeddingConfig),
+      } as never)
+
+      const promise = loader.load({
+        conversationId: "conv-1",
+        pendingMessages: [pending],
+      })
+      await vi.advanceTimersByTimeAsync(1_100)
+      const result = await promise
+
+      expect(result.recalledExcerpts ?? []).toEqual([])
+      expect(result.messageRag).toBeUndefined()
+      expect(deferredProvider.embedCalls).toBe(1)
+      expect(deferredProvider.pendingCalls).toBe(1)
+
+      deferredProvider.resolveAll()
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(result.recalledExcerpts ?? []).toEqual([])
+      expect(result.messageRag).toBeUndefined()
+    })
   })
 })
 

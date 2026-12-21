@@ -57,6 +57,11 @@ export class GetPromptContextUseCase {
       maxTokens: conversation.maxTokens,
     })
 
+    const recalledExcerpts = loaded.recalledExcerpts
+    const recalledInput =
+      recalledExcerpts && recalledExcerpts.length > 0
+        ? { recalledExcerpts }
+        : {}
     const needsCompaction = await this.contextCompaction.needsCompaction({
       conversation,
       characterVersion,
@@ -65,6 +70,7 @@ export class GetPromptContextUseCase {
       playerCharacter: loaded.playerCharacter,
       latestSummary,
       locale,
+      ...recalledInput,
     })
 
     const { context, manifest } = await this.contextCompiler.compile({
@@ -83,6 +89,8 @@ export class GetPromptContextUseCase {
       locale,
       outputReserve: effective.outputReserve,
       tools: [buildProposeMemoryChangesTool()],
+      ...recalledInput,
+      ...(loaded.messageRag ? { messageRag: loaded.messageRag } : {}),
       compaction: { needed: needsCompaction, applied: false },
     })
 

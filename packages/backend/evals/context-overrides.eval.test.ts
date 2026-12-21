@@ -210,6 +210,7 @@ const emptyMessageRepository = (): MessageRepository => ({
   deleteById: async () => {},
   deleteAfterPosition: async () => {},
   clearAlternatives: async () => {},
+  findByIds: async () => [],
 })
 
 const emptyMemoryRepository = (): MemoryRepository =>

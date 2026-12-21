@@ -226,6 +226,7 @@ const buildRepos = (fixture: Fixture): Repos => {
       deleteById: async () => {},
       deleteAfterPosition: async () => {},
       clearAlternatives: async () => {},
+      findByIds: async () => [],
     },
     memoryRepository: {
       findById: async () => null,

@@ -127,6 +127,7 @@ const buildRepos = ({
     deleteById: async () => {},
     deleteAfterPosition: async () => {},
     clearAlternatives: async () => {},
+    findByIds: async () => [],
   }
   const logger: Logger = {
     debug: () => {},

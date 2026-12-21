@@ -74,6 +74,8 @@ export interface SendMessageDeps {
   decayMemories: DecayConversationMemoryUseCase
   chatEngine: ChatEngine
   tokenCalibration?: TokenCalibrationPort
+  /** Best-effort eager indexing hook; never awaited and never blocking. */
+  onMessageChanged?: (message: Message) => void
 }
 
 export class SendMessageUseCase {
@@ -116,6 +118,7 @@ export class SendMessageUseCase {
       editedAt: null,
     })
     await this.deps.messageRepository.create(userMessage)
+    notifyMessageChanged(this.deps.onMessageChanged, userMessage)
 
     yield {
       type: "user-message-saved",
@@ -173,6 +176,7 @@ export class SendMessageUseCase {
       editedAt: null,
     })
     await this.deps.messageRepository.create(assistantMessage)
+    notifyMessageChanged(this.deps.onMessageChanged, assistantMessage)
 
     const ensuredTitle = await this.deps.chatEngine.ensureTitle(conversation)
     await this.deps.chatEngine.applyMemoryProposals(
@@ -215,6 +219,26 @@ export class SendMessageUseCase {
         }
       }
     }
+  }
+}
+
+function notifyMessageChanged(
+  callback: ((message: Message) => void) | undefined,
+  message: Message,
+): void {
+  if (!callback) return
+  try {
+    const result = callback(message) as unknown
+    if (
+      result !== null &&
+      typeof result === "object" &&
+      "catch" in result &&
+      typeof (result as { catch?: unknown }).catch === "function"
+    ) {
+      void (result as Promise<unknown>).catch(() => {})
+    }
+  } catch {
+    // Best-effort indexing must never break the conversation mutation.
   }
 }
 

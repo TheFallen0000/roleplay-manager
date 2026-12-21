@@ -28,6 +28,7 @@ import type { TokenCalibrationPort } from "../../domain/ports/token-calibration.
 import type { TokenCounterPort } from "../../domain/ports/token-counter.port"
 import type {
   PromptContext,
+  RecalledMessageExcerpt,
   ToolDefinition,
 } from "../../domain/value-objects/prompt-context"
 import { estimateContextWithCounter } from "./estimate-context-with-counter"
@@ -63,6 +64,10 @@ export interface ContextCompileInput {
   compaction: { needed: boolean; applied: boolean }
   /** Tools sent with the chat prompt; counted by the tokenizer when present. */
   tools?: ToolDefinition[]
+  /** Recalled message fragments for the `recalled` section (S148). */
+  recalledExcerpts?: RecalledMessageExcerpt[]
+  /** Message RAG selection metadata copied into the manifest when present. */
+  messageRag?: NonNullable<ContextManifestDTO["messageRag"]>
 }
 
 export interface CompiledContext {
@@ -87,6 +92,10 @@ export class ContextCompiler {
   ) {}
 
   async compile(input: ContextCompileInput): Promise<CompiledContext> {
+    const recalledExcerpts =
+      input.recalledExcerpts && input.recalledExcerpts.length > 0
+        ? input.recalledExcerpts
+        : undefined
     const { context, sections } = await this.promptContextBuilder.buildWithSections(
       {
         characterVersion: input.characterVersion,
@@ -99,6 +108,7 @@ export class ContextCompiler {
         locale: input.locale,
         enableMemoryProposalTool: true,
         filterOocFromHistory: true,
+        ...(recalledExcerpts ? { recalledExcerpts } : {}),
       },
     )
 
@@ -293,6 +303,7 @@ export class ContextCompiler {
             },
           }
         : {}),
+      ...(input.messageRag ? { messageRag: input.messageRag } : {}),
       messages: {
         afterSummary: Math.max(
           0,

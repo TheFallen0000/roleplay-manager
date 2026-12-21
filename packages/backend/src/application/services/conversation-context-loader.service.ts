@@ -4,7 +4,10 @@ import type { Conversation } from "../../domain/entities/conversation.entity"
 import type { Memory } from "../../domain/entities/memory.entity"
 import type { Message } from "../../domain/entities/message.entity"
 import type { Summary } from "../../domain/entities/summary.entity"
-import type { ContextManifestMemorySelectionDTO } from "@workspace/shared/types/context"
+import type {
+  ContextManifestDTO,
+  ContextManifestMemorySelectionDTO,
+} from "@workspace/shared/types/context"
 import type { CharacterRepository } from "../../domain/ports/character.repository"
 import type { ConversationRepository } from "../../domain/ports/conversation.repository"
 import type { EmbeddingRepository } from "../../domain/ports/embedding.repository"
@@ -18,6 +21,7 @@ import type { PromptContextLorebook } from "../../domain/ports/prompt-context-bu
 import type { PlayerCharacterRepository } from "../../domain/ports/player-character.repository"
 import type { SummaryRepository } from "../../domain/ports/summary.repository"
 import type { TokenCounterPort } from "../../domain/ports/token-counter.port"
+import type { RecalledMessageExcerpt } from "../../domain/value-objects/prompt-context"
 import {
   CharacterNotFoundError,
   CharacterVersionNotFoundError,
@@ -34,6 +38,7 @@ import {
 } from "./lorebook-activation.service"
 import type { EmbeddingRuntimeConfig } from "./embedding/embedding-config"
 import type { MemoryHybridRetrievalService } from "./memory-hybrid-retrieval.service"
+import type { MessageRagRetrievalService } from "./message-rag-retrieval.service"
 import { selectMemoriesForPrompt } from "./memory-retrieval.service"
 
 export interface ConversationContextLoaderDeps {
@@ -47,6 +52,8 @@ export interface ConversationContextLoaderDeps {
   lorebookRepository?: LorebookRepository
   /** Optional hybrid retrieval (S137). Without it, retrieval stays lexical. */
   memoryHybridRetrieval?: MemoryHybridRetrievalService
+  /** Optional message RAG retrieval (S148). Without it, no recalled section. */
+  messageRagRetrieval?: MessageRagRetrievalService
   embeddingRepository?: EmbeddingRepository
   resolveEmbeddingConfig?: () => Promise<EmbeddingRuntimeConfig | null>
   /** Optional tokenizer for memory and lorebook budgets. */
@@ -84,6 +91,8 @@ export interface ConversationContextLoadResult {
   }
   playerCharacter: PlayerCharacterPrompt | undefined
   lorebook?: PromptContextLorebook
+  recalledExcerpts?: RecalledMessageExcerpt[]
+  messageRag?: NonNullable<ContextManifestDTO["messageRag"]>
 }
 
 /**
@@ -192,8 +201,11 @@ export class ConversationContextLoader {
       characterResult.character.name,
       ...(playerCharacter ? [playerCharacter.name] : []),
     ]
+    const usesEmbeddings = Boolean(
+      this.deps.memoryHybridRetrieval || this.deps.messageRagRetrieval,
+    )
     const embeddingConfig =
-      this.deps.memoryHybridRetrieval && this.deps.resolveEmbeddingConfig
+      usesEmbeddings && this.deps.resolveEmbeddingConfig
         ? await this.deps.resolveEmbeddingConfig()
         : null
     const selected = this.deps.memoryHybridRetrieval
@@ -215,6 +227,30 @@ export class ConversationContextLoader {
           ...(countText ? { countText } : {}),
         })
     const { memories: promptMemories, selection: memorySelection } = selected
+
+    let recalledExcerpts: RecalledMessageExcerpt[] | undefined
+    let messageRag: NonNullable<ContextManifestDTO["messageRag"]> | undefined
+    if (this.deps.messageRagRetrieval) {
+      const retrieved = await this.deps.messageRagRetrieval.retrieve({
+        conversation,
+        summary: latestSummary,
+        messages,
+        pendingMessages,
+        excludeMessageId: excludedMessageId,
+        embedding: embeddingConfig,
+        ...(countText ? { countText } : {}),
+      })
+      if (retrieved) {
+        recalledExcerpts = retrieved.excerpts
+        messageRag = {
+          enabled: true,
+          recalled: retrieved.excerpts.length,
+          tokens: retrieved.tokens,
+          budget: retrieved.budget,
+          selection: retrieved.selection,
+        }
+      }
+    }
 
     const embedding =
       embeddingConfig && this.deps.embeddingRepository
@@ -242,6 +278,8 @@ export class ConversationContextLoader {
       ...(embedding ? { embedding } : {}),
       playerCharacter,
       ...(lorebook ? { lorebook } : {}),
+      ...(recalledExcerpts !== undefined ? { recalledExcerpts } : {}),
+      ...(messageRag ? { messageRag } : {}),
     }
   }
 

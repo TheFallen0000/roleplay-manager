@@ -84,6 +84,7 @@ const buildRepos = () => ({
     deleteById: async () => {},
     deleteAfterPosition: async () => {},
     clearAlternatives: async () => {},
+    findByIds: async () => [],
   },
   memoryRepository: {
     findById: async () => null,

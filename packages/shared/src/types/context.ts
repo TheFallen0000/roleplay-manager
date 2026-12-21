@@ -64,6 +64,22 @@ export interface ContextManifestMemorySelectionDTO {
   reason: MemorySelectionReason
 }
 
+export type MessageRagSelectionReason =
+  | "semantic"
+  | "budget"
+  | "duplicate"
+  | "below-threshold"
+  | "stale"
+
+export interface MessageRagSelectionDTO {
+  messageId: string
+  position: number
+  chunkIndex: number
+  included: boolean
+  score: number
+  reason: MessageRagSelectionReason
+}
+
 export interface ContextBudgetOverrideResolutionDTO {
   requested: number
   applied: number
@@ -132,6 +148,13 @@ export interface ContextManifestDTO {
     /** Linked lorebook version that fed the prompt (S133). */
     versionNumber?: number
     sourceKey?: string
+  }
+  messageRag?: {
+    enabled: boolean
+    recalled: number
+    tokens: number
+    budget: number
+    selection: MessageRagSelectionDTO[]
   }
   messages: {
     afterSummary: number

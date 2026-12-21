@@ -188,6 +188,7 @@ const buildMessageRepo = (): MessageRepository => ({
   deleteById: async () => {},
   deleteAfterPosition: async () => {},
   clearAlternatives: async () => {},
+    findByIds: async () => [],
 })
 
 const buildCharacterRepo = (): CharacterRepository => ({
@@ -596,6 +597,7 @@ describe("SendMessageUseCase — memory proposal flow", () => {
       deleteById: async () => {},
       deleteAfterPosition: async () => {},
       clearAlternatives: async () => {},
+    findByIds: async () => [],
     }
 
     const proposalRepo: MemoryChangeProposalRepository = {
@@ -675,6 +677,7 @@ describe("SendMessageUseCase — memory proposal flow", () => {
       deleteById: async () => {},
       deleteAfterPosition: async () => {},
       clearAlternatives: async () => {},
+    findByIds: async () => [],
     })
 
     const proposalRepo: MemoryChangeProposalRepository = {
@@ -992,6 +995,7 @@ describe("SendMessageUseCase — memory proposal flow", () => {
       deleteById: async () => {},
       deleteAfterPosition: async () => {},
       clearAlternatives: async () => {},
+    findByIds: async () => [],
     })
 
     const proposalRepo: MemoryChangeProposalRepository = {
@@ -1147,6 +1151,7 @@ describe("SendMessageUseCase — memory proposal flow", () => {
       deleteById: async () => {},
       deleteAfterPosition: async () => {},
       clearAlternatives: async () => {},
+    findByIds: async () => [],
     })
 
     const buildOocContext = (params: any): PromptContext => {
@@ -1427,6 +1432,7 @@ function buildCapturingMessageRepo(savedAssistantContents: string[]): MessageRep
     deleteById: async () => {},
     deleteAfterPosition: async () => {},
     clearAlternatives: async () => {},
+    findByIds: async () => [],
   }
 }
 
@@ -1590,3 +1596,75 @@ function sendMessageUseCaseWithoutChatEngine(): SendMessageUseCase {
 // Keep the type-only helpers referenced so lint does not flag them as dead code.
 void assertSendMessageDepsContract
 void sendMessageUseCaseWithoutChatEngine
+
+describe("S148 SendMessageUseCase eager message RAG indexing", () => {
+  it("EAG1: saves the user and assistant messages before fire-and-forget indexing and never awaits it", async () => {
+    const order: string[] = []
+    const pending = new Promise<void>(() => {})
+    const messageRepository = {
+      ...buildMessageRepo(),
+      create: vi.fn(async (message: Message) => {
+        order.push(`save:${message.role}`)
+        return message
+      }),
+    } as unknown as MessageRepository
+    const onMessageChanged = vi.fn((message: Message) => {
+      order.push(`index:${message.role}`)
+      return pending as unknown as void
+    })
+    const chatEngine = {
+      async *prepareContext() {
+        yield* [] as never[]
+        return {
+          ok: true as const,
+          context: { systemPrompt: "System prompt", messages: [] },
+          manifest: {} as never,
+          characterVersion: version,
+          memories: [],
+          compactionSummary: null,
+          outputTokens: 1024,
+        }
+      },
+      async *streamReply() {
+        yield* [] as never[]
+        return { ok: true as const, content: "Reply content", proposals: [] }
+      },
+      ensureTitle: async () => null,
+      applyMemoryProposals: async () => {},
+      refreshTitle: async () => null,
+    } as unknown as ChatEngine
+    const useCase = new SendMessageUseCase({
+      conversationRepository: buildConversationRepo(),
+      messageRepository,
+      messageHistoryRepository: buildMessageHistoryRepository(() => []),
+      logger: buildLogger(),
+      decayMemories,
+      chatEngine,
+      onMessageChanged,
+    } as never)
+
+    const generator = useCase.execute({
+      conversationId: "conv-1",
+      content: "Tell me about the dragon",
+    })
+    const events: unknown[] = []
+    let step = await generator.next()
+    while (!step.done) {
+      events.push(step.value)
+      step = await generator.next()
+    }
+
+    expect(events.some((event) => (event as { type: string }).type === "done")).toBe(
+      true,
+    )
+    expect(onMessageChanged).toHaveBeenCalledTimes(2)
+    expect(onMessageChanged.mock.calls.map((call) => call[0].role)).toEqual([
+      "user",
+      "assistant",
+    ])
+    expect(order.indexOf("save:user")).toBeLessThan(order.indexOf("index:user"))
+    expect(order.indexOf("save:assistant")).toBeLessThan(
+      order.indexOf("index:assistant"),
+    )
+  })
+})

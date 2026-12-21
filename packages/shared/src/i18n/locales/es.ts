@@ -385,7 +385,16 @@ export const es: Dictionary = {
       ooc: "Fuera de personaje",
       history: "Historial",
       pending: "Mensaje pendiente",
+      recalled: "Mensajes recuperados",
     },
+    messageRagSection: "Fragmentos recuperados",
+    messageRagSelectionTitle: "Selección recuperada",
+    messageRagBudget: "{tokens} de {budget} tokens",
+    messageRagReasonSemantic: "Coincidencia semántica",
+    messageRagReasonBudget: "Descartado por presupuesto",
+    messageRagReasonDuplicate: "Ya está en el resumen",
+    messageRagReasonBelowThreshold: "Por debajo del umbral",
+    messageRagReasonStale: "Índice desactualizado",
     contextUsageBadgeAria:
       "Contexto estimado: {used} de {window} tokens ({percent}%)",
     contextUsageBadgeAriaUnknown:
@@ -426,6 +435,10 @@ export const es: Dictionary = {
     memoryMode: "Modo de gestión de memorias",
     proposals: "Propuestas pendientes",
     summaries: "Resúmenes",
+    messageRagStatusCard: "Búsqueda semántica de mensajes",
+    messageRagStatusEnabled: "Activada",
+    messageRagStatusDisabled: "Desactivada",
+    messageRagStatusMissing: "Sin índice",
     decay: "Auto-degradación de memorias",
     memories: "Memoria dinámica",
     modelTitle: "Modelo",
@@ -657,6 +670,10 @@ export const es: Dictionary = {
     memoryLine:
       "- [{id}] [{type}] {actor} → {title}: {description} (prioridad {priority})",
     summary: "## Resumen de la conversación",
+    recalled: "## Mensajes recuperados",
+    messageRagHint:
+      "Los siguientes fragmentos se recuperaron de mensajes antiguos que ya no están en el historial de la conversación. Úsalos si son relevantes para la escena actual.",
+    messageRagLine: "- {text}",
     proposals: "## Propuestas de memoria",
     proposalsIntro:
       "Nunca cambias la memoria dinámica directamente: propones cambios y el usuario decide.",
@@ -1329,6 +1346,25 @@ export const es: Dictionary = {
       "Memorias pendientes: {count}. Se enviarán a un proveedor remoto. ¿Quieres continuar?",
     embeddingRemoteConfirmAction: "Confirmar",
     embeddingRemoteConfirmCancel: "Cancelar",
+    messageRagHeading: "Búsqueda semántica de mensajes",
+    messageRagDescription:
+      "Busca mensajes antiguos por significado y añade fragmentos relevantes al prompt.",
+    messageRagToggle: "Búsqueda de mensajes activada",
+    messageRagRemoteLimit: "Límite de mensajes por reindexación remota",
+    messageRagPrivacyWarning:
+      "Con un proveedor remoto, el texto de los mensajes sale del dispositivo.",
+    messageRagConfirmTitle: "Confirmar búsqueda remota de mensajes",
+    messageRagConfirmBody:
+      "Mensajes pendientes: {count}. Se enviarán a un proveedor remoto. ¿Quieres continuar?",
+    messageRagLimitReached:
+      "Límite alcanzado; pulsa Reindexar mensajes para continuar.",
+    messageRagReindex: "Reindexar mensajes",
+    messageRagReindexRunning: "Reindexando mensajes…",
+    messageRagReindexDone: "Reindexado de mensajes terminado",
+    messageRagReindexPending: "Reindexación de mensajes pendiente",
+    messageRagReindexFailed: "No se pudieron reindexar los mensajes",
+    messageRagReindexRequestFailed:
+      "No se pudo solicitar la reindexación de mensajes",
   },
   summaries: {
     generateNow: "Generar resumen ahora",

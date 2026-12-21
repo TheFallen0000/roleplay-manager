@@ -190,4 +190,51 @@ describe("PromptContextBuilderImpl.buildWithSections", () => {
       )
     }
   })
+
+  it("PCT1: renders recalled excerpts between summary and proposals only when provided", async () => {
+    const builder = new PromptContextBuilderImpl()
+    const recalledExcerpts = [
+      {
+        messageId: "msg-old-1",
+        position: 2,
+        role: "assistant" as const,
+        chunkIndex: 0,
+        text: "El dragón escupe fuego en el bosque.",
+        score: 0.91,
+      },
+      {
+        messageId: "msg-old-2",
+        position: 5,
+        role: "user" as const,
+        chunkIndex: 1,
+        text: "Guarda una promesa antigua.",
+        score: 0.7,
+      },
+    ]
+
+    const plain = await builder.buildWithSections(params)
+    expect(plain.sections.map((section) => section.id)).not.toContain("recalled")
+
+    const withRag = await builder.buildWithSections({
+      ...params,
+      recalledExcerpts,
+    } as never)
+    const ids = withRag.sections.map((section) => section.id)
+    expect(ids).toContain("recalled")
+    expect(ids.indexOf("summary")).toBeLessThan(ids.indexOf("recalled"))
+    expect(ids.indexOf("recalled")).toBeLessThan(ids.indexOf("proposals"))
+
+    const section = withRag.sections.find((item) => item.id === "recalled")!
+    expect(section.source).toBe("system")
+    expect(section.itemCount).toBe(recalledExcerpts.length)
+    expect(section.reason.length).toBeGreaterThan(0)
+    expect(section.content).toContain("El dragón escupe fuego en el bosque.")
+    expect(section.content).toContain("Guarda una promesa antigua.")
+    expect(withRag.context.systemPrompt).toContain(
+      "El dragón escupe fuego en el bosque.",
+    )
+    expect(await builder.build({ ...params, recalledExcerpts } as never)).toEqual(
+      withRag.context,
+    )
+  })
 })

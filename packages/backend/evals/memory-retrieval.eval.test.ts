@@ -83,6 +83,7 @@ const buildRepos = (fixture: MemoryRetrievalEvalFixture) => {
     deleteById: async () => {},
     deleteAfterPosition: async () => {},
     clearAlternatives: async () => {},
+    findByIds: async () => [],
   }
   const memoryRepository: MemoryRepository = {
     findById: async () => null,

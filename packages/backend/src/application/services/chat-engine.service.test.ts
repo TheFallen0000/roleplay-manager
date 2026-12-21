@@ -165,6 +165,7 @@ const buildDeps = (
     deleteById: async () => {},
     deleteAfterPosition: async () => {},
     clearAlternatives: async () => {},
+    findByIds: async () => [],
   },
   messageHistoryRepository: {
     findPageByConversationId: async () => ({ messages: [], hasMore: false }),
@@ -536,6 +537,115 @@ describe("ChatEngine", () => {
     // The raw value travels on this internal type, not on the public manifest.
     expect(prepared.manifest.rawEstimatedInputTokens).toBeUndefined()
     expect(prepared.rawEstimatedInputTokens).toBe(4_321)
+  })
+
+  it("PCT1/PCT2: forwards recalled excerpts through compaction and uses the effective excerpts for the compiler", async () => {
+    const excerpts = [
+      {
+        messageId: "msg-old-1",
+        position: 2,
+        role: "assistant" as const,
+        chunkIndex: 0,
+        text: "El dragón escupe fuego en el bosque.",
+        score: 0.91,
+      },
+      {
+        messageId: "msg-old-2",
+        position: 5,
+        role: "user" as const,
+        chunkIndex: 0,
+        text: "Guarda una promesa antigua.",
+        score: 0.7,
+      },
+    ]
+    const messageRag = {
+      enabled: true,
+      recalled: 1,
+      tokens: 12,
+      budget: 800,
+      selection: [
+        {
+          messageId: "msg-old-1",
+          position: 2,
+          chunkIndex: 0,
+          included: true,
+          score: 0.91,
+          reason: "semantic" as const,
+        },
+      ],
+    }
+    const loader = {
+      load: async () => ({
+        conversation,
+        characterVersion: version,
+        character: { id: "char-1", name: "TestChar", createdAt: now, updatedAt: now },
+        latestSummary: null,
+        messagesAfterSummary: [],
+        pendingMessages: [],
+        excludedMessageId: null,
+        messages: [],
+        memories: [],
+        promptMemories: [],
+        memorySelection: [],
+        recalledExcerpts: excerpts,
+        messageRag,
+        playerCharacter: undefined,
+      }),
+    } as unknown as ConversationContextLoader
+    const needsCompaction = vi.fn(async () => true)
+    const compact = vi.fn(async () => ({
+      ok: true,
+      messages: [userMessage],
+      summary: summaryEntity,
+      compacted: true,
+      summaryGenerated: summaryDTO,
+      outputTokens: 1_024,
+      warning: null,
+      recalledExcerpts: [excerpts[1]],
+    }))
+    const contextCompaction = {
+      needsCompaction,
+      compact,
+    } as unknown as ContextCompactionService
+    const compile = vi.fn(async (input: ContextCompileInput) => ({
+      context: {
+        systemPrompt: `Summary: ${input.summary?.content ?? "none"}`,
+        messages: input.messages.map((message) => ({
+          role: message.role,
+          content: message.content,
+        })),
+      },
+      manifest: {
+        messageRag: input.messageRag,
+      },
+    })) as unknown as ContextCompiler["compile"]
+    const contextCompiler = { compile } as unknown as ContextCompiler
+    const engine = new ChatEngine(
+      buildDeps({
+        contextLoader: loader,
+        contextCompaction,
+        contextCompiler,
+      }),
+    )
+
+    const { result } = await collect(
+      engine.prepareContext({ conversation, locale: "en" }),
+    )
+
+    expect(result.ok).toBe(true)
+    expect(needsCompaction).toHaveBeenCalledWith(
+      expect.objectContaining({ recalledExcerpts: excerpts }),
+    )
+    expect(compact).toHaveBeenCalledWith(
+      expect.objectContaining({ recalledExcerpts: excerpts }),
+      expect.anything(),
+    )
+    expect(compile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        recalledExcerpts: [excerpts[1]],
+        messageRag,
+      }),
+    )
   })
 })
 

@@ -325,6 +325,7 @@ describe("context policy eval: generate-summary", () => {
       deleteById: async () => {},
       deleteAfterPosition: async () => {},
       clearAlternatives: async () => {},
+      findByIds: async () => [],
     }
     const messageHistoryRepository: MessageHistoryRepository =
       buildMessageHistoryRepository(

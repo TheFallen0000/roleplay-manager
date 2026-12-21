@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, vi } from "vitest"
 
 import { GetPromptContextUseCase } from "./get-prompt-context.use-case"
 import type { ConversationRepository } from "../../../domain/ports/conversation.repository"
@@ -171,6 +171,7 @@ const buildMessageRepo = (messages: Message[]): MessageRepository => ({
   deleteById: async () => {},
   deleteAfterPosition: async () => {},
   clearAlternatives: async () => {},
+  findByIds: async () => [],
 })
 
 function buildUseCase(params: {
@@ -203,6 +204,86 @@ function buildUseCase(params: {
   } as unknown as ContextCompactionService
   return new GetPromptContextUseCase(loader, compiler, contextCompaction)
 }
+
+describe("S148 GetPromptContextUseCase recalled excerpts", () => {
+  it("PCT1: includes the loaded excerpts in compaction and the compiler", async () => {
+    const excerpts = [
+      {
+        messageId: "msg-old-1",
+        position: 2,
+        role: "assistant" as const,
+        chunkIndex: 0,
+        text: "El dragón escupe fuego en el bosque.",
+        score: 0.91,
+      },
+    ]
+    const messageRag = {
+      enabled: true,
+      recalled: 1,
+      tokens: 12,
+      budget: 800,
+      selection: [
+        {
+          messageId: "msg-old-1",
+          position: 2,
+          chunkIndex: 0,
+          included: true,
+          score: 0.91,
+          reason: "semantic" as const,
+        },
+      ],
+    }
+    const loader = {
+      load: vi.fn(async () => ({
+        conversation: activeConv,
+        characterVersion: version,
+        character,
+        latestSummary: null,
+        messagesAfterSummary: [],
+        pendingMessages: [],
+        excludedMessageId: null,
+        messages: [],
+        memories: [],
+        promptMemories: [],
+        memorySelection: [],
+        recalledExcerpts: excerpts,
+        messageRag,
+        playerCharacter: undefined,
+      })),
+    } as unknown as ConversationContextLoader
+    const needsCompaction = vi.fn(async () => false)
+    const contextCompaction = {
+      needsCompaction,
+      compact: vi.fn(),
+    } as unknown as ContextCompactionService
+    const compile = vi.fn(async (input: {
+      recalledExcerpts?: unknown[]
+      messageRag?: unknown
+    }) => ({
+      context: { systemPrompt: "System", messages: [] },
+      manifest: { messageRag: input.messageRag },
+    }))
+    const contextCompiler = { compile } as unknown as ContextCompiler
+    const useCase = new GetPromptContextUseCase(
+      loader,
+      contextCompiler,
+      contextCompaction,
+    )
+
+    const result = await useCase.execute("conv-1", "Tell me about the dragon", "en")
+
+    expect(needsCompaction).toHaveBeenCalledWith(
+      expect.objectContaining({ recalledExcerpts: excerpts }),
+    )
+    expect(compile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        recalledExcerpts: excerpts,
+        messageRag,
+      }),
+    )
+    expect(result.manifest?.messageRag).toEqual(messageRag)
+  })
+})
 
 describe("GetPromptContextUseCase", () => {
   it("construye contexto con system prompt y mensajes recientes", async () => {

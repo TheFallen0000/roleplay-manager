@@ -81,6 +81,7 @@ const buildUseCase = () =>
       deleteById: async () => {},
       deleteAfterPosition: async () => {},
       clearAlternatives: async () => {},
+      findByIds: async () => [],
     },
     {
       findById: async () => null,

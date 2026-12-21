@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useId, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import {
   KeyRoundIcon,
   RefreshCwIcon,
   ShieldAlertIcon,
-  SparklesIcon,
 } from "lucide-react"
 
 import type {
@@ -17,30 +16,18 @@ import {
   EMBEDDING_REINDEX_REMOTE_LIMIT,
   EMBEDDING_RETRY,
 } from "@workspace/shared/lib/embedding-guardrails"
+import { MESSAGE_RAG_REMOTE_LIMIT } from "@workspace/shared/lib/message-rag"
 import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/alert"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { Card } from "@workspace/ui/components/card"
-import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from "@workspace/ui/components/field"
-import { Input } from "@workspace/ui/components/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@workspace/ui/components/select"
 import { Spinner } from "@workspace/ui/components/spinner"
 
 import { ApiClientError } from "@/lib/api/client"
 import {
   getEmbeddingConfig,
   reindexMemoryEmbeddings,
+  reindexMessageRag,
   setEmbeddingConfig,
 } from "@/lib/api/embeddings"
 import { formatApiError } from "@/lib/format-api-error"
@@ -52,30 +39,15 @@ import {
 } from "./embedding-guardrails"
 import { EmbeddingReindexStatus } from "./embedding-reindex-status"
 import { EmbeddingRemoteConfirmDialog } from "./embedding-remote-confirm-dialog"
+import { EmbeddingSettingsHeader } from "./embedding-settings-header"
+import { EmbeddingTargetFields } from "./embedding-target-fields"
+import { MessageRagConfirmDialog } from "./message-rag-confirm-dialog"
+import { MessageRagSection } from "./message-rag-section"
 import { useEmbeddingReindexPolling } from "./use-embedding-reindex-polling"
-
-const DISABLED_PROVIDER = "disabled"
-
-const PROVIDER_LABELS: Record<ProviderId, string> = {
-  ollama: "Ollama",
-  "openai-compatible": "OpenAI-compatible",
-}
-
-const MODEL_SUGGESTIONS = [
-  "nomic-embed-text",
-  "mxbai-embed-large",
-  "all-minilm",
-]
-
-const modelSlot = (provider: ProviderId): keyof EmbeddingModelsDTO =>
-  provider === "ollama" ? "ollama" : "openaiCompatible"
-
-const isProviderId = (value: string): value is ProviderId =>
-  value === "ollama" || value === "openai-compatible"
+import { useMessageRagPolling } from "./use-message-rag-polling"
 
 export function EmbeddingSettings() {
   const { t } = useTranslation()
-  const modelListId = useId()
 
   const [config, setConfig] = useState<EmbeddingConfigDTO | null>(null)
   const [provider, setProvider] = useState<ProviderId | null>(null)
@@ -94,9 +66,20 @@ export function EmbeddingSettings() {
   const [remoteReindexLimit, setRemoteReindexLimit] = useState<number>(
     EMBEDDING_REINDEX_REMOTE_LIMIT.default,
   )
+  const [messageRag, setMessageRag] = useState<{
+    enabled: boolean
+    remoteMessageLimit: number
+  }>({
+    enabled: false,
+    remoteMessageLimit: MESSAGE_RAG_REMOTE_LIMIT.default,
+  })
   const [pendingRemoteConfirm, setPendingRemoteConfirm] = useState<{
     input: ConfigureEmbeddingInput
     pendingMemories: number
+  } | null>(null)
+  const [pendingMessageRagConfirm, setPendingMessageRagConfirm] = useState<{
+    input: ConfigureEmbeddingInput
+    pendingMessages: number
   } | null>(null)
 
   const applyConfig = useCallback((next: EmbeddingConfigDTO) => {
@@ -105,6 +88,10 @@ export function EmbeddingSettings() {
     setModels(next.models)
     setRetry(next.retry)
     setRemoteReindexLimit(next.remoteReindexLimit)
+    setMessageRag({
+      enabled: next.messageRag.enabled,
+      remoteMessageLimit: next.messageRag.remoteMessageLimit,
+    })
   }, [])
 
   const loadConfig = useCallback(async () => {
@@ -149,30 +136,34 @@ export function EmbeddingSettings() {
     }
   }, [applyConfig])
 
-  const activeModel = provider
-    ? (models[modelSlot(provider)] ?? "")
-    : ""
-
   const reindexStatus = config?.reindex.status
   const { restart: restartReindexPolling } = useEmbeddingReindexPolling({
     status: reindexStatus,
     refresh: refreshConfig,
   })
+  const { restart: restartMessageRagPolling } = useMessageRagPolling({
+    status: config?.messageRag.reindex.status,
+    refresh: refreshConfig,
+  })
   const reindexInProgress = reindexing || reindexStatus === "running"
 
-  const handleProviderChange = (next: string | null) => {
+  const handleProviderChange = (next: ProviderId | null) => {
     setSaveError(null)
-    if (!next || !isProviderId(next)) {
-      setProvider(null)
-      return
-    }
     setProvider(next)
   }
 
-  const handleModelChange = (value: string) => {
-    if (!provider) return
-    const slot = modelSlot(provider)
+  const handleModelChange = (
+    slot: keyof EmbeddingModelsDTO,
+    value: string,
+  ) => {
     setModels((current) => ({ ...current, [slot]: value }))
+    setSaveError(null)
+  }
+
+  const handleMessageRagChange = (update: {
+    messageRag: { enabled: boolean; remoteMessageLimit: number }
+  }) => {
+    setMessageRag(update.messageRag)
     setSaveError(null)
   }
 
@@ -191,6 +182,10 @@ export function EmbeddingSettings() {
     models,
     retry,
     remoteReindexLimit,
+    messageRag: {
+      enabled: messageRag.enabled,
+      remoteMessageLimit: messageRag.remoteMessageLimit,
+    },
     ...(confirmRemoteReindex ? { confirmRemoteReindex: true } : {}),
   })
 
@@ -201,19 +196,33 @@ export function EmbeddingSettings() {
       const updated = await setEmbeddingConfig(input)
       applyConfig(updated)
       setPendingRemoteConfirm(null)
+      setPendingMessageRagConfirm(null)
     } catch (error) {
       if (
         error instanceof ApiClientError &&
         error.code === "REMOTE_REINDEX_CONFIRMATION_REQUIRED"
       ) {
         const pendingMemories = error.details?.pendingMemories
+        setPendingMessageRagConfirm(null)
         setPendingRemoteConfirm({
           input,
           pendingMemories:
             typeof pendingMemories === "number" ? pendingMemories : 0,
         })
+      } else if (
+        error instanceof ApiClientError &&
+        error.code === "REMOTE_MESSAGE_RAG_CONFIRMATION_REQUIRED"
+      ) {
+        const pendingMessages = error.details?.pendingMessages
+        setPendingRemoteConfirm(null)
+        setPendingMessageRagConfirm({
+          input,
+          pendingMessages:
+            typeof pendingMessages === "number" ? pendingMessages : 0,
+        })
       } else {
         setPendingRemoteConfirm(null)
+        setPendingMessageRagConfirm(null)
         setSaveError(error as Error)
       }
     } finally {
@@ -233,6 +242,17 @@ export function EmbeddingSettings() {
     })
   }
 
+  const handleConfirmRemoteMessageRag = async () => {
+    if (!pendingMessageRagConfirm) return
+    await saveConfig({
+      ...pendingMessageRagConfirm.input,
+      messageRag: {
+        ...pendingMessageRagConfirm.input.messageRag,
+        confirmRemoteMessageRag: true,
+      },
+    })
+  }
+
   const handleReindex = async () => {
     setReindexing(true)
     setReindexError(null)
@@ -249,35 +269,17 @@ export function EmbeddingSettings() {
     }
   }
 
+  const handleMessageRagReindex = async () => {
+    await reindexMessageRag()
+    await refreshConfig()
+    restartMessageRagPolling()
+  }
+
   const isRemote = config?.targetLocality === "remote"
 
   return (
     <Card className="gap-0 py-0">
-      <div className="flex flex-wrap items-start justify-between gap-3 p-4">
-        <div className="flex items-start gap-3">
-          <span
-            aria-hidden
-            className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary"
-          >
-            <SparklesIcon className="size-5" />
-          </span>
-          <div className="flex flex-col gap-0.5">
-            <h2 className="font-heading text-base font-bold">
-              {t("providers.embeddingHeading")}
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              {t("providers.embeddingDescription")}
-            </p>
-          </div>
-        </div>
-        <Badge variant={config?.enabled ? "secondary" : "outline"}>
-          {t(
-            config?.enabled
-              ? "providers.embeddingEnabled"
-              : "providers.embeddingDisabled",
-          )}
-        </Badge>
-      </div>
+      <EmbeddingSettingsHeader enabled={config?.enabled} />
 
       <div className="flex flex-col gap-4 border-t p-4">
         {loading ? (
@@ -302,64 +304,26 @@ export function EmbeddingSettings() {
           </Alert>
         ) : (
           <>
-            <FieldGroup>
-              <Field>
-                <FieldLabel htmlFor="embedding-provider">
-                  {t("providers.embeddingProviderLabel")}
-                </FieldLabel>
-                <Select
-                  value={provider ?? DISABLED_PROVIDER}
-                  onValueChange={handleProviderChange}
-                >
-                  <SelectTrigger id="embedding-provider" className="w-full">
-                    <SelectValue>
-                      {provider
-                        ? PROVIDER_LABELS[provider]
-                        : t("providers.embeddingDisabled")}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={DISABLED_PROVIDER}>
-                      {t("providers.embeddingDisabled")}
-                    </SelectItem>
-                    {(Object.keys(PROVIDER_LABELS) as ProviderId[]).map(
-                      (id) => (
-                        <SelectItem key={id} value={id}>
-                          {PROVIDER_LABELS[id]}
-                        </SelectItem>
-                      ),
-                    )}
-                  </SelectContent>
-                </Select>
-              </Field>
-
-              <Field>
-                <FieldLabel htmlFor="embedding-model">
-                  {t("providers.embeddingModelLabel")}
-                </FieldLabel>
-                <Input
-                  id="embedding-model"
-                  value={activeModel}
-                  list={modelListId}
-                  disabled={!provider}
-                  placeholder={MODEL_SUGGESTIONS[0]}
-                  onChange={(event) => handleModelChange(event.target.value)}
-                />
-                <datalist id={modelListId}>
-                  {MODEL_SUGGESTIONS.map((model) => (
-                    <option key={model} value={model} />
-                  ))}
-                </datalist>
-                <FieldDescription>
-                  {t("providers.embeddingModelsHint")}
-                </FieldDescription>
-              </Field>
-            </FieldGroup>
+            <EmbeddingTargetFields
+              provider={provider}
+              models={models}
+              onProviderChange={handleProviderChange}
+              onModelChange={handleModelChange}
+            />
 
             {config ? (
               <EmbeddingGuardrails
                 config={{ ...config, retry, remoteReindexLimit }}
                 onChange={handleGuardrailsChange}
+              />
+            ) : null}
+
+            {config ? (
+              <MessageRagSection
+                config={config}
+                messageRag={messageRag}
+                onSettingsChange={handleMessageRagChange}
+                onReindex={handleMessageRagReindex}
               />
             ) : null}
 
@@ -461,6 +425,14 @@ export function EmbeddingSettings() {
         confirming={saving}
         onConfirm={() => void handleConfirmRemote()}
         onCancel={() => setPendingRemoteConfirm(null)}
+      />
+
+      <MessageRagConfirmDialog
+        open={pendingMessageRagConfirm !== null}
+        pendingMessages={pendingMessageRagConfirm?.pendingMessages ?? 0}
+        confirming={saving}
+        onConfirm={() => void handleConfirmRemoteMessageRag()}
+        onCancel={() => setPendingMessageRagConfirm(null)}
       />
     </Card>
   )

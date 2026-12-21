@@ -136,6 +136,43 @@ describe("error handler", () => {
     })
   })
 
+  it("emits the structured details body for the remote message RAG confirmation 409", async () => {
+    const errors = (await import("../../../../domain/errors")) as unknown as {
+      RemoteMessageRagConfirmationRequiredError?: new (
+        pendingMessages: number,
+      ) => Error
+    }
+    const ErrorClass = errors.RemoteMessageRagConfirmationRequiredError
+    if (!ErrorClass) {
+      throw new Error(
+        "RemoteMessageRagConfirmationRequiredError is not exported from domain/errors",
+      )
+    }
+    const base = await start((app) => {
+      app.get("/message-rag-confirm", () => {
+        throw new ErrorClass(7)
+      })
+    })
+
+    const response = await fetch(`${base}/message-rag-confirm`)
+
+    expect(response.status).toBe(409)
+    const body = (await response.json()) as {
+      error: {
+        code: string
+        message: string
+        details?: Record<string, unknown>
+      }
+    }
+    expect(body.error.code).toBe("REMOTE_MESSAGE_RAG_CONFIRMATION_REQUIRED")
+    expect(body.error.details).toEqual({ pendingMessages: 7 })
+    expect(typeof body.error.message).toBe("string")
+    expect(JSON.stringify(body)).not.toContain("S148_SECRET_MESSAGE_TEXT")
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain(
+      "S148_SECRET_MESSAGE_TEXT",
+    )
+  })
+
   it("keeps details optional on the API error body type", () => {
     const withDetails: ApiErrorBody = {
       error: {

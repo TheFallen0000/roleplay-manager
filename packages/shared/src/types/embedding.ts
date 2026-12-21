@@ -63,6 +63,21 @@ export interface EmbeddingReindexStateDTO {
   limitReached?: boolean
 }
 
+/** Persisted state of the background message RAG reindex; counts are messages. */
+export interface MessageRagReindexStateDTO {
+  status: EmbeddingReindexStatus
+  target: EmbeddingReindexTargetDTO | null
+  startedAt: string | null
+  finishedAt: string | null
+  indexed: number
+  failed: number
+  /** Messages without a valid index when the run finished; null while running. */
+  missing: number | null
+  errorCode: EmbeddingReindexErrorCode | null
+  /** True when a remote run stopped at the per-run message limit. Omitted unless true. */
+  limitReached?: boolean
+}
+
 /** Per-provider embedding model slots; empty slots are omitted. */
 export interface EmbeddingModelsDTO {
   ollama?: string
@@ -88,6 +103,16 @@ export interface EmbeddingConfigDTO {
   /** Effective per-run memory limit for remote reindexes. */
   remoteReindexLimit: number
   reindex: EmbeddingReindexStateDTO
+  /** Message RAG configuration, effective state and index health. */
+  messageRag: {
+    enabled: boolean
+    remoteMessageLimit: number
+    reindex: MessageRagReindexStateDTO
+    status: {
+      indexedMessages: number
+      missingMessages: number
+    }
+  }
 }
 
 export interface ConfigureEmbeddingInput {
@@ -97,6 +122,11 @@ export interface ConfigureEmbeddingInput {
   retry?: EmbeddingRetryInput
   remoteReindexLimit?: number
   confirmRemoteReindex?: boolean
+  messageRag?: {
+    enabled?: boolean
+    remoteMessageLimit?: number
+    confirmRemoteMessageRag?: boolean
+  }
 }
 
 export interface ReindexEmbeddingsResultDTO {
@@ -107,5 +137,16 @@ export interface ReindexEmbeddingsResultDTO {
   /** Memories whose batch failed; counted per memory, not per batch. */
   failed: number
   /** True when a remote run stopped at the per-run memory limit. */
+  limitReached?: boolean
+}
+
+export interface ReindexMessageRagResultDTO {
+  /** Messages re-embedded during this run; counts are messages, not chunks. */
+  indexed: number
+  /** Messages that still have no valid index after the run. */
+  missing: number
+  /** Messages whose batch failed; counted per message. */
+  failed: number
+  /** True when a remote run stopped at the per-run message limit. */
   limitReached?: boolean
 }

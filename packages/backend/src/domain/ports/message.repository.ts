@@ -53,6 +53,9 @@ export interface MessageRepository {
 
   findById(id: string): Promise<Message | null>
 
+  /** Bulk read used by conditional writes, reindexing and retrieval. */
+  findByIds(ids: string[]): Promise<Message[]>
+
   findLastByConversationId(conversationId: string): Promise<Message | null>
 
   update(message: Message): Promise<Message>

@@ -3,6 +3,7 @@ import { useState } from "react"
 import type {
   ContextBudgetOverrideResolutionDTO,
   ContextManifestDTO,
+  MessageRagSelectionReason,
 } from "@workspace/shared/types/context"
 import type { TranslationKey } from "@workspace/shared/i18n"
 import type { ContextPolicyId } from "@workspace/shared/lib/context-policy"
@@ -18,6 +19,17 @@ const POLICY_LABEL_KEYS: Record<ContextPolicyId, TranslationKey> = {
   fast: "settings.contextPolicyFast",
   balanced: "settings.contextPolicyBalanced",
   deep: "settings.contextPolicyDeep",
+}
+
+const MESSAGE_RAG_REASON_KEYS: Record<
+  MessageRagSelectionReason,
+  TranslationKey
+> = {
+  semantic: "chat.messageRagReasonSemantic",
+  budget: "chat.messageRagReasonBudget",
+  duplicate: "chat.messageRagReasonDuplicate",
+  "below-threshold": "chat.messageRagReasonBelowThreshold",
+  stale: "chat.messageRagReasonStale",
 }
 
 export function ContextManifestView({
@@ -191,7 +203,12 @@ export function ContextManifestView({
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-medium">
-                      {tRaw(`chat.contextSection.${section.id}`, section.id)}
+                      {section.id === "recalled"
+                        ? t("chat.messageRagSection")
+                        : tRaw(
+                            `chat.contextSection.${section.id}`,
+                            section.id,
+                          )}
                     </span>
                     <Badge
                       variant={section.included ? "secondary" : "outline"}
@@ -221,6 +238,52 @@ export function ContextManifestView({
             )
           })}
         </ul>
+      ) : null}
+
+      {manifest.messageRag ? (
+        <div className="mt-2 border-t pt-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="text-[11px] font-medium">
+              {t("chat.messageRagSelectionTitle")}
+            </p>
+            <span className="text-[11px] tabular-nums text-muted-foreground">
+              {t("chat.messageRagBudget", {
+                tokens: manifest.messageRag.tokens,
+                budget: manifest.messageRag.budget,
+              })}
+            </span>
+          </div>
+          <ul className="mt-1 space-y-1">
+            {manifest.messageRag.selection.map((selection) => (
+              <li
+                key={`${selection.messageId}-${selection.chunkIndex}`}
+                className="flex flex-wrap items-center gap-1.5 text-[11px]"
+              >
+                <span className="font-mono">{selection.messageId}</span>
+                <span className="tabular-nums text-muted-foreground">
+                  {selection.position}
+                </span>
+                <Badge
+                  variant={selection.included ? "secondary" : "outline"}
+                  className={cn(
+                    "text-[10px]",
+                    !selection.included && "text-muted-foreground",
+                  )}
+                >
+                  {selection.included
+                    ? t("chat.contextManifestIncluded")
+                    : t("chat.contextManifestExcluded")}
+                </Badge>
+                <span className="tabular-nums text-muted-foreground">
+                  {selection.score}
+                </span>
+                <span className="text-muted-foreground">
+                  {t(MESSAGE_RAG_REASON_KEYS[selection.reason])}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
 
       {manifest.memories.selection.length > 0 ? (
